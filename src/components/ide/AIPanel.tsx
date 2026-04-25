@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2 } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -75,6 +77,29 @@ export function AIPanel(props: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const hermesConnected = props.hermesConnected ?? true;
   const busy = props.agentBusy ?? false;
+  const [polishing, setPolishing] = useState(false);
+
+  const handlePolish = async () => {
+    const text = input.trim();
+    if (!text || polishing) return;
+    setPolishing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("polish-text", { body: { text } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      const polished = (data?.polished ?? "").toString().trim();
+      if (polished) {
+        setInput(polished);
+        setTimeout(() => textareaRef.current?.focus(), 0);
+      } else {
+        toast({ title: "润色失败", description: "未返回内容" });
+      }
+    } catch (e: any) {
+      toast({ title: "润色失败", description: e?.message ?? "请稍后再试", variant: "destructive" });
+    } finally {
+      setPolishing(false);
+    }
+  };
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -243,6 +268,15 @@ export function AIPanel(props: Props) {
                 <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
                 <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                   <Paperclip className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  title="AI 润色当前输入"
+                  onClick={handlePolish}
+                  disabled={!input.trim() || polishing || busy}
+                  className="h-7 px-2 rounded text-[11px] flex items-center gap-1 text-ai hover:bg-[hsl(var(--surface-2))] disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                >
+                  {polishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                  润色
                 </button>
 
                 <div className="h-6 px-2 text-[11px] rounded flex items-center gap-1 text-muted-foreground">
