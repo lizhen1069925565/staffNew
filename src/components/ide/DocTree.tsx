@@ -434,27 +434,34 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
   // 文件夹展开状态：持久化在 DocTree 层面，不随 tree prop 刷新而重置
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(collectFolderIds(tree)));
   const prevTreeRef = useRef(tree);
+  // 记录上一次树中所有的文件夹 ID，用于判断哪些是真正“新”出现的
+  const lastAllFolderIdsRef = useRef<Set<string>>(new Set(collectFolderIds(tree)));
 
   // 当 tree 变化时，仅将新出现的文件夹设为展开，已有的保持原状
   useEffect(() => {
     if (tree === prevTreeRef.current) return;
     prevTreeRef.current = tree;
+
     const allFolderIds = collectFolderIds(tree);
+    const allFolderIdsSet = new Set(allFolderIds);
+
     setExpandedIds((prev) => {
       const next = new Set(prev);
       for (const id of allFolderIds) {
-        if (!prev.has(id) && !prev.has("__init__")) {
-          // 新出现的文件夹默认展开
+        // 只有当这个 ID 在上一次的【整棵树】中都不存在时，才视作“新出现的”，默认展开
+        if (!lastAllFolderIdsRef.current.has(id)) {
           next.add(id);
         }
       }
       // 移除已不存在的文件夹 ID（清理）
-      const allSet = new Set(allFolderIds);
       for (const id of next) {
-        if (!allSet.has(id)) next.delete(id);
+        if (!allFolderIdsSet.has(id)) next.delete(id);
       }
       return next;
     });
+
+    // 更新记录，供下一次 tree 变化时对比
+    lastAllFolderIdsRef.current = allFolderIdsSet;
   }, [tree]);
 
   const toggleExpand = useCallback((id: string) => {
