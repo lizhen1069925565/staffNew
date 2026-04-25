@@ -77,6 +77,29 @@ export function AIPanel(props: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const hermesConnected = props.hermesConnected ?? true;
   const busy = props.agentBusy ?? false;
+  const [polishing, setPolishing] = useState(false);
+
+  const handlePolish = async () => {
+    const text = input.trim();
+    if (!text || polishing) return;
+    setPolishing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("polish-text", { body: { text } });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      const polished = (data?.polished ?? "").toString().trim();
+      if (polished) {
+        setInput(polished);
+        setTimeout(() => textareaRef.current?.focus(), 0);
+      } else {
+        toast({ title: "润色失败", description: "未返回内容" });
+      }
+    } catch (e: any) {
+      toast({ title: "润色失败", description: e?.message ?? "请稍后再试", variant: "destructive" });
+    } finally {
+      setPolishing(false);
+    }
+  };
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
