@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronRight, FilePlus, FolderPlus, MoreHorizontal, Sparkles, Upload,
   Pencil, Trash2, Download, Check, X, FolderOpen, Folder, Import, FileIcon,
@@ -31,6 +31,8 @@ interface RowProps {
   node: DocNode;
   depth: number;
   activeId: string | null;
+  expanded: boolean;
+  onToggleExpand: (id: string) => void;
   onOpen: (d: DocNode) => void;
   onRename?: (id: string, name: string) => void;
   onDelete?: (id: string) => void;
@@ -41,11 +43,12 @@ interface RowProps {
   setMenuOpenId: (id: string | null) => void;
   editingId: string | null;
   setEditingId: (id: string | null) => void;
+  expandedIds: Set<string>;
 }
 
 function NodeRow(props: RowProps) {
-  const { node, depth, activeId, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, menuOpenId, setMenuOpenId, editingId, setEditingId } = props;
-  const [open, setOpen] = useState(true);
+  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds } = props;
+  const open = expanded;
   const [draft, setDraft] = useState(node.name);
   const isFolder = node.type === "folder";
   const isActive = node.id === activeId;
@@ -82,7 +85,7 @@ function NodeRow(props: RowProps) {
   return (
     <>
       <div
-        onClick={() => { if (isEditing) return; isFolder ? setOpen(!open) : onOpen(node); }}
+        onClick={() => { if (isEditing) return; isFolder ? onToggleExpand(node.id) : onOpen(node); }}
         onContextMenu={handleContext}
         style={{ paddingLeft: 8 + depth * 12 }}
         className={cn(
@@ -173,10 +176,13 @@ function NodeRow(props: RowProps) {
         <NodeRow
           key={c.id} node={c} depth={depth + 1}
           activeId={activeId} onOpen={onOpen}
+          expanded={expandedIds.has(c.id)}
+          onToggleExpand={onToggleExpand}
           onRename={onRename} onDelete={onDelete} onDownload={onDownload}
           onCreateFile={onCreateFile} onCreateFolder={onCreateFolder}
           menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
           editingId={editingId} setEditingId={setEditingId}
+          expandedIds={expandedIds}
         />
       ))}
     </>
@@ -404,6 +410,18 @@ function DirectoryPickerDialog({
   );
 }
 
+/** 递归收集树中所有文件夹的 ID */
+function collectFolderIds(nodes: DocNode[]): string[] {
+  const ids: string[] = [];
+  for (const n of nodes) {
+    if (n.type === "folder") {
+      ids.push(n.id);
+      if (n.children) ids.push(...collectFolderIds(n.children));
+    }
+  }
+  return ids;
+}
+
 export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
@@ -412,6 +430,41 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
   const [manualDirPath, setManualDirPath] = useState("");
   const [opening, setOpening] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+
+  // 文件夹展开状态：持久化在 DocTree 层面，不随 tree prop 刷新而重置
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(collectFolderIds(tree)));
+  const prevTreeRef = useRef(tree);
+
+  // 当 tree 变化时，仅将新出现的文件夹设为展开，已有的保持原状
+  useEffect(() => {
+    if (tree === prevTreeRef.current) return;
+    prevTreeRef.current = tree;
+    const allFolderIds = collectFolderIds(tree);
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      for (const id of allFolderIds) {
+        if (!prev.has(id) && !prev.has("__init__")) {
+          // 新出现的文件夹默认展开
+          next.add(id);
+        }
+      }
+      // 移除已不存在的文件夹 ID（清理）
+      const allSet = new Set(allFolderIds);
+      for (const id of next) {
+        if (!allSet.has(id)) next.delete(id);
+      }
+      return next;
+    });
+  }, [tree]);
+
+  const toggleExpand = useCallback((id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
   const dragDepth = useRef(0);
 
   const handleOpenDir = async () => {
@@ -772,10 +825,13 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
           <NodeRow
             key={n.id} node={n} depth={0}
             activeId={activeId} onOpen={onOpen}
+            expanded={expandedIds.has(n.id)}
+            onToggleExpand={toggleExpand}
             onRename={onRename} onDelete={onDelete} onDownload={onDownload}
             onCreateFile={openCreateFileDialog} onCreateFolder={openCreateFolderDialog}
             menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
             editingId={editingId} setEditingId={setEditingId}
+            expandedIds={expandedIds}
           />
         ))}
       </div>
