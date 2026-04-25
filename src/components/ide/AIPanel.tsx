@@ -68,7 +68,7 @@ interface Props {
 
 export function AIPanel(props: Props) {
   const [input, setInput] = useState("");
-  const [historyOpen, setHistoryOpen] = useState(true);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [previewAttach, setPreviewAttach] = useState<ChatAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -157,6 +157,16 @@ export function AIPanel(props: Props) {
       <div className="flex-1 flex min-h-0 relative">
         {historyOpen && (
           <div className="w-[200px] shrink-0 border-r border-border bg-[hsl(var(--surface))] flex flex-col">
+            <div className="flex items-center justify-between h-7 px-2 border-b border-border">
+              <span className="text-[11px] font-medium text-muted-foreground">对话历史</span>
+              <button
+                onClick={() => setHistoryOpen(false)}
+                className="p-0.5 rounded hover:bg-[hsl(var(--surface-2))]"
+                title="收起历史"
+              >
+                <X className="w-3.5 h-3.5 text-muted-foreground" />
+              </button>
+            </div>
             <ConversationList
               conversations={props.conversations}
               activeId={props.activeConversationId}
