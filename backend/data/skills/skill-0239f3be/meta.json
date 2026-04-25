@@ -1,0 +1,33 @@
+{
+  "id": "skill-0239f3be",
+  "name": "PDF 处理",
+  "description": "解析、生成、合并 PDF 文档；支持表单填充与签名提取。",
+  "trigger": "pdf",
+  "instructions": "# PDF 处理\n\n解析、生成、合并 PDF 文档；支持表单填充与签名提取。\n\n## 何时使用\n当用户需要 pdf、office 相关任务时启用本 Skill。\n\n## 步骤\n1. 读取用户输入。\n2. 调用 scripts/ 中的工具脚本。\n3. 输出结构化结果。",
+  "prompt": "# PDF 处理\n\n解析、生成、合并 PDF 文档；支持表单填充与签名提取。\n\n## 何时使用\n当用户需要 pdf、office 相关任务时启用本 Skill。\n\n## 步骤\n1. 读取用户输入。\n2. 调用 scripts/ 中的工具脚本。\n3. 输出结构化结果。",
+  "version": "0.1.0",
+  "author": "anthropic",
+  "tags": [
+    "pdf",
+    "office"
+  ],
+  "enabled": false,
+  "source": {
+    "kind": "hub"
+  },
+  "scripts": [
+    {
+      "path": "scripts/run.py",
+      "encoding": "utf8",
+      "language": "python"
+    }
+  ],
+  "references": [
+    {
+      "path": "references/README.md",
+      "encoding": "utf8",
+      "language": "markdown"
+    }
+  ],
+  "assets": []
+}

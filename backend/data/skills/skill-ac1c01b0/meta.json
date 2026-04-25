@@ -1,0 +1,18 @@
+{
+  "id": "skill-ac1c01b0",
+  "name": "翻译为英文",
+  "description": "中译英，术语保留",
+  "trigger": "translate-en",
+  "instructions": "Translate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\n\n{{selection}}",
+  "prompt": "Translate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\nTranslate the following Chinese text to English. Keep proper nouns:\n\n{{selection}}",
+  "version": null,
+  "author": null,
+  "tags": [],
+  "enabled": true,
+  "source": {
+    "kind": "manual"
+  },
+  "scripts": [],
+  "references": [],
+  "assets": []
+}

@@ -1,0 +1,18 @@
+{
+  "id": "skill-1891beaf",
+  "name": "新 Skill",
+  "description": "",
+  "trigger": null,
+  "instructions": "# 新 Skill\n\n## 何时使用\n\n## 步骤\n",
+  "prompt": "# 新 Skill\n\n## 何时使用\n\n## 步骤\n",
+  "version": "0.1.0",
+  "author": null,
+  "tags": [],
+  "enabled": true,
+  "source": {
+    "kind": "manual"
+  },
+  "scripts": [],
+  "references": [],
+  "assets": []
+}
