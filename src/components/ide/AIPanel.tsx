@@ -269,6 +269,15 @@ export function AIPanel(props: Props) {
                 <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                   <Paperclip className="w-3.5 h-3.5" />
                 </button>
+                <button
+                  title="AI 润色当前输入"
+                  onClick={handlePolish}
+                  disabled={!input.trim() || polishing || busy}
+                  className="h-7 px-2 rounded text-[11px] flex items-center gap-1 text-ai hover:bg-[hsl(var(--surface-2))] disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                >
+                  {polishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                  润色
+                </button>
 
                 <div className="h-6 px-2 text-[11px] rounded flex items-center gap-1 text-muted-foreground">
                   <Zap className="w-3 h-3 text-ai" /> Agent
