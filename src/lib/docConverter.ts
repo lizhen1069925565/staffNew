@@ -1,4 +1,7 @@
-import { supabase } from "@/integrations/supabase/client";
+// NOTE: Do NOT import the supabase client at module top-level.
+// The client throws "supabaseUrl is required" at construction time when
+// Lovable Cloud is not enabled (no VITE_SUPABASE_URL), which would crash
+// the entire app on load. We import it lazily inside convertDoc instead.
 
 function bytesToBase64(bytes: Uint8Array): string {
   let bin = "";
@@ -51,6 +54,12 @@ export async function convertDoc(opts: {
   source: string;
 }): Promise<ConvertResult> {
   const data = dataUrlToBase64(opts.source);
+  let supabase: typeof import("@/integrations/supabase/client").supabase;
+  try {
+    ({ supabase } = await import("@/integrations/supabase/client"));
+  } catch (e) {
+    throw new Error("文档转换需要启用 Lovable Cloud 后才能使用");
+  }
   const { data: res, error } = await supabase.functions.invoke("convert-doc", {
     body: { filename: opts.filename, from: opts.from, to: opts.to, data },
   });
