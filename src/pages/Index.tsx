@@ -19,7 +19,7 @@ import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
 import { loadEffective, dispatchToChannel, type AgentConfigBundle } from "@/lib/agentConfig";
 import { ViewSwitcher, type ViewMode } from "@/components/ide/ViewSwitcher";
 import { FilePreview, detectKind } from "@/components/ide/FilePreview";
-import { DocxEditor } from "@/components/ide/DocxEditor";
+
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest } from "@/data/mock";
 import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, fetchWorkspaceContext, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, type Template, type QuestData } from "@/lib/api";
@@ -793,22 +793,12 @@ const Index = () => {
 
                   <div className="flex-1 min-h-0">
                     {activeDoc.kind === "file" && activeDoc.dataUrl && activeDoc.fileKind && activeDoc.fileKind !== "file" ? (
-                      (activeDoc.fileKind === "docx" || activeDoc.fileKind === "doc") ? (
-                        <DocxEditor
-                          name={activeDoc.name}
-                          dataUrl={activeDoc.dataUrl}
-                          fileKind={activeDoc.fileKind}
-                          onSave={(newDataUrl) => setTree((t) => setFileData(t, activeDoc.id, newDataUrl))}
-                          onCite={(text) => addCitation(text, { docName: activeDoc.name, docId: activeDoc.id })}
-                        />
-                      ) : (
                         <FilePreview
                           name={activeDoc.name}
                           src={activeDoc.dataUrl}
                           kind={activeDoc.fileKind as any}
                           onCite={(text, page) => addCitation(text, { docName: activeDoc.name, docId: activeDoc.id, page })}
                         />
-                      )
                     ) : activeDoc.kind === "file" && activeDoc.content !== undefined ? (
                       <ContextMenu>
                         <ContextMenuTrigger asChild>
