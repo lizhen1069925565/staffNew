@@ -341,21 +341,19 @@ export function AIPanel(props: Props) {
                 </button>
 
                 <div className="flex-1" />
+                {input.length > 0 && (
+                  <span className="text-[10px] text-subtle tabular-nums mr-1" title="字符数">
+                    {input.length}
+                  </span>
+                )}
                 {busy && props.onStop ? (
-                  <button 
-                    onClick={props.onStop} 
-                    className="flex items-center justify-center bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    style={{
-                      width: "28px",
-                      height: "28px",
-                      borderRadius: "50%",
-                      padding: 0,
-                      flexShrink: 0
-                    }}
+                  <button
+                    onClick={props.onStop}
+                    title="终止生成（已生成内容会保留）"
+                    className="w-7 h-7 grid place-items-center rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90 shrink-0"
                   >
                     <Square className="w-3 h-3 fill-current" />
                   </button>
-                  
                 ) : (
                   <button disabled={(!input.trim() && attachments.length === 0) || busy} onClick={send} className="h-7 px-2.5 text-xs rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 flex items-center gap-1">
                     发送 <Send className="w-3 h-3" />
