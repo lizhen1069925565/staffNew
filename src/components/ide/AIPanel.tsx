@@ -233,26 +233,6 @@ export function AIPanel(props: Props) {
                 disabled={busy}
               />
               <div className="flex items-center gap-1 px-2 py-1.5 border-t border-border">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button title="引用文档" className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
-                      <AtSign className="w-3.5 h-3.5" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-56">
-                    <DropdownMenuLabel className="text-[11px]">引用文档</DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onClick={() => insertAtMention(props.activeDoc)}>
-                      <AtSign className="w-3.5 h-3.5 text-primary" />
-                      <span className="truncate">{props.activeDoc}</span>
-                      <span className="ml-auto text-[10px] text-subtle">当前</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => insertAtMention("")}>
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>输入 @ 选择其他…</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
                 <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
                 <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                   <Paperclip className="w-3.5 h-3.5" />
