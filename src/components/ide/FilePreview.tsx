@@ -109,8 +109,7 @@ function ImagePreview({ name, src, onCite }: { name: string; src: string; onCite
     <div className="h-full w-full overflow-auto scrollbar-thin bg-[hsl(var(--surface-2))] grid place-items-center p-6 relative">
       <div className="bg-background rounded-lg shadow-pop p-3 max-w-full">
         <img src={src} alt={name} className="max-w-full max-h-[80vh] object-contain rounded" />
-        <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-          <span className="truncate">{name}</span>
+        <div className="mt-2 flex items-center justify-end text-[11px] text-muted-foreground">
           {onCite && (
             <button
               onClick={() => onCite(`[图片] ${name}`)}
@@ -136,7 +135,7 @@ function PdfPreview({ name, src, onCite }: { name: string; src: string; onCite?:
   return (
     <div className="h-full flex flex-col bg-[hsl(var(--surface-2))]">
       <div className="h-9 px-3 border-b border-border bg-[hsl(var(--surface))] flex items-center gap-2 text-xs">
-        <span className="truncate text-muted-foreground flex-1">{name}</span>
+        <div className="flex-1" />
         <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} className="p-1 rounded hover:bg-[hsl(var(--surface-2))] disabled:opacity-40"><ChevronLeft className="w-3.5 h-3.5" /></button>
         <span className="tabular-nums">{page} / {pages || "-"}</span>
         <button onClick={() => setPage((p) => Math.min(pages, p + 1))} disabled={page >= pages} className="p-1 rounded hover:bg-[hsl(var(--surface-2))] disabled:opacity-40"><ChevronRight className="w-3.5 h-3.5" /></button>
@@ -189,9 +188,6 @@ function DocxPreview({ name, src, onCite }: { name: string; src: string; onCite?
 
   return (
     <div className="h-full flex flex-col bg-background">
-      <div className="h-9 px-3 border-b border-border bg-[hsl(var(--surface))] flex items-center text-xs text-muted-foreground">
-        <span className="truncate">{name}</span>
-      </div>
       <div ref={wrapRef} className="flex-1 overflow-auto scrollbar-thin relative">
         {err ? (
           <div className="text-center text-sm text-destructive flex flex-col items-center gap-2 p-8">

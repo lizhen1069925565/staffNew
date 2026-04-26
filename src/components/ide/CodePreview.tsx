@@ -74,7 +74,7 @@ export function CodePreview({ name, content, mode = "code", onCite }: Props) {
   return (
     <div className="h-full flex flex-col bg-background">
       <div className="h-9 px-3 border-b border-border bg-[hsl(var(--surface))] flex items-center gap-2 text-xs">
-        <span className="truncate text-muted-foreground flex-1">{name}</span>
+        <div className="flex-1" />
         <span className="text-[10px] px-1.5 py-0.5 rounded bg-[hsl(var(--surface-2))] uppercase tracking-wide">
           {mode === "text" ? "TEXT" : language}
         </span>
