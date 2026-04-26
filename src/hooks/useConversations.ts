@@ -271,6 +271,17 @@ export function useConversations() {
     }
   }, []);
 
+  const replaceMessages = useCallback((messages: ChatMessage[]) => {
+    const currentActiveId = activeIdRef.current;
+    const currentConv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === currentActiveId);
+    const isHermes = currentConv?.hermesSessionId;
+    if (isHermes) {
+      setHermesConversations((prev) => prev.map((c) => c.id === currentActiveId ? { ...c, messages, updatedAt: Date.now() } : c));
+    } else {
+      setLocalConversations((prev) => prev.map((c) => c.id === currentActiveId ? { ...c, messages, updatedAt: Date.now() } : c));
+    }
+  }, []);
+
   return {
     conversations,
     active,
@@ -281,6 +292,7 @@ export function useConversations() {
     deleteConversation,
     appendMessage,
     updateMessage,
+    replaceMessages,
     loadHermesMessages,
     syncHermesSessions,
   };
