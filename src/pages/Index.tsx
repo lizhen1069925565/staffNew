@@ -545,9 +545,47 @@ const Index = () => {
   const handleStop = () => {
     streamingAbortRef.current?.abort();
     streamingAbortRef.current = null;
+    // 保留已生成的内容为一条 assistant 消息（带"已终止"标记）
+    const partial = streamingContent;
+    if (partial && partial.trim().length > 0) {
+      const reply: ChatMessage = {
+        id: `m-${Date.now() + 1}`,
+        role: "assistant",
+        content: `${partial}\n\n*⚠️ 用户已终止生成*`,
+        contextDocs: activeDoc ? [activeDoc.name] : undefined,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+      conv.appendMessage(reply);
+    }
     setAgentBusy(false);
     setStreamingContent(null);
-    toast.info("已终止生成");
+    toast.info("已终止生成", { description: partial ? "已保留已生成内容" : undefined });
+  };
+
+  /** 重新生成：删除指定 assistant 消息，并重发对应的 user 消息 */
+  const regenerateMessage = (assistantMsgId: string) => {
+    const msgs = conv.active?.messages ?? [];
+    const idx = msgs.findIndex((m) => m.id === assistantMsgId);
+    if (idx <= 0) return;
+    // 向前找最近一条 user 消息
+    let userIdx = idx - 1;
+    while (userIdx >= 0 && msgs[userIdx].role !== "user") userIdx--;
+    if (userIdx < 0) return;
+    const userMsg = msgs[userIdx];
+    // 删除该 user 之后的所有消息（包含本 assistant）
+    conv.replaceMessages(msgs.slice(0, userIdx));
+    // 重新发送
+    sendChat(userMsg.content, userMsg.attachments);
+  };
+
+  /** 编辑用户消息：删除该消息及之后所有消息，文本回填到输入框 */
+  const editUserMessage = (userMsgId: string): string | null => {
+    const msgs = conv.active?.messages ?? [];
+    const idx = msgs.findIndex((m) => m.id === userMsgId);
+    if (idx < 0) return null;
+    const text = msgs[idx].content;
+    conv.replaceMessages(msgs.slice(0, idx));
+    return text;
   };
 
   const applyToDoc = (snippet: string) => {
