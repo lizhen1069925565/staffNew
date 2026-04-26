@@ -109,8 +109,7 @@ function ImagePreview({ name, src, onCite }: { name: string; src: string; onCite
     <div className="h-full w-full overflow-auto scrollbar-thin bg-[hsl(var(--surface-2))] grid place-items-center p-6 relative">
       <div className="bg-background rounded-lg shadow-pop p-3 max-w-full">
         <img src={src} alt={name} className="max-w-full max-h-[80vh] object-contain rounded" />
-        <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-          <span className="truncate">{name}</span>
+        <div className="mt-2 flex items-center justify-end text-[11px] text-muted-foreground">
           {onCite && (
             <button
               onClick={() => onCite(`[图片] ${name}`)}
