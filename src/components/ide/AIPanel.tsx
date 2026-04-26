@@ -313,11 +313,16 @@ export function AIPanel(props: Props) {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); return; }
+                  // P11：↑ 在空输入框时召回上一条 user 消息
+                  if (e.key === "ArrowUp" && input.length === 0) {
+                    const lastUser = [...props.messages].reverse().find((m) => m.role === "user");
+                    if (lastUser) { e.preventDefault(); setInput(lastUser.content); }
+                  }
                 }}
-                rows={2}
-                placeholder={busy ? "等待回复中…" : props.citations.length > 0 ? `针对 ${props.citations.length} 段引用提问…` : "问点什么，可上传附件让 AI 阅读…"}
-                className="w-full bg-transparent px-3 py-2 text-sm resize-none focus:outline-none placeholder:text-subtle disabled:opacity-50"
+                rows={1}
+                placeholder={busy ? "等待回复中…" : props.citations.length > 0 ? `针对 ${props.citations.length} 段引用提问…` : "问点什么，可上传附件让 AI 阅读… (↑ 召回上一条)"}
+                className="w-full bg-transparent px-3 py-2 text-sm resize-none focus:outline-none placeholder:text-subtle disabled:opacity-50 min-h-[40px] max-h-[160px] overflow-y-auto"
                 disabled={busy}
               />
               <div className="flex items-center gap-1 px-2 py-1.5 border-t border-border">
