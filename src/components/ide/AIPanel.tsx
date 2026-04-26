@@ -283,13 +283,39 @@ export function AIPanel(props: Props) {
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                 </div>
-                <div className="rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-background border border-border shadow-soft flex items-center gap-2">
-                  <div className="flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:0ms]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:150ms]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
+                <div className="min-w-[260px] max-w-[88%] rounded-2xl rounded-tl-sm bg-background border border-border shadow-soft overflow-hidden">
+                  {/* 顶栏：Agent 名 + 阶段 + 计时 */}
+                  <div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5">
+                    <div
+                      key={thinkingStage.key}
+                      className={cn("flex items-center gap-1.5 animate-in fade-in zoom-in-95 duration-300", thinkingStage.color)}
+                    >
+                      <thinkingStage.Icon className="w-3.5 h-3.5 animate-pulse" />
+                      <span className="text-xs font-medium">{thinkingStage.label}</span>
+                    </div>
+                    <span className="text-[10px] text-subtle">·</span>
+                    <span className="text-[10px] text-muted-foreground truncate">{props.activeAgentName ?? "AI Agent"}</span>
+                    <div className="flex-1" />
+                    <span className="text-[10px] text-subtle tabular-nums">{thinkSeconds}s</span>
                   </div>
-                  <span className="text-xs text-muted-foreground">{thinkingLabel}</span>
+                  {/* shimmer 进度条 */}
+                  <div className="mx-3 h-1 rounded-full bg-muted overflow-hidden relative">
+                    <div className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-ai to-transparent animate-shimmer" />
+                  </div>
+                  {/* 副提示 + 跳点 */}
+                  <div className="flex items-center gap-2 px-3 py-2">
+                    <div className="flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:0ms]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:150ms]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
+                    </div>
+                    <span
+                      key={`hint-${thinkingStage.key}`}
+                      className="text-[11px] text-muted-foreground animate-in fade-in slide-in-from-left-1 duration-300"
+                    >
+                      {thinkingStage.hint}
+                    </span>
+                  </div>
                 </div>
               </div>
             )}
