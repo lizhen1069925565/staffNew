@@ -189,9 +189,6 @@ function DocxPreview({ name, src, onCite }: { name: string; src: string; onCite?
 
   return (
     <div className="h-full flex flex-col bg-background">
-      <div className="h-9 px-3 border-b border-border bg-[hsl(var(--surface))] flex items-center text-xs text-muted-foreground">
-        <span className="truncate">{name}</span>
-      </div>
       <div ref={wrapRef} className="flex-1 overflow-auto scrollbar-thin relative">
         {err ? (
           <div className="text-center text-sm text-destructive flex flex-col items-center gap-2 p-8">
