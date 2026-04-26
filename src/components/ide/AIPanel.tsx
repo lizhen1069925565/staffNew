@@ -95,7 +95,12 @@ export function AIPanel(props: Props) {
     return () => clearInterval(t);
   }, [busy]);
 
-  const thinkingLabel = thinkSeconds < 2 ? "思考中" : thinkSeconds < 8 ? "正在检索上下文…" : `正在组织答案，请稍候… (${thinkSeconds}s)`;
+  // 阶段化文案 + 图标
+  const thinkingStage = thinkSeconds < 2
+    ? { key: "think", label: "正在思考", hint: "理解你的问题…", Icon: Sparkles, color: "text-ai" }
+    : thinkSeconds < 8
+      ? { key: "search", label: "检索上下文", hint: "正在查阅相关资料…", Icon: FileText, color: "text-primary" }
+      : { key: "compose", label: "组织答案", hint: "马上就好，请稍候…", Icon: Wand2, color: "text-warning" };
 
   const handlePolish = async () => {
     const text = input.trim();
