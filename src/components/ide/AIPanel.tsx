@@ -229,7 +229,7 @@ export function AIPanel(props: Props) {
             />
           </div>
         )}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 relative">
           <div ref={scrollRef} className="flex-1 overflow-y-auto scrollbar-thin px-3 py-3 space-y-3">
             {props.messages.length === 0 && (
               <div className="text-center py-12">
