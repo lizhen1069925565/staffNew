@@ -64,6 +64,10 @@ interface Props {
   streamingContent?: string | null;
   /** 点击终止按钮 */
   onStop?: () => void;
+  /** 重新生成某条 assistant 回复 */
+  onRegenerate?: (assistantMsgId: string) => void;
+  /** 编辑某条 user 消息：返回原文本，调用方负责删除该消息及之后内容 */
+  onEditUserMessage?: (userMsgId: string) => string | null;
 }
 
 export function AIPanel(props: Props) {
