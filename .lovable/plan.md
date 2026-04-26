@@ -1,29 +1,44 @@
-## 优化 AI 等待回复的视觉效果
+## 优化"用户发送消息后"的等待交互
 
-当前 AI chat 在等待后端大模型回复时，仅显示一行"⚡ Agent 思考中…"的小字（AIPanel.tsx 第 193–197 行），样式简陋，且与下方流式回复气泡缺乏视觉一致性。
+当前流程的问题：用户发送消息后，到 AI 开始吐字之间体验割裂——
+- "思考中"打字气泡（带 AI 头像 + 三点动画）和后续的流式回复气泡（朴素的 `rounded-lg` 长方形，无头像）视觉风格不一致，切换时会突兀地"换装"
+- 流式过程中没有"正在打字"的视觉反馈，看起来像是文字凭空冒出
+- 流式气泡无入场动画
 
 ### 改进方案
 
-将"等待中"指示器升级为一个与 assistant 消息气泡风格统一的"打字气泡"：
+让 **"思考中"气泡 → 流式回复气泡 → 最终消息气泡** 三个阶段视觉连贯过渡。
 
-1. **气泡容器**：与 assistant 消息相同的样式（`max-w-[92%] rounded-lg px-3 py-2 bg-background border border-border shadow-soft`），左对齐。
+#### 1. 流式回复气泡升级（AIPanel.tsx 第 198–206 行）
 
-2. **气泡内容**：
-   - 左侧一个小的 AI 渐变圆形头像（复用 `ai-gradient` 类 + `Sparkles` 图标），轻微 pulse 动画
-   - 中间三个点的"打字动画"（`<span>` 圆点，使用 Tailwind `animate-bounce` 配合 `[animation-delay]` 错开 0ms / 150ms / 300ms 形成波浪效果）
-   - 右侧浅色文字"思考中"，使用 `text-xs text-muted-foreground`
+改造为与"思考中"气泡相同的布局：
+- 左侧：复用相同的 6×6 `ai-gradient` 圆形头像 + `Sparkles` 图标（轻微 pulse）
+- 右侧：相同的 `rounded-2xl rounded-tl-sm` 圆角气泡（左上角小圆角，气泡尾巴效果），白底 + border + shadow-soft
+- 内容末尾追加一个**闪烁打字光标**：`<span class="inline-block w-1.5 h-3.5 align-middle bg-ai/70 rounded-sm ml-0.5 animate-pulse" />`，让用户清晰感知"AI 正在实时输出"
+- 入场动画：`animate-in fade-in slide-in-from-left-1 duration-200`，与思考气泡一致，从思考切到流式时几乎无视觉跳变（只有内部从三点 → 文字+光标）
 
-3. **显示逻辑**：
-   - 仅在 `busy === true` 且 **没有** `streamingContent`（即模型还没开始吐字）时显示打字气泡
-   - 一旦开始流式输出，自动切换到现有的流式气泡
-   - 这样避免"思考中"和流式内容同时出现的重复感
+#### 2. 用户消息发送后的即时反馈
 
-4. **细节**：
-   - 给气泡添加一个轻微的入场动画（`animate-in fade-in slide-in-from-left-1 duration-200`）
-   - 三个圆点使用 `bg-muted-foreground/60`，尺寸 `w-1.5 h-1.5 rounded-full`
+目前用户点发送 → 用户气泡立即出现 → "思考中"气泡出现，已经够即时。但可以加两个小细节：
+- 给所有 ChatBubble 加一个轻量入场动画类（`animate-in fade-in slide-in-from-bottom-1 duration-200`），让新消息柔和滑入而不是突然出现
+- 自动滚动到底部已经存在（scrollRef + useEffect），无需改动
 
-### 涉及文件
+#### 3. 涉及文件
 
-- `src/components/ide/AIPanel.tsx`：替换第 193–197 行的 busy 指示器为新的打字气泡组件，并加入 `!props.streamingContent` 条件。
+仅 `src/components/ide/AIPanel.tsx`：
+- 第 198–206 行：流式气泡改为"AI 头像 + 圆角气泡 + 末尾闪烁光标"结构
+- 第 386 行 `ChatBubble` 根 div：在 className 中追加 `animate-in fade-in slide-in-from-bottom-1 duration-200`
 
-无需新增依赖，全部使用现有 Tailwind 工具类与已导入的 lucide 图标。
+无需新增依赖或改动其他文件。
+
+### 视觉效果时间线
+
+```text
+t=0   用户点发送 → 用户气泡从下方淡入
+t=0+  AI 头像 + 三个跳动圆点 + "思考中" 从左淡入
+t=1s  首个 token 到达 → 同位置的气泡内容平滑切换为：
+      AI 头像（不变）+ 流式文字 + 闪烁光标
+t=N   流式结束 → 替换为最终 ChatBubble（带复制按钮）
+```
+
+整个过程头像位置和气泡轮廓保持不变，只有内部内容渐进，体验连贯不跳跃。
