@@ -190,9 +190,19 @@ export function AIPanel(props: Props) {
                 </div>
               </div>
             )}
-            {busy && (
-              <div className="flex items-center gap-2 text-xs text-ai">
-                <Sparkles className="w-3.5 h-3.5 animate-pulse" /> Agent 思考中…
+            {busy && !props.streamingContent && (
+              <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
+                <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
+                  <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+                </div>
+                <div className="rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-background border border-border shadow-soft flex items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:0ms]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:150ms]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
+                  </div>
+                  <span className="text-xs text-muted-foreground">思考中</span>
+                </div>
               </div>
             )}
             {props.messages
