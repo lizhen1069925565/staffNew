@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2 } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -64,6 +64,10 @@ interface Props {
   streamingContent?: string | null;
   /** 点击终止按钮 */
   onStop?: () => void;
+  /** 重新生成某条 assistant 回复 */
+  onRegenerate?: (assistantMsgId: string) => void;
+  /** 编辑某条 user 消息：返回原文本，调用方负责删除该消息及之后内容 */
+  onEditUserMessage?: (userMsgId: string) => string | null;
 }
 
 export function AIPanel(props: Props) {
@@ -77,6 +81,21 @@ export function AIPanel(props: Props) {
   const hermesConnected = props.hermesConnected ?? true;
   const busy = props.agentBusy ?? false;
   const [polishing, setPolishing] = useState(false);
+  // P1：阶段化思考文案
+  const [thinkSeconds, setThinkSeconds] = useState(0);
+  // P9：智能跟随滚动
+  const [autoFollow, setAutoFollow] = useState(true);
+  const [showJumpBtn, setShowJumpBtn] = useState(false);
+
+  // P1：busy 期间计时
+  useEffect(() => {
+    if (!busy) { setThinkSeconds(0); return; }
+    const start = Date.now();
+    const t = setInterval(() => setThinkSeconds(Math.floor((Date.now() - start) / 1000)), 500);
+    return () => clearInterval(t);
+  }, [busy]);
+
+  const thinkingLabel = thinkSeconds < 2 ? "思考中" : thinkSeconds < 8 ? "正在检索上下文…" : `正在组织答案，请稍候… (${thinkSeconds}s)`;
 
   const handlePolish = async () => {
     const text = input.trim();
@@ -88,9 +107,42 @@ export function AIPanel(props: Props) {
     });
   };
 
+  // P9：智能跟随滚动 —— 仅当用户停留在底部时才自动滚动
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [props.messages, props.streamingContent]);
+    const el = scrollRef.current;
+    if (!el || !autoFollow) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [props.messages, props.streamingContent, autoFollow]);
+
+  // P9：监听用户滚动行为
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      setAutoFollow(atBottom);
+      setShowJumpBtn(!atBottom);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const jumpToBottom = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    setAutoFollow(true);
+    setShowJumpBtn(false);
+  };
+
+  // P11：自动撑高 textarea
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    const max = 8 * 20; // 8 行 * 约 20px
+    ta.style.height = `${Math.min(ta.scrollHeight, max)}px`;
+  }, [input]);
 
   const handleFiles = async (files: FileList | null) => {
     if (!files) return;
@@ -177,7 +229,7 @@ export function AIPanel(props: Props) {
             />
           </div>
         )}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 relative">
           <div ref={scrollRef} className="flex-1 overflow-y-auto scrollbar-thin px-3 py-3 space-y-3">
             {props.messages.length === 0 && (
               <div className="text-center py-12">
@@ -193,7 +245,20 @@ export function AIPanel(props: Props) {
             {props.messages
               .filter((m) => m.role === "user" || m.role === "assistant")
               .map((m) => (
-              <ChatBubble key={m.id} msg={m} onApply={props.onApplyToDoc} onPreviewAttach={setPreviewAttach} />
+              <ChatBubble
+                key={m.id}
+                msg={m}
+                onApply={props.onApplyToDoc}
+                onPreviewAttach={setPreviewAttach}
+                onRegenerate={props.onRegenerate}
+                onEdit={(id) => {
+                  const text = props.onEditUserMessage?.(id);
+                  if (text != null) {
+                    setInput(text);
+                    setTimeout(() => textareaRef.current?.focus(), 0);
+                  }
+                }}
+              />
             ))}
             {props.streamingContent && props.streamingContent.length > 0 && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
@@ -219,11 +284,20 @@ export function AIPanel(props: Props) {
                     <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:150ms]" />
                     <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
                   </div>
-                  <span className="text-xs text-muted-foreground">思考中</span>
+                  <span className="text-xs text-muted-foreground">{thinkingLabel}</span>
                 </div>
               </div>
             )}
           </div>
+          {showJumpBtn && (
+            <button
+              onClick={jumpToBottom}
+              className="absolute bottom-[110px] right-4 w-8 h-8 rounded-full bg-background border border-border shadow-pop grid place-items-center hover:bg-[hsl(var(--surface-2))] transition-colors animate-in fade-in zoom-in-90 duration-150 z-10"
+              title="滚动到底部"
+            >
+              <ChevronDown className="w-4 h-4 text-muted-foreground" />
+            </button>
+          )}
           <div className="border-t border-border p-2.5 space-y-2">
             <CitationStack citations={props.citations} onRemove={props.onRemoveCitation} onClear={props.onClearCitations} onNavigate={props.onNavigateCitation} />
             {attachments.length > 0 && (
@@ -239,11 +313,16 @@ export function AIPanel(props: Props) {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); return; }
+                  // P11：↑ 在空输入框时召回上一条 user 消息
+                  if (e.key === "ArrowUp" && input.length === 0) {
+                    const lastUser = [...props.messages].reverse().find((m) => m.role === "user");
+                    if (lastUser) { e.preventDefault(); setInput(lastUser.content); }
+                  }
                 }}
-                rows={2}
-                placeholder={busy ? "等待回复中…" : props.citations.length > 0 ? `针对 ${props.citations.length} 段引用提问…` : "问点什么，可上传附件让 AI 阅读…"}
-                className="w-full bg-transparent px-3 py-2 text-sm resize-none focus:outline-none placeholder:text-subtle disabled:opacity-50"
+                rows={1}
+                placeholder={busy ? "等待回复中…" : props.citations.length > 0 ? `针对 ${props.citations.length} 段引用提问…` : "问点什么，可上传附件让 AI 阅读… (↑ 召回上一条)"}
+                className="w-full bg-transparent px-3 py-2 text-sm resize-none focus:outline-none placeholder:text-subtle disabled:opacity-50 min-h-[40px] max-h-[160px] overflow-y-auto"
                 disabled={busy}
               />
               <div className="flex items-center gap-1 px-2 py-1.5 border-t border-border">
@@ -262,21 +341,19 @@ export function AIPanel(props: Props) {
                 </button>
 
                 <div className="flex-1" />
+                {input.length > 0 && (
+                  <span className="text-[10px] text-subtle tabular-nums mr-1" title="字符数">
+                    {input.length}
+                  </span>
+                )}
                 {busy && props.onStop ? (
-                  <button 
-                    onClick={props.onStop} 
-                    className="flex items-center justify-center bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    style={{
-                      width: "28px",
-                      height: "28px",
-                      borderRadius: "50%",
-                      padding: 0,
-                      flexShrink: 0
-                    }}
+                  <button
+                    onClick={props.onStop}
+                    title="终止生成（已生成内容会保留）"
+                    className="w-7 h-7 grid place-items-center rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90 shrink-0"
                   >
                     <Square className="w-3 h-3 fill-current" />
                   </button>
-                  
                 ) : (
                   <button disabled={(!input.trim() && attachments.length === 0) || busy} onClick={send} className="h-7 px-2.5 text-xs rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 flex items-center gap-1">
                     发送 <Send className="w-3 h-3" />
@@ -355,11 +432,44 @@ function ContextChip({ label }: { label: string }) {
 }
 
 /* ─── 消息气泡 ─── */
-function ChatBubble({ msg, onApply, onPreviewAttach }: { msg: ChatMessage; onApply: (s: string) => void; onPreviewAttach: (a: ChatAttachment) => void }) {
+function ChatBubble({
+  msg,
+  onApply,
+  onPreviewAttach,
+  onRegenerate,
+  onEdit,
+}: {
+  msg: ChatMessage;
+  onApply: (s: string) => void;
+  onPreviewAttach: (a: ChatAttachment) => void;
+  onRegenerate?: (id: string) => void;
+  onEdit?: (id: string) => void;
+}) {
   const isUser = msg.role === "user";
   const isMeta = msg.role === "system" || msg.role === "tool" || msg.role === "thinking";
   const [expandedCite, setExpandedCite] = useState<string | null>(null);
   const [metaExpanded, setMetaExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const FB_KEY = `quill.feedback.${msg.id}`;
+  const [feedback, setFeedback] = useState<"up" | "down" | null>(() => {
+    try { return (localStorage.getItem(FB_KEY) as "up" | "down" | null) ?? null; } catch { return null; }
+  });
+
+  const setFb = (v: "up" | "down") => {
+    const next = feedback === v ? null : v;
+    setFeedback(next);
+    try {
+      if (next) localStorage.setItem(FB_KEY, next);
+      else localStorage.removeItem(FB_KEY);
+    } catch { /* ignore */ }
+    if (next) toast({ title: next === "up" ? "感谢反馈 👍" : "已记录，下次会更好 👎" });
+  };
+
+  const copy = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   // 思考/系统/工具消息：可收起的小字
   if (isMeta) {
@@ -387,7 +497,7 @@ function ChatBubble({ msg, onApply, onPreviewAttach }: { msg: ChatMessage; onApp
   }
 
   return (
-    <div className={cn("flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200", isUser ? "items-end" : "items-start")}>
+    <div className={cn("group flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200", isUser ? "items-end" : "items-start")}>
       {msg.contextDocs && msg.contextDocs.length > 0 && (
         <div className="flex gap-1 mb-1 px-1">
           {msg.contextDocs.map((d) => (
@@ -437,17 +547,63 @@ function ChatBubble({ msg, onApply, onPreviewAttach }: { msg: ChatMessage; onApp
         </div>
       )}
       <div className={cn(
-        "max-w-[92%] rounded-lg px-3 py-2 text-sm",
+        "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
         isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : "bg-background border border-border shadow-soft",
       )}>
         {isUser ? (
-          <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+          <>
+            <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+            {onEdit && (
+              <button
+                onClick={() => onEdit(msg.id)}
+                className="absolute -top-2 -left-2 w-6 h-6 rounded-full bg-background border border-border shadow-soft grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-[hsl(var(--surface-2))]"
+                title="编辑并重发"
+              >
+                <Pencil className="w-3 h-3 text-muted-foreground" />
+              </button>
+            )}
+          </>
         ) : (
           <div className="doc-prose !text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-            <div className="mt-2 flex items-center gap-1 -mb-1">
-              <button onClick={() => navigator.clipboard.writeText(msg.content)} className="h-6 px-2 text-[11px] rounded border border-border text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1">
-                <Copy className="w-3 h-3" /> 复制
+            <div className="mt-2 flex items-center gap-1 -mb-1 opacity-60 group-hover:opacity-100 transition-opacity">
+              <button
+                onClick={() => copy(msg.content)}
+                className="h-6 px-2 text-[11px] rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1"
+                title="复制 Markdown"
+              >
+                {copied ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
+                {copied ? "已复制" : "复制"}
+              </button>
+              {onRegenerate && (
+                <button
+                  onClick={() => onRegenerate(msg.id)}
+                  className="h-6 px-2 text-[11px] rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1"
+                  title="重新生成"
+                >
+                  <RotateCw className="w-3 h-3" /> 重新生成
+                </button>
+              )}
+              <div className="flex-1" />
+              <button
+                onClick={() => setFb("up")}
+                className={cn(
+                  "h-6 w-6 grid place-items-center rounded hover:bg-[hsl(var(--surface-2))] transition-colors",
+                  feedback === "up" ? "text-success" : "text-muted-foreground"
+                )}
+                title="有帮助"
+              >
+                <ThumbsUp className="w-3 h-3" />
+              </button>
+              <button
+                onClick={() => setFb("down")}
+                className={cn(
+                  "h-6 w-6 grid place-items-center rounded hover:bg-[hsl(var(--surface-2))] transition-colors",
+                  feedback === "down" ? "text-destructive" : "text-muted-foreground"
+                )}
+                title="不太行"
+              >
+                <ThumbsDown className="w-3 h-3" />
               </button>
             </div>
           </div>
