@@ -387,7 +387,7 @@ function ChatBubble({ msg, onApply, onPreviewAttach }: { msg: ChatMessage; onApp
   }
 
   return (
-    <div className={cn("flex flex-col", isUser ? "items-end" : "items-start")}>
+    <div className={cn("flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200", isUser ? "items-end" : "items-start")}>
       {msg.contextDocs && msg.contextDocs.length > 0 && (
         <div className="flex gap-1 mb-1 px-1">
           {msg.contextDocs.map((d) => (
