@@ -429,11 +429,44 @@ function ContextChip({ label }: { label: string }) {
 }
 
 /* ─── 消息气泡 ─── */
-function ChatBubble({ msg, onApply, onPreviewAttach }: { msg: ChatMessage; onApply: (s: string) => void; onPreviewAttach: (a: ChatAttachment) => void }) {
+function ChatBubble({
+  msg,
+  onApply,
+  onPreviewAttach,
+  onRegenerate,
+  onEdit,
+}: {
+  msg: ChatMessage;
+  onApply: (s: string) => void;
+  onPreviewAttach: (a: ChatAttachment) => void;
+  onRegenerate?: (id: string) => void;
+  onEdit?: (id: string) => void;
+}) {
   const isUser = msg.role === "user";
   const isMeta = msg.role === "system" || msg.role === "tool" || msg.role === "thinking";
   const [expandedCite, setExpandedCite] = useState<string | null>(null);
   const [metaExpanded, setMetaExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const FB_KEY = `quill.feedback.${msg.id}`;
+  const [feedback, setFeedback] = useState<"up" | "down" | null>(() => {
+    try { return (localStorage.getItem(FB_KEY) as "up" | "down" | null) ?? null; } catch { return null; }
+  });
+
+  const setFb = (v: "up" | "down") => {
+    const next = feedback === v ? null : v;
+    setFeedback(next);
+    try {
+      if (next) localStorage.setItem(FB_KEY, next);
+      else localStorage.removeItem(FB_KEY);
+    } catch { /* ignore */ }
+    if (next) toast({ title: next === "up" ? "感谢反馈 👍" : "已记录，下次会更好 👎" });
+  };
+
+  const copy = (text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   // 思考/系统/工具消息：可收起的小字
   if (isMeta) {
@@ -461,7 +494,7 @@ function ChatBubble({ msg, onApply, onPreviewAttach }: { msg: ChatMessage; onApp
   }
 
   return (
-    <div className={cn("flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200", isUser ? "items-end" : "items-start")}>
+    <div className={cn("group flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200", isUser ? "items-end" : "items-start")}>
       {msg.contextDocs && msg.contextDocs.length > 0 && (
         <div className="flex gap-1 mb-1 px-1">
           {msg.contextDocs.map((d) => (
@@ -511,17 +544,63 @@ function ChatBubble({ msg, onApply, onPreviewAttach }: { msg: ChatMessage; onApp
         </div>
       )}
       <div className={cn(
-        "max-w-[92%] rounded-lg px-3 py-2 text-sm",
+        "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
         isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : "bg-background border border-border shadow-soft",
       )}>
         {isUser ? (
-          <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+          <>
+            <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+            {onEdit && (
+              <button
+                onClick={() => onEdit(msg.id)}
+                className="absolute -top-2 -left-2 w-6 h-6 rounded-full bg-background border border-border shadow-soft grid place-items-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-[hsl(var(--surface-2))]"
+                title="编辑并重发"
+              >
+                <Pencil className="w-3 h-3 text-muted-foreground" />
+              </button>
+            )}
+          </>
         ) : (
           <div className="doc-prose !text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-            <div className="mt-2 flex items-center gap-1 -mb-1">
-              <button onClick={() => navigator.clipboard.writeText(msg.content)} className="h-6 px-2 text-[11px] rounded border border-border text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1">
-                <Copy className="w-3 h-3" /> 复制
+            <div className="mt-2 flex items-center gap-1 -mb-1 opacity-60 group-hover:opacity-100 transition-opacity">
+              <button
+                onClick={() => copy(msg.content)}
+                className="h-6 px-2 text-[11px] rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1"
+                title="复制 Markdown"
+              >
+                {copied ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
+                {copied ? "已复制" : "复制"}
+              </button>
+              {onRegenerate && (
+                <button
+                  onClick={() => onRegenerate(msg.id)}
+                  className="h-6 px-2 text-[11px] rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1"
+                  title="重新生成"
+                >
+                  <RotateCw className="w-3 h-3" /> 重新生成
+                </button>
+              )}
+              <div className="flex-1" />
+              <button
+                onClick={() => setFb("up")}
+                className={cn(
+                  "h-6 w-6 grid place-items-center rounded hover:bg-[hsl(var(--surface-2))] transition-colors",
+                  feedback === "up" ? "text-success" : "text-muted-foreground"
+                )}
+                title="有帮助"
+              >
+                <ThumbsUp className="w-3 h-3" />
+              </button>
+              <button
+                onClick={() => setFb("down")}
+                className={cn(
+                  "h-6 w-6 grid place-items-center rounded hover:bg-[hsl(var(--surface-2))] transition-colors",
+                  feedback === "down" ? "text-destructive" : "text-muted-foreground"
+                )}
+                title="不太行"
+              >
+                <ThumbsDown className="w-3 h-3" />
               </button>
             </div>
           </div>
