@@ -219,15 +219,6 @@ export function AIPanel(props: Props) {
                 ))}
               </div>
             )}
-            <div className="flex flex-wrap gap-1">
-              <ContextChip label={props.activeDoc} />
-              <button
-                onClick={() => insertAtMention("")}
-                className="h-6 px-1.5 text-[11px] rounded-md border border-dashed border-border text-subtle hover:text-foreground hover:border-primary/40 flex items-center gap-1 transition-colors"
-              >
-                <Plus className="w-3 h-3" /> 添加上下文
-              </button>
-            </div>
             <div className="rounded-lg border border-border bg-background focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition">
               <textarea
                 ref={textareaRef}
