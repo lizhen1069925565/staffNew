@@ -19,6 +19,7 @@ import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
 import { loadEffective, dispatchToChannel, type AgentConfigBundle } from "@/lib/agentConfig";
 import { ViewSwitcher, type ViewMode } from "@/components/ide/ViewSwitcher";
 import { FilePreview, detectKind } from "@/components/ide/FilePreview";
+import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest } from "@/data/mock";
@@ -792,7 +793,14 @@ const Index = () => {
                   </div>
 
                   <div className="flex-1 min-h-0">
-                    {activeDoc.kind === "file" && activeDoc.dataUrl && activeDoc.fileKind && activeDoc.fileKind !== "file" ? (
+                    {activeDoc.kind === "file" && activeDoc.workspacePath && (activeDoc.fileKind === "docx" || activeDoc.fileKind === "doc") ? (
+                        <OnlyOfficeEditor
+                          key={activeDoc.workspacePath}
+                          workspacePath={activeDoc.workspacePath}
+                          ws={currentWs}
+                          name={activeDoc.name}
+                        />
+                    ) : activeDoc.kind === "file" && activeDoc.dataUrl && activeDoc.fileKind && activeDoc.fileKind !== "file" ? (
                         <FilePreview
                           name={activeDoc.name}
                           src={activeDoc.dataUrl}

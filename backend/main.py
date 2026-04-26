@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from routers import channel
 from routers import hermes
 from routers import local
+from routers import onlyoffice
 from routers import quests
 from routers import skills
 from routers import templates
@@ -25,6 +26,7 @@ app.add_middleware(
 app.include_router(channel.router)
 app.include_router(hermes.router)
 app.include_router(local.router)
+app.include_router(onlyoffice.router)
 app.include_router(quests.router)
 app.include_router(skills.router)
 app.include_router(templates.router)
@@ -39,5 +41,5 @@ async def health():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
 

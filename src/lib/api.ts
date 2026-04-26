@@ -649,3 +649,21 @@ export async function approveQuest(questId: string): Promise<QuestData> {
 export async function deleteQuest(questId: string): Promise<{ ok: boolean }> {
   return request(`/api/quests/${encodeURIComponent(questId)}`, { method: "DELETE" });
 }
+
+/* ─── OnlyOffice 文档编辑 ─── */
+
+export interface OnlyOfficeConfig {
+  documentServerUrl: string;
+  config: Record<string, unknown>;
+}
+
+/** 获取 OnlyOffice 编辑器初始化配置 */
+export async function fetchOnlyOfficeConfig(
+  path: string,
+  ws = DEFAULT_WS,
+  mode: "edit" | "view" = "edit",
+): Promise<OnlyOfficeConfig> {
+  return request<OnlyOfficeConfig>(
+    `/api/onlyoffice/config?path=${encodeURIComponent(path)}&ws=${encodeURIComponent(ws)}&mode=${mode}`,
+  );
+}
