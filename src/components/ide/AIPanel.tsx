@@ -190,6 +190,20 @@ export function AIPanel(props: Props) {
                 </div>
               </div>
             )}
+            {props.messages
+              .filter((m) => m.role === "user" || m.role === "assistant")
+              .map((m) => (
+              <ChatBubble key={m.id} msg={m} onApply={props.onApplyToDoc} onPreviewAttach={setPreviewAttach} />
+            ))}
+            {props.streamingContent !== null && props.streamingContent !== undefined && (
+              <div className="flex flex-col items-start">
+                <div className="max-w-[92%] rounded-lg px-3 py-2 text-sm bg-background border border-border shadow-soft">
+                  <div className="doc-prose !text-sm">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{props.streamingContent}</ReactMarkdown>
+                  </div>
+                </div>
+              </div>
+            )}
             {busy && !props.streamingContent && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
@@ -202,20 +216,6 @@ export function AIPanel(props: Props) {
                     <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
                   </div>
                   <span className="text-xs text-muted-foreground">思考中</span>
-                </div>
-              </div>
-            )}
-            {props.messages
-              .filter((m) => m.role === "user" || m.role === "assistant")
-              .map((m) => (
-              <ChatBubble key={m.id} msg={m} onApply={props.onApplyToDoc} onPreviewAttach={setPreviewAttach} />
-            ))}
-            {props.streamingContent !== null && props.streamingContent !== undefined && (
-              <div className="flex flex-col items-start">
-                <div className="max-w-[92%] rounded-lg px-3 py-2 text-sm bg-background border border-border shadow-soft">
-                  <div className="doc-prose !text-sm">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{props.streamingContent}</ReactMarkdown>
-                  </div>
                 </div>
               </div>
             )}
