@@ -195,7 +195,7 @@ export function AIPanel(props: Props) {
               .map((m) => (
               <ChatBubble key={m.id} msg={m} onApply={props.onApplyToDoc} onPreviewAttach={setPreviewAttach} />
             ))}
-            {props.streamingContent !== null && props.streamingContent !== undefined && (
+            {props.streamingContent && props.streamingContent.length > 0 && (
               <div className="flex flex-col items-start">
                 <div className="max-w-[92%] rounded-lg px-3 py-2 text-sm bg-background border border-border shadow-soft">
                   <div className="doc-prose !text-sm">
@@ -204,7 +204,7 @@ export function AIPanel(props: Props) {
                 </div>
               </div>
             )}
-            {busy && !props.streamingContent && (
+            {busy && (props.streamingContent === null || props.streamingContent === undefined) && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
