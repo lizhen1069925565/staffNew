@@ -136,7 +136,7 @@ function PdfPreview({ name, src, onCite }: { name: string; src: string; onCite?:
   return (
     <div className="h-full flex flex-col bg-[hsl(var(--surface-2))]">
       <div className="h-9 px-3 border-b border-border bg-[hsl(var(--surface))] flex items-center gap-2 text-xs">
-        <span className="truncate text-muted-foreground flex-1">{name}</span>
+        <div className="flex-1" />
         <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1} className="p-1 rounded hover:bg-[hsl(var(--surface-2))] disabled:opacity-40"><ChevronLeft className="w-3.5 h-3.5" /></button>
         <span className="tabular-nums">{page} / {pages || "-"}</span>
         <button onClick={() => setPage((p) => Math.min(pages, p + 1))} disabled={page >= pages} className="p-1 rounded hover:bg-[hsl(var(--surface-2))] disabled:opacity-40"><ChevronRight className="w-3.5 h-3.5" /></button>
