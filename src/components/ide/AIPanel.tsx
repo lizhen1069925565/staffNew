@@ -245,7 +245,20 @@ export function AIPanel(props: Props) {
             {props.messages
               .filter((m) => m.role === "user" || m.role === "assistant")
               .map((m) => (
-              <ChatBubble key={m.id} msg={m} onApply={props.onApplyToDoc} onPreviewAttach={setPreviewAttach} />
+              <ChatBubble
+                key={m.id}
+                msg={m}
+                onApply={props.onApplyToDoc}
+                onPreviewAttach={setPreviewAttach}
+                onRegenerate={props.onRegenerate}
+                onEdit={(id) => {
+                  const text = props.onEditUserMessage?.(id);
+                  if (text != null) {
+                    setInput(text);
+                    setTimeout(() => textareaRef.current?.focus(), 0);
+                  }
+                }}
+              />
             ))}
             {props.streamingContent && props.streamingContent.length > 0 && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
@@ -271,11 +284,20 @@ export function AIPanel(props: Props) {
                     <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:150ms]" />
                     <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/60 animate-bounce [animation-delay:300ms]" />
                   </div>
-                  <span className="text-xs text-muted-foreground">思考中</span>
+                  <span className="text-xs text-muted-foreground">{thinkingLabel}</span>
                 </div>
               </div>
             )}
           </div>
+          {showJumpBtn && (
+            <button
+              onClick={jumpToBottom}
+              className="absolute bottom-[110px] right-4 w-8 h-8 rounded-full bg-background border border-border shadow-pop grid place-items-center hover:bg-[hsl(var(--surface-2))] transition-colors animate-in fade-in zoom-in-90 duration-150 z-10"
+              title="滚动到底部"
+            >
+              <ChevronDown className="w-4 h-4 text-muted-foreground" />
+            </button>
+          )}
           <div className="border-t border-border p-2.5 space-y-2">
             <CitationStack citations={props.citations} onRemove={props.onRemoveCitation} onClear={props.onClearCitations} onNavigate={props.onNavigateCitation} />
             {attachments.length > 0 && (
