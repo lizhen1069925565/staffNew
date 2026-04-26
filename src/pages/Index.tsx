@@ -950,6 +950,8 @@ const Index = () => {
                   agentBusy={agentBusy}
                   streamingContent={streamingContent}
                   onStop={handleStop}
+                  onRegenerate={regenerateMessage}
+                  onEditUserMessage={editUserMessage}
                 />
               </ResizablePanel>
             </>
