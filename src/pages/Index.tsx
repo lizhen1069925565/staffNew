@@ -799,6 +799,11 @@ const Index = () => {
                           workspacePath={activeDoc.workspacePath}
                           ws={currentWs}
                           name={activeDoc.name}
+                          onCite={(text) => addCitation(text, { docName: activeDoc.name, docId: activeDoc.id })}
+                          onSendToChat={(text) => {
+                            setRightCollapsed(false);
+                            sendChat(`请帮我分析以下来自「${activeDoc.name}」的内容：\n\n${text}`);
+                          }}
                         />
                     ) : activeDoc.kind === "file" && activeDoc.dataUrl && activeDoc.fileKind && activeDoc.fileKind !== "file" ? (
                         <FilePreview
