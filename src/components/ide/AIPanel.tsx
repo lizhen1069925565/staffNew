@@ -432,9 +432,6 @@ function ChatBubble({ msg, onApply, onPreviewAttach }: { msg: ChatMessage; onApp
           <div className="doc-prose !text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
             <div className="mt-2 flex items-center gap-1 -mb-1">
-              <button onClick={() => onApply(msg.content)} className="h-6 px-2 text-[11px] rounded ai-gradient text-white flex items-center gap-1 hover:opacity-90">
-                <Check className="w-3 h-3" /> Apply 到文档
-              </button>
               <button onClick={() => navigator.clipboard.writeText(msg.content)} className="h-6 px-2 text-[11px] rounded border border-border text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1">
                 <Copy className="w-3 h-3" /> 复制
               </button>
