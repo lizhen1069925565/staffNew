@@ -247,9 +247,6 @@ export function AIPanel(props: Props) {
                   润色
                 </button>
 
-                <div className="h-6 px-2 text-[11px] rounded flex items-center gap-1 text-muted-foreground">
-                  <Zap className="w-3 h-3 text-ai" /> Agent
-                </div>
                 <div className="flex-1" />
                 {busy && props.onStop ? (
                   <button 
