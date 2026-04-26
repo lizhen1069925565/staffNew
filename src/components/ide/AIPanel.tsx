@@ -81,6 +81,21 @@ export function AIPanel(props: Props) {
   const hermesConnected = props.hermesConnected ?? true;
   const busy = props.agentBusy ?? false;
   const [polishing, setPolishing] = useState(false);
+  // P1：阶段化思考文案
+  const [thinkSeconds, setThinkSeconds] = useState(0);
+  // P9：智能跟随滚动
+  const [autoFollow, setAutoFollow] = useState(true);
+  const [showJumpBtn, setShowJumpBtn] = useState(false);
+
+  // P1：busy 期间计时
+  useEffect(() => {
+    if (!busy) { setThinkSeconds(0); return; }
+    const start = Date.now();
+    const t = setInterval(() => setThinkSeconds(Math.floor((Date.now() - start) / 1000)), 500);
+    return () => clearInterval(t);
+  }, [busy]);
+
+  const thinkingLabel = thinkSeconds < 2 ? "思考中" : thinkSeconds < 8 ? "正在检索上下文…" : `正在组织答案，请稍候… (${thinkSeconds}s)`;
 
   const handlePolish = async () => {
     const text = input.trim();
@@ -92,9 +107,42 @@ export function AIPanel(props: Props) {
     });
   };
 
+  // P9：智能跟随滚动 —— 仅当用户停留在底部时才自动滚动
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [props.messages, props.streamingContent]);
+    const el = scrollRef.current;
+    if (!el || !autoFollow) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [props.messages, props.streamingContent, autoFollow]);
+
+  // P9：监听用户滚动行为
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      setAutoFollow(atBottom);
+      setShowJumpBtn(!atBottom);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const jumpToBottom = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    setAutoFollow(true);
+    setShowJumpBtn(false);
+  };
+
+  // P11：自动撑高 textarea
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    const max = 8 * 20; // 8 行 * 约 20px
+    ta.style.height = `${Math.min(ta.scrollHeight, max)}px`;
+  }, [input]);
 
   const handleFiles = async (files: FileList | null) => {
     if (!files) return;
