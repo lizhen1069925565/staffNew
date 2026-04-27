@@ -309,7 +309,6 @@ function ThinkingLine({ items }: { items: ResearchThinking[] }) {
           思考 <span className="text-[10.5px] tabular-nums">· {items.length} 次</span>
         </div>
         <p className="text-foreground/75 leading-snug line-clamp-2">
-          {last.agent && <span className="text-violet-500/85 mr-1">{last.agent}:</span>}
           {last.content}
         </p>
       </div>
