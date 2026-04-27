@@ -8,7 +8,7 @@
   "version": "0.1.0",
   "author": null,
   "tags": [],
-  "enabled": true,
+  "enabled": false,
   "source": {
     "kind": "manual"
   },

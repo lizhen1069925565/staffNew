@@ -4,6 +4,21 @@ import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, t
 
 const KEY = "quill.conversations.v1";
 const ACTIVE_KEY = "quill.conversations.active";
+const HERMES_MSG_KEY = "quill.hermes.messages.v1";
+
+/* ─── Hermes 消息缓存读写 ─── */
+function loadHermesMessageCache(): Record<string, ChatMessage[]> {
+  try {
+    const raw = localStorage.getItem(HERMES_MSG_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {/* ignore */}
+  return {};
+}
+function saveHermesMessageCache(cache: Record<string, ChatMessage[]>) {
+  try {
+    localStorage.setItem(HERMES_MSG_KEY, JSON.stringify(cache));
+  } catch {/* ignore */}
+}
 
 /* ─── Hermes 会话/消息 → Conversation/ChatMessage 转换 ─── */
 
@@ -101,6 +116,20 @@ export function useConversations() {
   useEffect(() => {
     localStorage.setItem(ACTIVE_KEY, activeId);
   }, [activeId]);
+  // Hermes 会话消息持久化到 localStorage（增量合并，不用空列表覆盖）
+  useEffect(() => {
+    // 避免初始化时用空列表覆盖已有缓存
+    if (hermesConversations.length === 0) return;
+    const cache = loadHermesMessageCache();
+    let changed = false;
+    for (const c of hermesConversations) {
+      if (c.hermesSessionId && c.messages.length > 0) {
+        cache[c.hermesSessionId] = c.messages;
+        changed = true;
+      }
+    }
+    if (changed) saveHermesMessageCache(cache);
+  }, [hermesConversations]);
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
 
@@ -115,12 +144,17 @@ export function useConversations() {
         return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("quill-") && !id.startsWith("quill-");
       });
       const convs: Conversation[] = filtered.map((s: HermesSession) => hermesSessionToConversation(s));
-      // 保留已加载过消息的会话
+      // 保留已加载过消息的会话（含 localStorage 缓存）
+      const cached = loadHermesMessageCache();
       setHermesConversations((prev) => {
         return convs.map((nc) => {
           const existing = prev.find((oc) => oc.hermesSessionId === nc.hermesSessionId);
           if (existing && existing.messages.length > 0) {
             return { ...nc, messages: existing.messages };
+          }
+          // 刷新后从 localStorage 缓存恢复
+          if (nc.hermesSessionId && cached[nc.hermesSessionId]?.length > 0) {
+            return { ...nc, messages: cached[nc.hermesSessionId] };
           }
           return nc;
         });
@@ -256,6 +290,27 @@ export function useConversations() {
     }
   }, []);
 
+  // 指定会话 ID 追加消息（AI 回答期间防止会话切换导致消息错位）
+  const appendMessageTo = useCallback((conversationId: string, msg: ChatMessage) => {
+    const targetConv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === conversationId);
+    const isHermes = targetConv?.hermesSessionId;
+    if (isHermes) {
+      setHermesConversations((prev) => prev.map((c) => {
+        if (c.id !== conversationId) return c;
+        return { ...c, messages: [...c.messages, msg], updatedAt: Date.now() };
+      }));
+    } else {
+      setLocalConversations((prev) => prev.map((c) => {
+        if (c.id !== conversationId) return c;
+        let title = c.title;
+        if ((title === "新对话" || !title) && msg.role === "user") {
+          title = msg.content.slice(0, 24) || "新对话";
+        }
+        return { ...c, messages: [...c.messages, msg], title, updatedAt: Date.now() };
+      }));
+    }
+  }, []);
+
   const updateMessage = useCallback((msgId: string, updates: Partial<ChatMessage>) => {
     const currentActiveId = activeIdRef.current;
     const currentConv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === currentActiveId);
@@ -295,6 +350,7 @@ export function useConversations() {
     renameConversation,
     deleteConversation,
     appendMessage,
+    appendMessageTo,
     updateMessage,
     replaceMessages,
     loadHermesMessages,

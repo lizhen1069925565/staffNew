@@ -347,8 +347,8 @@ const Index = () => {
 
     try {
       const systemParts: string[] = [];
-      // 注入已启用的 Skills
-      const enabledSkills = agentConfig.skills.filter((s) => s.enabled);
+      // 注入已启用的 Skills（根据当前 Agent 的 skillIds 过滤）
+      const enabledSkills = agentConfig.skills.filter((s) => activeAgent?.skillIds?.includes(s.id));
       if (enabledSkills.length > 0) {
         const skillTexts = enabledSkills.map((s) => {
           const trigger = s.trigger ? ` (触发词：/${s.trigger})` : "";
@@ -383,6 +383,7 @@ const Index = () => {
   const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[]) => {
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userCitations = citations;
+    const lockedConvId = conv.activeId; // ★ 锁定当前会话 ID，防止回答期间切换导致消息错位
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       role: "user",
@@ -392,7 +393,7 @@ const Index = () => {
       attachments: attachments && attachments.length > 0 ? attachments : undefined,
       time,
     };
-    conv.appendMessage(userMsg);
+    conv.appendMessageTo(lockedConvId, userMsg);
     setCitations([]);
     setAgentBusy(true);
     setStreamingContent("");
@@ -457,16 +458,28 @@ const Index = () => {
         systemParts.push(`当前工作区完整文件列表：\n${fileListing.join("\n")}`);
       }
     }
-    // 注入已启用的 Skills 到 system prompt
-    const enabledSkills = agentConfig.skills.filter((s) => s.enabled);
+    // 注入已启用的 Skills 到 system prompt（根据当前 Agent 的 skillIds 过滤）
+    const enabledSkills = agentConfig.skills.filter((s) => activeAgent?.skillIds?.includes(s.id));
     if (enabledSkills.length > 0) {
       const skillTexts = enabledSkills.map((s) => {
-        const trigger = s.trigger ? ` (触发词：/${s.trigger})` : "";
+        const trigger = s.trigger ? `\n触发词：/${s.trigger}` : "";
         const desc = s.description ? `\n描述：${s.description}` : "";
         const instructions = s.instructions ?? s.prompt ?? "";
         return `--- Skill: ${s.name}${trigger}${desc}\n${instructions}`;
       });
-      systemParts.push(`你可以使用以下 Skills，当用户意图匹配时自动调用：\n${skillTexts.join("\n\n")}`);
+      systemParts.push(
+        `【Skill 调用规则】\n` +
+        `1. 当用户消息包含触发词 "/xxx" 时，你必须先执行对应 Skill，再给出最终回答。\n` +
+        `2. 当用户意图明显匹配某个 Skill 的描述时，你也应该调用该 Skill。\n` +
+        `3. 调用 Skill 时，严格按照 Skill 的 instructions 步骤执行。\n\n` +
+        `可用 Skills：\n${skillTexts.join("\n\n")}`
+      );
+      // 检测用户输入是否匹配某个 trigger，匹配时主动注入 skill 指令
+      const matchedSkill = enabledSkills.find((s) => s.trigger && text.trim().startsWith(`/${s.trigger}`));
+      if (matchedSkill) {
+        const skillInstruction = matchedSkill.instructions ?? matchedSkill.prompt ?? "";
+        userContent = `【调用 Skill：${matchedSkill.name}】\n${skillInstruction}\n\n用户输入：${text}`;
+      }
     }
     if (systemParts.length > 0) {
       history.unshift({ role: "system", content: systemParts.join("\n\n") });
@@ -483,7 +496,7 @@ const Index = () => {
         (delta) => {
           setStreamingContent((prev) => (prev ?? "") + delta);
         },
-        // onDone: 流式完成，写入完整消息到 conversation，清空 streaming
+        // onDone: 流式完成，写入完整消息到锁定的 conversation，清空 streaming
         (fullText) => {
           const reply: ChatMessage = {
             id: `m-${Date.now() + 1}`,
@@ -492,7 +505,7 @@ const Index = () => {
             contextDocs: activeDoc ? [activeDoc.name] : undefined,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           };
-          conv.appendMessage(reply);
+          conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
           // 自动推送到所有勾选了「自动出站」的 channel
           const channels = (agentConfig.channels ?? []).filter((c) => c.enabled && c.autoPush);
@@ -519,7 +532,7 @@ const Index = () => {
             contextDocs: activeDoc ? [activeDoc.name] : undefined,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           };
-          conv.appendMessage(reply);
+          conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
           toast.error("Hermes 请求失败");
         },
@@ -533,7 +546,7 @@ const Index = () => {
         contextDocs: activeDoc ? [activeDoc.name] : undefined,
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
-      conv.appendMessage(reply);
+      conv.appendMessageTo(lockedConvId, reply);
       setStreamingContent(null);
       toast.error("Hermes 请求失败");
     } finally {
