@@ -1,0 +1,825 @@
+import { useEffect, useMemo, useState } from "react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Plus, Trash2, Server, Sparkles, Wrench, Bot, User, Briefcase, Save, Copy, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Sparkle, Radio, Loader2 } from "lucide-react";
+import { Download, Pencil, FileCode2, FileText as FileTextIcon } from "lucide-react";
+import { SkillEditor } from "./SkillEditor";
+import { SkillImportDialog } from "./SkillImportDialog";
+import { ChannelsSection } from "./ChannelsSection";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import {
+  type Scope,
+  type AgentConfigBundle,
+  type MCPServer,
+  type Skill,
+  type AgentTool,
+  type AgentProfile,
+  loadScope,
+  saveScope,
+  newId,
+  BUILTIN_TOOLS,
+  DEFAULT_AGENT,
+  loadEffective,
+  SKILL_TEMPLATES,
+  TOOL_TEMPLATES,
+  SKILL_VARIABLES,
+} from "@/lib/agentConfig";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels } from "@/lib/api";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+
+interface Props {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  workspace: string;
+  onApply?: (effective: AgentConfigBundle) => void;
+}
+
+export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Props) {
+  const [scope, setScope] = useState<Scope>("workspace");
+  const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [] });
+  const [tab, setTab] = useState("skills");
+
+  // 加载当前 scope 的配置
+  useEffect(() => {
+    if (!open) return;
+    const local = loadScope(scope, workspace);
+    // 从后端加载 skills 合并到本地配置
+    (async () => {
+      try {
+        const remoteSkills = await fetchSkills();
+        const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
+        const localOnly = local.skills.filter((s) => !remoteIds.has(s.id));
+        const merged = [...remoteSkills.map((rs: any) => {
+          const localSkill = local.skills.find((ls) => ls.id === rs.id);
+          if (localSkill) {
+            return { ...rs, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
+          }
+          return rs;
+        }), ...localOnly];
+        setBundle({ ...local, skills: merged });
+      } catch {
+        // 后端未启动，用本地数据
+        setBundle(local);
+      }
+    })();
+  }, [open, scope, workspace]);
+
+  const effective = useMemo(() => loadEffective(workspace), [workspace, bundle, open]);
+
+  const persist = (next: AgentConfigBundle) => {
+    setBundle(next);
+    saveScope(scope, workspace, next);
+  };
+
+  const handleApply = () => {
+    onApply?.(loadEffective(workspace));
+    toast.success("配置已应用", { description: `作用域：${scope === "user" ? "用户" : "当前工作区"}` });
+    onOpenChange(false);
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-[640px] sm:max-w-[640px] p-0 flex flex-col">
+        <SheetHeader className="px-5 pt-5 pb-3 border-b border-border">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-md ai-gradient grid place-items-center text-white">
+              <Bot className="w-4 h-4" />
+            </div>
+            <div className="flex-1">
+              <SheetTitle className="text-base">Agent 配置</SheetTitle>
+              <SheetDescription className="text-xs">管理 MCP / Skills / Tools / Agent，按工作区或用户级别保存</SheetDescription>
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-center gap-1 p-0.5 bg-[hsl(var(--surface-2))] rounded-md w-fit">
+            <ScopeBtn icon={Briefcase} label="当前工作区" active={scope === "workspace"} onClick={() => setScope("workspace")} hint={workspace} />
+            <ScopeBtn icon={User} label="用户全局" active={scope === "user"} onClick={() => setScope("user")} hint="所有工作区默认" />
+          </div>
+          <p className="text-[11px] text-subtle mt-1">
+            生效规则：<b className="text-muted-foreground">工作区配置覆盖用户配置</b>。当前 scope 编辑的项会被高亮保存。
+          </p>
+        </SheetHeader>
+
+        <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col min-h-0">
+          <TabsList className="mx-5 mt-3 grid grid-cols-4 w-auto">
+            <TabsTrigger value="skills" className="text-xs gap-1"><Sparkles className="w-3.5 h-3.5" />Skills</TabsTrigger>
+            <TabsTrigger value="tools" className="text-xs gap-1"><Wrench className="w-3.5 h-3.5" />Tools</TabsTrigger>
+            <TabsTrigger value="mcp" className="text-xs gap-1"><Server className="w-3.5 h-3.5" />MCP</TabsTrigger>
+            <TabsTrigger value="channels" className="text-xs gap-1"><Radio className="w-3.5 h-3.5" />Channels</TabsTrigger>
+          </TabsList>
+
+          <div className="flex-1 overflow-y-auto scrollbar-thin px-5 py-4">
+            <TabsContent value="skills" className="mt-0">
+              <SkillsSection bundle={bundle} onChange={persist} onSetBundle={setBundle} scope={scope} workspace={workspace ?? ""} />
+            </TabsContent>
+            <TabsContent value="tools" className="mt-0">
+              <ToolsSection bundle={bundle} effective={effective} onChange={persist} />
+            </TabsContent>
+            <TabsContent value="mcp" className="mt-0">
+              <MCPSection bundle={bundle} effective={effective} onChange={persist} />
+            </TabsContent>
+            <TabsContent value="channels" className="mt-0">
+              <ChannelsSection bundle={bundle} onChange={persist} />
+            </TabsContent>
+          </div>
+        </Tabs>
+
+        <div className="px-5 py-3 border-t border-border flex items-center justify-between bg-[hsl(var(--surface))]">
+          <div className="text-[11px] text-subtle">
+            生效汇总：{effective.agents.length} Agent · {effective.skills.length} Skill · {effective.tools.length + BUILTIN_TOOLS.length} Tool · {effective.mcps.length} MCP · {(effective.channels ?? []).length} Channel
+          </div>
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>取消</Button>
+            <Button size="sm" onClick={handleApply} className="gap-1"><Save className="w-3.5 h-3.5" />保存并应用</Button>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ScopeBtn({ icon: Icon, label, active, onClick, hint }: { icon: typeof User; label: string; active: boolean; onClick: () => void; hint?: string }) {
+  return (
+    <button
+      onClick={onClick}
+      title={hint}
+      className={cn(
+        "h-7 px-2.5 text-xs rounded flex items-center gap-1.5 transition-colors",
+        active ? "bg-background shadow-soft text-foreground" : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <Icon className="w-3.5 h-3.5" />
+      {label}
+    </button>
+  );
+}
+
+/* ---------------- Agent ---------------- */
+function AgentSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
+  const agents = bundle.agents.length > 0 ? bundle.agents : [DEFAULT_AGENT];
+  const [selectedId, setSelectedId] = useState(bundle.activeAgentId ?? agents[0].id);
+  const [modelList, setModelList] = useState<string[]>(["Hermes"]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  const current = agents.find((a) => a.id === selectedId) ?? agents[0];
+
+  // 动态获取可用模型列表
+  useEffect(() => {
+    setModelsLoading(true);
+    hermesModels()
+      .then((res) => {
+        const ids = (res.data ?? []).map((m: any) => m.id).filter(Boolean);
+        setModelList(ids.length > 0 ? ids : ["Hermes"]);
+      })
+      .catch(() => setModelList(["Hermes"]))
+      .finally(() => setModelsLoading(false));
+  }, []);
+
+  const updateAgent = (patch: Partial<AgentProfile>) => {
+    const next = agents.map((a) => (a.id === current.id ? { ...a, ...patch } : a));
+    onChange({ ...bundle, agents: next, activeAgentId: selectedId });
+  };
+
+  const addAgent = () => {
+    const a: AgentProfile = { ...DEFAULT_AGENT, id: newId("agent"), name: `新建 Agent ${agents.length + 1}` };
+    setSelectedId(a.id);
+    onChange({ ...bundle, agents: [...agents, a], activeAgentId: a.id });
+  };
+
+  const removeAgent = (id: string) => {
+    const next = agents.filter((a) => a.id !== id);
+    onChange({ ...bundle, agents: next, activeAgentId: next[0]?.id });
+    if (selectedId === id) setSelectedId(next[0]?.id ?? "");
+  };
+
+  const allSkills = effective.skills;
+  const allTools = [...BUILTIN_TOOLS, ...effective.tools];
+  const allMcps = effective.mcps;
+
+  const toggleIn = (key: "skillIds" | "toolIds" | "mcpIds", id: string) => {
+    const list = current[key];
+    updateAgent({ [key]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] } as Partial<AgentProfile>);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Select value={selectedId} onValueChange={setSelectedId}>
+          <SelectTrigger className="h-8 text-xs flex-1"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {agents.map((a) => <SelectItem key={a.id} value={a.id} className="text-xs">{a.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Button variant="outline" size="sm" onClick={addAgent} className="h-8 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
+        {agents.length > 1 && (
+          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => removeAgent(current.id)}>
+            <Trash2 className="w-3.5 h-3.5" />
+          </Button>
+        )}
+      </div>
+
+      <Field label="名称">
+        <Input value={current.name} onChange={(e) => updateAgent({ name: e.target.value })} className="h-8 text-sm" />
+      </Field>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="模型">
+          <Select value={current.model} onValueChange={(v) => updateAgent({ model: v })}>
+            <SelectTrigger className="h-8 text-sm">
+              {modelsLoading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {modelList.map((m) => (
+                <SelectItem key={m} value={m} className="text-sm">{m}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label={`Temperature · ${current.temperature.toFixed(2)}`}>
+          <input
+            type="range" min={0} max={1} step={0.05}
+            value={current.temperature}
+            onChange={(e) => updateAgent({ temperature: Number(e.target.value) })}
+            className="w-full accent-primary h-8"
+          />
+        </Field>
+      </div>
+
+      <Field label="System Prompt">
+        <Textarea
+          rows={5}
+          value={current.systemPrompt}
+          onChange={(e) => updateAgent({ systemPrompt: e.target.value })}
+          className="text-sm resize-none"
+        />
+      </Field>
+
+      <PickerGroup
+        title="启用 Skills"
+        items={allSkills.map((s) => ({ id: s.id, label: s.name, sub: s.trigger ? `/${s.trigger}` : s.description }))}
+        selected={current.skillIds}
+        onToggle={(id) => toggleIn("skillIds", id)}
+        empty="暂无 Skills，去 Skills 标签创建"
+      />
+      <PickerGroup
+        title="启用 Tools"
+        items={allTools.map((t) => ({ id: t.id, label: t.name, sub: t.source === "builtin" ? "内置" : `MCP · ${t.source}` }))}
+        selected={current.toolIds}
+        onToggle={(id) => toggleIn("toolIds", id)}
+        empty="无可用 Tool"
+      />
+      <PickerGroup
+        title="挂接 MCP Server"
+        items={allMcps.map((m) => ({ id: m.id, label: m.name, sub: m.url }))}
+        selected={current.mcpIds}
+        onToggle={(id) => toggleIn("mcpIds", id)}
+        empty="暂无 MCP，去 MCP 标签添加"
+      />
+    </div>
+  );
+}
+
+function PickerGroup({ title, items, selected, onToggle, empty }: { title: string; items: { id: string; label: string; sub?: string }[]; selected: string[]; onToggle: (id: string) => void; empty: string }) {
+  return (
+    <div>
+      <div className="text-xs font-medium text-muted-foreground mb-1.5">{title}</div>
+      {items.length === 0 ? (
+        <div className="text-xs text-subtle px-3 py-2 border border-dashed border-border rounded-md">{empty}</div>
+      ) : (
+        <div className="space-y-1">
+          {items.map((it) => {
+            const on = selected.includes(it.id);
+            return (
+              <button
+                key={it.id}
+                onClick={() => onToggle(it.id)}
+                className={cn(
+                  "w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border text-left transition-colors",
+                  on ? "border-primary/40 bg-primary/5" : "border-border hover:bg-[hsl(var(--surface-2))]",
+                )}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-medium truncate">{it.label}</div>
+                  {it.sub && <div className="text-[10px] text-subtle truncate font-mono">{it.sub}</div>}
+                </div>
+                <span className={cn("text-[10px] px-1.5 py-0.5 rounded shrink-0", on ? "bg-primary text-primary-foreground" : "bg-[hsl(var(--surface-2))] text-subtle")}>
+                  {on ? "已启用" : "未启用"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Skills ---------------- */
+interface SkillsSectionProps {
+  bundle: AgentConfigBundle;
+  onChange: (b: AgentConfigBundle) => void;
+  onSetBundle: React.Dispatch<React.SetStateAction<AgentConfigBundle>>;
+  scope: Scope;
+  workspace: string;
+}
+
+function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: SkillsSectionProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [newSkillIds, setNewSkillIds] = useState<Set<string>>(new Set());
+
+  const setAll = (skills: Skill[]) => onChange({ ...bundle, skills });
+
+  const syncToBackend = async (skill: Skill, isNew: boolean) => {
+    try {
+      if (isNew) {
+        const result = await createSkill({
+          name: skill.name,
+          description: skill.description,
+          trigger: skill.trigger,
+          instructions: skill.instructions ?? skill.prompt,
+          version: skill.version,
+          author: skill.author,
+          tags: skill.tags,
+          enabled: skill.enabled,
+          source: skill.source,
+          scripts: skill.scripts,
+          references: skill.references,
+          assets: skill.assets,
+        });
+        if (result.id && result.id !== skill.id) {
+          onSetBundle((prev) => {
+            const next = { ...prev, skills: prev.skills.map((s) => s.id === skill.id ? { ...s, id: result.id } : s) };
+            saveScope(scope, workspace, next);
+            return next;
+          });
+        }
+      } else {
+        await apiUpdateSkill(skill.id, {
+          name: skill.name,
+          description: skill.description,
+          trigger: skill.trigger,
+          instructions: skill.instructions ?? skill.prompt,
+          prompt: skill.instructions ?? skill.prompt,
+          version: skill.version,
+          author: skill.author,
+          tags: skill.tags,
+          enabled: skill.enabled,
+          source: skill.source,
+          scripts: skill.scripts,
+          references: skill.references,
+          assets: skill.assets,
+        });
+      }
+    } catch (err) {
+      console.warn("Skill 同步后端失败", err);
+    }
+  };
+
+  const addBlank = () => {
+    const s: Skill = {
+      id: newId("skill"),
+      name: "新 Skill",
+      description: "",
+      trigger: "",
+      prompt: "",
+      instructions: "# 新 Skill\n\n## 何时使用\n\n## 步骤\n",
+      version: "0.1.0",
+      enabled: true,
+      scripts: [],
+      references: [],
+      assets: [],
+      source: { kind: "manual" },
+    };
+    const next = [...bundle.skills, s];
+    setAll(next);
+    setEditingId(s.id);
+    setNewSkillIds((prev) => new Set(prev).add(s.id));
+    toast.success("已新建 Skill，进入编辑器");
+  };
+  const addFromTemplate = async (tpl: Omit<Skill, "id">) => {
+    const s: Skill = { ...tpl, id: newId("skill") };
+    setAll([...bundle.skills, s]);
+    await syncToBackend(s, true);
+    toast.success(`已添加模板：${tpl.name}`);
+  };
+  const update = (id: string, patch: Partial<Skill>) => {
+    const updated = bundle.skills.map((s) => (s.id === id ? { ...s, ...patch } : s));
+    setAll(updated);
+    const skill = updated.find((s) => s.id === id);
+    if (skill) {
+      if (newSkillIds.has(id)) {
+        syncToBackend(skill, true);
+        setNewSkillIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
+      } else {
+        syncToBackend(skill, false);
+      }
+    }
+  };
+  const remove = async (id: string) => {
+    setAll(bundle.skills.filter((s) => s.id !== id));
+    setNewSkillIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
+    try { await apiDeleteSkill(id); } catch {}
+  };
+  const duplicate = async (s: Skill) => {
+    const copy: Skill = { ...s, id: newId("skill"), name: `${s.name} 副本` };
+    const idx = bundle.skills.findIndex((x) => x.id === s.id);
+    const next = [...bundle.skills];
+    next.splice(idx + 1, 0, copy);
+    setAll(next);
+    await syncToBackend(copy, true);
+  };
+  const move = (id: string, dir: -1 | 1) => {
+    const idx = bundle.skills.findIndex((x) => x.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= bundle.skills.length) return;
+    const next = [...bundle.skills];
+    [next[idx], next[j]] = [next[j], next[idx]];
+    setAll(next);
+  };
+
+  const handleImport = async (newSkills: Skill[]) => {
+    setAll([...bundle.skills, ...newSkills]);
+    for (const s of newSkills) {
+      await syncToBackend(s, true);
+    }
+  };
+  const editing = editingId ? (bundle.skills.find((s) => s.id === editingId) ?? null) : null;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-between items-center gap-2">
+        <p className="text-xs text-muted-foreground flex-1">
+          Skill = SKILL.md + scripts/ + references/ + assets/，遵循 Anthropic Agent Skill 标准
+        </p>
+        <Button size="sm" variant="outline" onClick={() => setImportOpen(true)} className="h-7 gap-1">
+          <Download className="w-3.5 h-3.5" />导入
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" className="h-7 gap-1"><Sparkle className="w-3.5 h-3.5" />模板</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel className="text-xs">从模板快速新建</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {SKILL_TEMPLATES.map((t) => (
+              <DropdownMenuItem key={t.name} onClick={() => addFromTemplate(t)} className="text-xs flex flex-col items-start gap-0.5">
+                <span className="font-medium">{t.name}</span>
+                <span className="text-[10px] text-subtle">{t.description}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button size="sm" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
+      </div>
+
+      {bundle.skills.length === 0 && (
+        <div className="border border-dashed border-border rounded-md p-6 text-center space-y-2">
+          <div className="text-xs text-subtle">本 scope 还没有 Skill</div>
+          <div className="flex justify-center gap-2 flex-wrap">
+            <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建空白</Button>
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)} className="h-7 gap-1"><Download className="w-3.5 h-3.5" />从 Hub 导入</Button>
+            <Button size="sm" onClick={() => SKILL_TEMPLATES.forEach(addFromTemplate)} className="h-7 gap-1"><Sparkle className="w-3.5 h-3.5" />全部模板</Button>
+          </div>
+        </div>
+      )}
+
+      {bundle.skills.map((s, i) => {
+        const fileCount = (s.scripts?.length ?? 0) + (s.references?.length ?? 0) + (s.assets?.length ?? 0);
+        return (
+          <Card key={s.id}>
+            <button
+              className="w-full text-left flex items-center gap-2 group"
+              onClick={() => setEditingId(s.id)}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold truncate">{s.name}</span>
+                  {s.trigger && <Badge variant="secondary" className="text-[10px] font-mono shrink-0">/{s.trigger}</Badge>}
+                  {s.version && <Badge variant="outline" className="text-[10px] shrink-0">v{s.version}</Badge>}
+                  {s.source?.kind && s.source.kind !== "manual" && (
+                    <Badge variant="outline" className="text-[10px] shrink-0">{s.source.kind}</Badge>
+                  )}
+                </div>
+                {s.description && <div className="text-[10px] text-subtle truncate mt-0.5">{s.description}</div>}
+                <div className="flex items-center gap-2 mt-1 text-[10px] text-subtle">
+                  <span className="flex items-center gap-0.5"><FileCode2 className="w-2.5 h-2.5" />{s.scripts?.length ?? 0}</span>
+                  <span className="flex items-center gap-0.5"><FileTextIcon className="w-2.5 h-2.5" />{s.references?.length ?? 0}</span>
+                  <span>· 共 {fileCount} 个文件</span>
+                </div>
+              </div>
+              <Switch
+                checked={s.enabled}
+                onCheckedChange={(v) => update(s.id, { enabled: v })}
+                onClick={(e) => e.stopPropagation()}
+              />
+              <div className="flex" onClick={(e) => e.stopPropagation()}>
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditingId(s.id)} title="编辑"><Pencil className="w-3.5 h-3.5" /></Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => move(s.id, -1)} disabled={i === 0}><ArrowUp className="w-3.5 h-3.5" /></Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => move(s.id, 1)} disabled={i === bundle.skills.length - 1}><ArrowDown className="w-3.5 h-3.5" /></Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => duplicate(s)}><Copy className="w-3.5 h-3.5" /></Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(s.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
+              </div>
+            </button>
+          </Card>
+        );
+      })}
+
+      <SkillEditor
+        open={!!editingId}
+        skill={editing}
+        onOpenChange={(v) => {
+          if (!v) {
+            // 取消时：如果是新建且未保存过的，从列表中移除
+            if (editingId && newSkillIds.has(editingId)) {
+              setAll(bundle.skills.filter((s) => s.id !== editingId));
+              setNewSkillIds((prev) => { const next = new Set(prev); next.delete(editingId); return next; });
+            }
+            setEditingId(null);
+          }
+        }}
+        onSave={(s) => {
+          update(s.id, s);
+          setEditingId(null);
+        }}
+        onToggleEnabled={(v) => editingId && update(editingId, { enabled: v })}
+      />
+      <SkillImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={handleImport} />
+    </div>
+  );
+}
+
+/* ---------------- Tools ---------------- */
+function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
+  const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const toggleOpen = (id: string) => {
+    const next = new Set(openIds);
+    next.has(id) ? next.delete(id) : next.add(id);
+    setOpenIds(next);
+  };
+
+  const setAll = (tools: AgentTool[]) => onChange({ ...bundle, tools });
+
+  const addBlank = () => {
+    const t: AgentTool = { id: newId("tool"), name: "新 Tool", description: "", source: "builtin", enabled: true };
+    setAll([...bundle.tools, t]);
+    setOpenIds(new Set([...openIds, t.id]));
+    toast.success("已新建 Tool");
+  };
+  const addFromTemplate = (tpl: Omit<AgentTool, "id">) => {
+    const t: AgentTool = { ...tpl, id: newId("tool") };
+    setAll([...bundle.tools, t]);
+    toast.success(`已添加模板：${tpl.name}`);
+  };
+  const update = (id: string, patch: Partial<AgentTool>) =>
+    setAll(bundle.tools.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  const remove = (id: string) => setAll(bundle.tools.filter((t) => t.id !== id));
+  const duplicate = (t: AgentTool) => {
+    const copy: AgentTool = { ...t, id: newId("tool"), name: `${t.name} 副本` };
+    const idx = bundle.tools.findIndex((x) => x.id === t.id);
+    const next = [...bundle.tools];
+    next.splice(idx + 1, 0, copy);
+    setAll(next);
+  };
+  const move = (id: string, dir: -1 | 1) => {
+    const idx = bundle.tools.findIndex((x) => x.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= bundle.tools.length) return;
+    const next = [...bundle.tools];
+    [next[idx], next[j]] = [next[j], next[idx]];
+    setAll(next);
+  };
+
+  const sourceOptions = [
+    { value: "builtin", label: "内置" },
+    ...effective.mcps.map((m) => ({ value: m.id, label: `MCP · ${m.name}` })),
+  ];
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="text-xs font-medium text-muted-foreground mb-1.5">内置 Tools</div>
+        <div className="space-y-1">
+          {BUILTIN_TOOLS.map((t) => (
+            <div key={t.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-border bg-[hsl(var(--surface-2))]">
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-medium truncate">{t.name}</div>
+                <div className="text-[10px] text-subtle truncate">{t.description}</div>
+              </div>
+              <Badge variant="secondary" className="text-[10px]">内置</Badge>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex justify-between items-center gap-2 pt-2">
+        <div className="text-xs font-medium text-muted-foreground flex-1">自定义 Tools</div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" className="h-7 gap-1"><Sparkle className="w-3.5 h-3.5" />模板</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel className="text-xs">从模板快速新建</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {TOOL_TEMPLATES.map((t) => (
+              <DropdownMenuItem key={t.name} onClick={() => addFromTemplate(t)} className="text-xs flex flex-col items-start gap-0.5">
+                <span className="font-medium">{t.name}</span>
+                <span className="text-[10px] text-subtle">{t.description}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />空白</Button>
+      </div>
+
+      {bundle.tools.length === 0 && (
+        <div className="border border-dashed border-border rounded-md p-6 text-center space-y-2">
+          <div className="text-xs text-subtle">本 scope 还没有自定义 Tool</div>
+          <div className="flex justify-center gap-2">
+            <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建空白</Button>
+            <Button size="sm" onClick={() => TOOL_TEMPLATES.forEach(addFromTemplate)} className="h-7 gap-1"><Sparkle className="w-3.5 h-3.5" />导入全部模板</Button>
+          </div>
+        </div>
+      )}
+
+      {bundle.tools.map((t, i) => {
+        const open = openIds.has(t.id);
+        const sourceLabel = sourceOptions.find((o) => o.value === t.source)?.label ?? t.source;
+        return (
+          <Card key={t.id}>
+            <div className="flex items-center gap-1.5">
+              <button onClick={() => toggleOpen(t.id)} className="p-0.5 text-muted-foreground hover:text-foreground">
+                {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+              </button>
+              <Input value={t.name} onChange={(e) => update(t.id, { name: e.target.value })} className="h-7 text-xs flex-1" placeholder="Tool 名称" />
+              <Badge variant="secondary" className="text-[10px] shrink-0">{sourceLabel}</Badge>
+              <Switch checked={t.enabled} onCheckedChange={(v) => update(t.id, { enabled: v })} />
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => move(t.id, -1)} disabled={i === 0}><ArrowUp className="w-3.5 h-3.5" /></Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => move(t.id, 1)} disabled={i === bundle.tools.length - 1}><ArrowDown className="w-3.5 h-3.5" /></Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => duplicate(t)}><Copy className="w-3.5 h-3.5" /></Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(t.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
+            </div>
+            {open && (
+              <div className="mt-2 space-y-2">
+                <div className="grid grid-cols-[140px_1fr] gap-2">
+                  <Select value={sourceOptions.some((o) => o.value === t.source) ? t.source : "builtin"} onValueChange={(v) => update(t.id, { source: v })}>
+                    <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {sourceOptions.map((o) => (
+                        <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input value={t.description ?? ""} onChange={(e) => update(t.id, { description: e.target.value })} className="h-7 text-xs" placeholder="描述" />
+                </div>
+                {effective.mcps.length === 0 && t.source !== "builtin" && (
+                  <div className="text-[10px] text-subtle">提示：还没有 MCP Server，去 MCP 标签添加后可在这里选择</div>
+                )}
+              </div>
+            )}
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------- MCP ---------------- */
+function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string; serverInfo?: { name?: string; version?: string }; tools?: Array<{ name: string; description: string }> }>>({});
+  const add = () => {
+    const m: MCPServer = { id: newId("mcp"), name: "新 MCP Server", url: "", transport: "http", enabled: true };
+    onChange({ ...bundle, mcps: [...bundle.mcps, m] });
+  };
+  const update = (id: string, patch: Partial<MCPServer>) =>
+    onChange({ ...bundle, mcps: bundle.mcps.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
+  const remove = (id: string) =>
+    onChange({ ...bundle, mcps: bundle.mcps.filter((m) => m.id !== id) });
+
+  const testConnection = async (m: MCPServer) => {
+    setTestingId(m.id);
+    try {
+      const res = await fetch("http://localhost:8000/api/mcp/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: m.url, transport: m.transport, token: m.token }),
+      });
+      const data = await res.json();
+      setTestResult((prev) => ({ ...prev, [m.id]: data }));
+      if (data.ok) {
+        const toolCount = data.tools?.length ?? 0;
+        toast.success(`MCP Server「${m.name}」连接成功`, { description: toolCount > 0 ? `发现 ${toolCount} 个 Tool` : (data.serverInfo?.name ?? "") });
+        // 自动发现 tools 并添加到 Tools 列表
+        if (data.tools && data.tools.length > 0) {
+          const existingNames = new Set(bundle.tools.map((t) => t.name));
+          const newTools: AgentTool[] = data.tools
+            .filter((t: { name: string }) => !existingNames.has(t.name))
+            .map((t: { name: string; description: string }) => ({
+              id: newId("tool"),
+              name: t.name,
+              description: t.description ?? "",
+              source: m.id,
+              enabled: true,
+            }));
+          if (newTools.length > 0) {
+            onChange({ ...bundle, tools: [...bundle.tools, ...newTools] });
+            toast.success(`已自动添加 ${newTools.length} 个 Tool`, { description: newTools.map((t) => t.name).join(", ") });
+          }
+        }
+      } else {
+        toast.error(`MCP Server「${m.name}」连接失败`, { description: data.error ?? "未知错误" });
+      }
+    } catch {
+      setTestResult((prev) => ({ ...prev, [m.id]: { ok: false, error: "后端服务未启动" } }));
+      toast.error("无法测试，后端服务未启动");
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-between items-center">
+        <p className="text-xs text-muted-foreground">配置 MCP Server 后可在 Agent 中挂接，扩展工具能力</p>
+        <Button size="sm" variant="outline" onClick={add} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
+      </div>
+      {bundle.mcps.length === 0 && <EmptyHint text="本 scope 还没有 MCP Server" />}
+      {bundle.mcps.map((m) => {
+        const result = testResult[m.id];
+        return (
+          <Card key={m.id}>
+            <div className="flex items-center gap-2 mb-2">
+              <Input value={m.name} onChange={(e) => update(m.id, { name: e.target.value })} className="h-7 text-xs flex-1" placeholder="名称" />
+              <Switch checked={m.enabled} onCheckedChange={(v) => update(m.id, { enabled: v })} />
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id || !m.url} title="测试连接">
+                {testingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(m.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
+            </div>
+            <div className="grid grid-cols-[1fr_110px] gap-2 mb-2">
+              <Input value={m.url} onChange={(e) => update(m.id, { url: e.target.value })} className="h-7 text-xs font-mono" placeholder="https://your-mcp.example.com" />
+              <Select value={m.transport} onValueChange={(v) => update(m.id, { transport: v as MCPServer["transport"] })}>
+                <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="http" className="text-xs">HTTP</SelectItem>
+                  <SelectItem value="sse" className="text-xs">SSE</SelectItem>
+                  <SelectItem value="stdio" className="text-xs">stdio</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <Input value={m.token ?? ""} onChange={(e) => update(m.id, { token: e.target.value })} className="h-7 text-xs font-mono" placeholder="Token / API Key（可选）" type="password" />
+            {result && (
+              <div className={cn("mt-2 text-[11px] px-2 py-1.5 rounded", result.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
+                {result.ok ? (
+                  <>
+                    <div>{`✓ 已连接${result.serverInfo?.name ? ` · ${result.serverInfo.name}` : ""}`}</div>
+                    {result.tools && result.tools.length > 0 && (
+                      <div className="mt-1 text-[10px] text-muted-foreground">
+                        发现 {result.tools.length} 个 Tool：{result.tools.map((t) => t.name).join(", ")}
+                      </div>
+                    )}
+                  </>
+                ) : `✗ ${result.error}`}
+              </div>
+            )}
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------- shared ---------------- */
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <Label className="text-[11px] text-muted-foreground mb-1 block">{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function Card({ children }: { children: React.ReactNode }) {
+  return <div className="rounded-lg border border-border bg-background p-2.5">{children}</div>;
+}
+
+function EmptyHint({ text }: { text: string }) {
+  return <div className="text-xs text-subtle px-3 py-4 border border-dashed border-border rounded-md text-center">{text}</div>;
+}
