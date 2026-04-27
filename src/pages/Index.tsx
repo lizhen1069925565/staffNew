@@ -484,7 +484,7 @@ const Index = () => {
               const tool = cc?.tool as string | undefined;
               const query = cc?.query as string | undefined;
               const results = cc?.results as Array<{ id?: string; title?: string; url?: string; snippet?: string }> | undefined;
-              const ts = cc?.timestamp as number | undefined;
+              const ts = (cc?.timestamp as number | undefined) ?? Date.now();
               const entry: ResearchToolResult = {
                 id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
                 tool: tool ?? "search",

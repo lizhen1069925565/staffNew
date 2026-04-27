@@ -79,7 +79,13 @@ function useStageBuckets(state: DeepResearchState) {
     // Fallback: if no stage_changed events yet, dump everything into current stage
     const find = (ts: number): ResearchStage | undefined => {
       const w = windows.find((w) => ts >= w.start && ts < w.end);
-      return w?.stage ?? (state.stage !== "pending" ? (state.stage as ResearchStage) : undefined);
+      if (w) return w.stage;
+      // Before any window → first window's stage; after all → last window's stage
+      if (windows.length) {
+        if (ts < windows[0].start) return windows[0].stage;
+        return windows[windows.length - 1].stage;
+      }
+      return state.stage !== "pending" ? (state.stage as ResearchStage) : undefined;
     };
 
     const thinkings: Record<string, ResearchThinking[]> = {};
@@ -249,9 +255,14 @@ function PlanLine({ state }: { state: DeepResearchState }) {
 function SearchLine({ tc, adoptedUrls }: { tc: ResearchToolResult; adoptedUrls: Set<string> }) {
   const results = tc.results ?? [];
   const adopted = results.filter((r) => r.url && adoptedUrls.has(r.url)).length;
+  const [open, setOpen] = useState(false);
   return (
     <div className="text-[12px] space-y-0.5">
-      <div className="flex items-baseline gap-1.5 text-muted-foreground">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-baseline gap-1.5 text-muted-foreground w-full text-left hover:text-foreground/90 transition-colors"
+      >
         <Search className="w-3 h-3 shrink-0 translate-y-[1px] text-blue-400" />
         <span className="text-foreground/85 truncate flex-1 min-w-0">
           {tc.query || tc.tool}
@@ -259,8 +270,9 @@ function SearchLine({ tc, adoptedUrls }: { tc: ResearchToolResult; adoptedUrls: 
         <span className="text-[10.5px] text-muted-foreground tabular-nums shrink-0">
           {results.length} 条 · 采 {adopted}
         </span>
-      </div>
-      {results.slice(0, 3).map((r, i) => {
+        <ChevronRight className={cn("w-2.5 h-2.5 transition-transform shrink-0", open && "rotate-90")} />
+      </button>
+      {open && results.map((r, i) => {
         const dom = domainOf(r.url);
         const hue = pickHue(dom || r.title || "x");
         const isAdopted = !!r.url && adoptedUrls.has(r.url);
@@ -298,11 +310,6 @@ function SearchLine({ tc, adoptedUrls }: { tc: ResearchToolResult; adoptedUrls: 
           </HoverCard>
         );
       })}
-      {results.length > 3 && (
-        <div className="pl-4 text-[10.5px] text-muted-foreground">
-          + 还有 {results.length - 3} 条
-        </div>
-      )}
     </div>
   );
 }
