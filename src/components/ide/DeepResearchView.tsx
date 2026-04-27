@@ -129,10 +129,15 @@ function StageSection({
   badge?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(status !== "pending");
+  const [open, setOpen] = useState(status === "active");
+  const [userToggled, setUserToggled] = useState(false);
   useEffect(() => {
+    if (userToggled) return;
+    // auto-open when becoming active; auto-collapse when finished (done)
     if (status === "active") setOpen(true);
-  }, [status]);
+    else if (status === "done") setOpen(false);
+    else setOpen(false);
+  }, [status, userToggled]);
 
   const Icon = phase.Icon;
 
