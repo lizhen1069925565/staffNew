@@ -354,7 +354,7 @@ export function AIPanel(props: Props) {
                   }
                 }}
                 rows={1}
-                placeholder={busy ? "等待回复中…" : props.citations.length > 0 ? `针对 ${props.citations.length} 段引用提问…` : "问点什么，可上传附件让 AI 阅读… (↑ 召回上一条)"}
+                placeholder={busy ? "等待回复中…" : deepResearch ? "输入研究主题,启动深度研究…" : props.citations.length > 0 ? `针对 ${props.citations.length} 段引用提问…` : "问点什么,可上传附件让 AI 阅读… (↑ 召回上一条)"}
                 className="w-full bg-transparent px-3 py-2 text-sm resize-none focus:outline-none placeholder:text-subtle disabled:opacity-50 min-h-[40px] max-h-[160px] overflow-y-auto"
                 disabled={busy}
               />
@@ -362,6 +362,20 @@ export function AIPanel(props: Props) {
                 <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
                 <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                   <Paperclip className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  title={deepResearch ? "已开启:发送将启动深度研究流水线" : "开启深度研究模式"}
+                  onClick={() => setDeepResearch((v) => !v)}
+                  disabled={busy}
+                  className={cn(
+                    "h-7 px-2 rounded text-[11px] flex items-center gap-1 transition-colors disabled:opacity-40",
+                    deepResearch
+                      ? "bg-gradient-to-r from-primary/15 to-ai/15 text-primary border border-primary/30 shadow-[0_0_8px_-2px_hsl(var(--primary)/0.5)]"
+                      : "text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground"
+                  )}
+                >
+                  <Telescope className={cn("w-3.5 h-3.5", deepResearch && "animate-pulse")} />
+                  深度研究
                 </button>
                 <button
                   title="AI 润色当前输入"
