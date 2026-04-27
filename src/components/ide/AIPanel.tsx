@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Telescope } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import type { ChatMessage, ChatAttachment, Citation, Conversation, DocNode } from "@/data/mock";
 import { ConversationList } from "./ConversationList";
 import { CitationStack } from "./CitationStack";
+import { DeepResearchView } from "./DeepResearchView";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -53,7 +54,7 @@ interface Props {
   onClearCitations: () => void;
   /** 点击引用跳转到对应文档 */
   onNavigateCitation?: (docId?: string, docName?: string) => void;
-  onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  onSend: (text: string, attachments?: ChatAttachment[], opts?: { deepResearch?: boolean }) => void;
   onApplyToDoc: (snippet: string) => void;
   onClose?: () => void;
   onOpenAgentConfig?: () => void;
@@ -75,6 +76,7 @@ export function AIPanel(props: Props) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [previewAttach, setPreviewAttach] = useState<ChatAttachment | null>(null);
+  const [deepResearch, setDeepResearch] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -180,7 +182,7 @@ export function AIPanel(props: Props) {
   const send = () => {
     if (!input.trim() && attachments.length === 0) return;
     if (busy) return;
-    props.onSend(input.trim(), attachments.length > 0 ? attachments : undefined);
+    props.onSend(input.trim(), attachments.length > 0 ? attachments : undefined, { deepResearch });
     setInput("");
     setAttachments([]);
   };
@@ -352,7 +354,7 @@ export function AIPanel(props: Props) {
                   }
                 }}
                 rows={1}
-                placeholder={busy ? "等待回复中…" : props.citations.length > 0 ? `针对 ${props.citations.length} 段引用提问…` : "问点什么，可上传附件让 AI 阅读… (↑ 召回上一条)"}
+                placeholder={busy ? "等待回复中…" : deepResearch ? "输入研究主题,启动深度研究…" : props.citations.length > 0 ? `针对 ${props.citations.length} 段引用提问…` : "问点什么,可上传附件让 AI 阅读… (↑ 召回上一条)"}
                 className="w-full bg-transparent px-3 py-2 text-sm resize-none focus:outline-none placeholder:text-subtle disabled:opacity-50 min-h-[40px] max-h-[160px] overflow-y-auto"
                 disabled={busy}
               />
@@ -360,6 +362,20 @@ export function AIPanel(props: Props) {
                 <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
                 <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                   <Paperclip className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  title={deepResearch ? "已开启:发送将启动深度研究流水线" : "开启深度研究模式"}
+                  onClick={() => setDeepResearch((v) => !v)}
+                  disabled={busy}
+                  className={cn(
+                    "h-7 px-2 rounded text-[11px] flex items-center gap-1 transition-colors disabled:opacity-40",
+                    deepResearch
+                      ? "bg-gradient-to-r from-primary/15 to-ai/15 text-primary border border-primary/30 shadow-[0_0_8px_-2px_hsl(var(--primary)/0.5)]"
+                      : "text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground"
+                  )}
+                >
+                  <Telescope className={cn("w-3.5 h-3.5", deepResearch && "animate-pulse")} />
+                  深度研究
                 </button>
                 <button
                   title="AI 润色当前输入"
@@ -579,7 +595,7 @@ function ChatBubble({
       )}
       <div className={cn(
         "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
-        isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : "bg-background border border-border shadow-soft",
+        isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : msg.deepResearch ? "p-0 bg-transparent border-0 shadow-none w-[92%]" : "bg-background border border-border shadow-soft",
       )}>
         {isUser ? (
           <>
@@ -594,6 +610,8 @@ function ChatBubble({
               </button>
             )}
           </>
+        ) : msg.deepResearch ? (
+          <DeepResearchView state={msg.deepResearch} />
         ) : (
           <div className="doc-prose !text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
