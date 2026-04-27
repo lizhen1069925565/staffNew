@@ -187,6 +187,23 @@ export async function checkHermesHealth(): Promise<{ connected: boolean; health?
   return request("/api/hermes/health");
 }
 
+export interface HermesConfig {
+  toolsets: string[];
+  model: string;
+  agent: Record<string, unknown>;
+  terminal: Record<string, unknown>;
+  browser: Record<string, unknown>;
+  memory: Record<string, unknown>;
+}
+
+export async function fetchHermesConfig(): Promise<HermesConfig | null> {
+  try {
+    return await request<HermesConfig>("/api/hermes/config");
+  } catch {
+    return null;
+  }
+}
+
 /* ─── Hermes Dashboard API (会话同步) ─── */
 
 export interface HermesSession {

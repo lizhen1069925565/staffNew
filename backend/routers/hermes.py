@@ -162,3 +162,22 @@ async def hermes_dashboard_delete_session(session_id: str):
         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
 
 
+@router.get("/api/hermes/config")
+async def hermes_config():
+    """获取 Hermes Agent 配置（含 toolsets 等）"""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{HERMES_DASHBOARD}/api/config")
+            data = resp.json()
+            return {
+                "toolsets": data.get("toolsets", []),
+                "model": data.get("model", ""),
+                "agent": data.get("agent", {}),
+                "terminal": data.get("terminal", {}),
+                "browser": data.get("browser", {}),
+                "memory": data.get("memory", {}),
+            }
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+

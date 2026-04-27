@@ -38,7 +38,7 @@ import {
   TOOL_TEMPLATES,
   SKILL_VARIABLES,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, fetchHermesConfig, type HermesConfig } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -49,25 +49,44 @@ interface Props {
   onApply?: (effective: AgentConfigBundle) => void;
 }
 
+/** Hermes toolset → 工具列表映射（根据 Hermes 官方文档整理） */
+const HERMES_TOOLSETS: Record<string, AgentTool[]> = {
+  "hermes-cli": [
+    { id: "hermes-execute", name: "执行命令", source: "hermes", enabled: true, description: "在终端执行 shell 命令" },
+    { id: "hermes-read", name: "读取文件", source: "hermes", enabled: true, description: "读取指定文件内容" },
+    { id: "hermes-write", name: "写入文件", source: "hermes", enabled: true, description: "写入或修改文件内容" },
+    { id: "hermes-list", name: "列出目录", source: "hermes", enabled: true, description: "列出目录中的文件和子目录" },
+    { id: "hermes-search", name: "搜索文件", source: "hermes", enabled: true, description: "在工作区中搜索文件" },
+    { id: "hermes-web-search", name: "联网搜索", source: "hermes", enabled: true, description: "调用搜索引擎获取实时信息" },
+    { id: "hermes-web-fetch", name: "获取网页", source: "hermes", enabled: true, description: "获取指定网页的完整内容" },
+  ],
+};
+
 export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Props) {
   const [scope, setScope] = useState<Scope>("workspace");
   const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [] });
   const [tab, setTab] = useState("skills");
+  const [hermesConfig, setHermesConfig] = useState<HermesConfig | null>(null);
 
-  // 加载当前 scope 的配置
+  // 加载当前 scope 的配置 + Hermes 配置
   useEffect(() => {
     if (!open) return;
     const local = loadScope(scope, workspace);
     // 从后端加载 skills 合并到本地配置
     (async () => {
       try {
-        const remoteSkills = await fetchSkills();
+        const [remoteSkills, hConfig] = await Promise.all([
+          fetchSkills(),
+          fetchHermesConfig(),
+        ]);
+        setHermesConfig(hConfig);
         const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
         const localOnly = local.skills.filter((s) => !remoteIds.has(s.id));
         const merged = [...remoteSkills.map((rs: any) => {
           const localSkill = local.skills.find((ls) => ls.id === rs.id);
           if (localSkill) {
-            return { ...rs, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
+            // 保留本地的 enabled 状态（用户开关优先），其余字段以后端为准
+            return { ...rs, enabled: localSkill.enabled ?? rs.enabled, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
           }
           return rs;
         }), ...localOnly];
@@ -92,8 +111,16 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
     onOpenChange(false);
   };
 
+  // 关闭时自动同步配置到调用方，无需手动点应用
+  const handleClose = (v: boolean) => {
+    if (!v) {
+      onApply?.(loadEffective(workspace));
+    }
+    onOpenChange(v);
+  };
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleClose}>
       <SheetContent side="right" className="w-[640px] sm:max-w-[640px] p-0 flex flex-col">
         <SheetHeader className="px-5 pt-5 pb-3 border-b border-border">
           <div className="flex items-center gap-2">
@@ -170,7 +197,7 @@ function ScopeBtn({ icon: Icon, label, active, onClick, hint }: { icon: typeof U
 }
 
 /* ---------------- Agent ---------------- */
-function AgentSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
+function AgentSection({ bundle, effective, onChange, hermesConfig }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void; hermesConfig?: HermesConfig | null }) {
   const agents = bundle.agents.length > 0 ? bundle.agents : [DEFAULT_AGENT];
   const [selectedId, setSelectedId] = useState(bundle.activeAgentId ?? agents[0].id);
   const [modelList, setModelList] = useState<string[]>(["Hermes"]);
@@ -207,7 +234,9 @@ function AgentSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
   };
 
   const allSkills = effective.skills;
-  const allTools = [...BUILTIN_TOOLS, ...effective.tools];
+  // 合并 Hermes toolsets 工具 + 内置工具 + 用户上传工具
+  const hermesTools = hermesConfig?.toolsets?.flatMap((ts) => HERMES_TOOLSETS[ts] ?? []) ?? [];
+  const allTools = [...BUILTIN_TOOLS, ...hermesTools, ...effective.tools];
   const allMcps = effective.mcps;
 
   const toggleIn = (key: "skillIds" | "toolIds" | "mcpIds", id: string) => {
@@ -568,11 +597,21 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
 /* ---------------- Tools ---------------- */
 function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const [hermesToolList, setHermesToolList] = useState<AgentTool[]>([]);
   const toggleOpen = (id: string) => {
     const next = new Set(openIds);
     next.has(id) ? next.delete(id) : next.add(id);
     setOpenIds(next);
   };
+
+  useEffect(() => {
+    fetchHermesConfig().then((cfg) => {
+      if (cfg?.toolsets) {
+        const tools = cfg.toolsets.flatMap((ts) => HERMES_TOOLSETS[ts] ?? []);
+        setHermesToolList(tools);
+      }
+    }).catch(() => {});
+  }, []);
 
   const setAll = (tools: AgentTool[]) => onChange({ ...bundle, tools });
 
@@ -627,6 +666,23 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
           ))}
         </div>
       </div>
+
+      {hermesToolList.length > 0 && (
+        <div>
+          <div className="text-xs font-medium text-muted-foreground mb-1.5">Hermes Tools</div>
+          <div className="space-y-1">
+            {hermesToolList.map((t) => (
+              <div key={t.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-border bg-[hsl(var(--surface-2))]">
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium truncate">{t.name}</div>
+                  <div className="text-[10px] text-subtle truncate">{t.description}</div>
+                </div>
+                <Badge variant="outline" className="text-[10px]">Hermes</Badge>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex justify-between items-center gap-2 pt-2">
         <div className="text-xs font-medium text-muted-foreground flex-1">自定义 Tools</div>
