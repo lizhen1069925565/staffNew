@@ -158,7 +158,7 @@ function StageSection({
       {/* stage header */}
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setUserToggled(true); setOpen((v) => !v); }}
         className="relative flex items-center gap-2 w-full text-left py-1 group"
       >
         <span
