@@ -145,7 +145,7 @@ export function buildDeepResearchDemoScript(query: string): DemoEvent[] {
   events.push({
     delay: 600,
     type: "tool_call",
-    content: { tool: "web_fetch", query: "https://openai.com/pricing" },
+    content: { tool_call: { tool: "web_fetch", query: "https://openai.com/pricing" } },
   });
   events.push({
     delay: 1000,
