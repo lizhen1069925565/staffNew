@@ -1,0 +1,669 @@
+/**
+ * Quill Backend API 客户端
+ * 后端地址默认 http://localhost:8000
+ */
+
+const API_BASE = "http://localhost:8000";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...init?.headers },
+    ...init,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`API ${res.status}: ${text}`);
+  }
+  return res.json();
+}
+
+/* ─── Templates ─── */
+
+export interface Template {
+  id: string;
+  name: string;
+  emoji: string;
+  description: string;
+  body: string;
+}
+
+export async function fetchTemplates(): Promise<Template[]> {
+  return request<Template[]>("/api/templates");
+}
+
+export async function createTemplate(data: {
+  name: string;
+  emoji?: string;
+  description?: string;
+  body: string;
+}): Promise<Template> {
+  const form = new FormData();
+  form.append("name", data.name);
+  form.append("emoji", data.emoji ?? "📄");
+  form.append("description", data.description ?? "");
+  form.append("body", data.body);
+  const res = await fetch(`${API_BASE}/api/templates`, { method: "POST", body: form });
+  if (!res.ok) throw new Error("创建模板失败");
+  return res.json();
+}
+
+export async function uploadTemplateFile(file: File): Promise<{ ok: boolean; filename: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/templates/upload`, { method: "POST", body: form });
+  if (!res.ok) throw new Error("上传模板文件失败");
+  return res.json();
+}
+
+export async function deleteTemplate(templateId: string): Promise<{ ok: boolean }> {
+  return request(`/api/templates/${templateId}`, { method: "DELETE" });
+}
+
+/* ─── Skills ─── */
+
+export interface SkillFile {
+  path: string;
+  content: string;
+  encoding?: "utf8" | "base64";
+  language?: string;
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  description?: string;
+  trigger?: string;
+  prompt: string;
+  instructions?: string;
+  enabled: boolean;
+  version?: string;
+  author?: string;
+  license?: string;
+  tags?: string[];
+  frontmatter?: Record<string, string | number | boolean | string[]>;
+  scripts?: SkillFile[];
+  references?: SkillFile[];
+  assets?: SkillFile[];
+  source?: { kind: string; ref?: string };
+}
+
+export async function fetchSkills(): Promise<Skill[]> {
+  return request<Skill[]>("/api/skills");
+}
+
+export async function fetchSkill(skillId: string): Promise<Skill> {
+  return request<Skill>(`/api/skills/${skillId}`);
+}
+
+export async function createSkill(data: Partial<Skill> & { name: string }): Promise<Skill> {
+  return request<Skill>("/api/skills", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateSkill(skillId: string, body: Partial<Skill>): Promise<Skill> {
+  return request<Skill>(`/api/skills/${skillId}`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteSkill(skillId: string): Promise<{ ok: boolean }> {
+  return request(`/api/skills/${skillId}`, { method: "DELETE" });
+}
+
+export async function uploadSkillZip(file: File): Promise<Skill> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/skills/upload`, { method: "POST", body: form });
+  if (!res.ok) throw new Error("上传 Skill 失败");
+  return res.json();
+}
+
+/* ─── Uploads ─── */
+
+export interface UploadedFile {
+  id: string;
+  name: string;
+  kind: string;
+  fileKind: string;
+  emoji: string;
+  status: string;
+  updatedAt: string;
+  url: string;
+}
+
+export async function uploadFile(file: File): Promise<UploadedFile> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${API_BASE}/api/uploads`, { method: "POST", body: form });
+  if (!res.ok) throw new Error("上传文件失败");
+  return res.json();
+}
+
+export async function listUploads(): Promise<UploadedFile[]> {
+  return request<UploadedFile[]>("/api/uploads");
+}
+
+/* ─── Hermes Agent (http://127.0.0.1:8642) — OpenAI 兼容格式 ─── */
+
+export interface HermesModel {
+  id: string;
+  object: string;
+  created: number;
+  owned_by: string;
+}
+
+export interface HermesChatChoice {
+  index: number;
+  message: { role: string; content: string };
+  finish_reason: string | null;
+}
+
+export interface HermesChatResponse {
+  id: string;
+  object: string;
+  created: number;
+  model: string;
+  choices: HermesChatChoice[];
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+}
+
+/** SSE 流式 chunk */
+export interface HermesStreamChunk {
+  id: string;
+  object: string;
+  created: number;
+  model: string;
+  choices: Array<{
+    index: number;
+    delta: { role?: string; content?: string };
+    finish_reason: string | null;
+  }>;
+}
+
+export async function checkHermesHealth(): Promise<{ connected: boolean; health?: unknown; error?: string }> {
+  return request("/api/hermes/health");
+}
+
+/* ─── Hermes Dashboard API (会话同步) ─── */
+
+export interface HermesSession {
+  id: string;
+  title?: string;
+  platform?: string;
+  model?: string;
+  message_count?: number;
+  tool_call_count?: number;
+  created_at?: string;
+  updated_at?: string;
+  preview?: string;
+  is_live?: boolean;
+}
+
+export interface HermesSessionMessage {
+  id: string;
+  role: string;
+  content: string;
+  timestamp?: string;
+  tool_calls?: Array<{ name: string; arguments: string }>;
+}
+
+export async function fetchHermesSessions(): Promise<HermesSession[]> {
+  try {
+    const data = await request<{ sessions?: HermesSession[] }>("/api/hermes/dashboard/sessions");
+    return data.sessions ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchHermesSessionMessages(sessionId: string): Promise<HermesSessionMessage[]> {
+  const data = await request<{ messages?: HermesSessionMessage[] }>(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}/messages`);
+  return data.messages ?? [];
+}
+
+export async function fetchHermesDashboardStatus(): Promise<{ gateway_running?: boolean; active_sessions?: number; platforms?: Record<string, string> }> {
+  try {
+    return request("/api/hermes/dashboard/status");
+  } catch {
+    return {};
+  }
+}
+
+export async function deleteHermesSession(sessionId: string): Promise<{ ok?: boolean }> {
+  return request(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+}
+
+export async function hermesModels(): Promise<{ object: string; data: HermesModel[] }> {
+  return request("/api/hermes/models");
+}
+
+/** 非流式聊天 — 返回完整响应 */
+export async function hermesChat(messages: Array<{ role: string; content: string }>, options?: { model?: string }): Promise<HermesChatResponse> {
+  return request("/api/hermes/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      model: options?.model ?? "hermes-agent",
+      messages,
+      stream: false,
+    }),
+  });
+}
+
+/** 流式聊天 — SSE 流式解析，rAF 批量回调避免高频重渲染 */
+export async function hermesChatStream(
+  messages: Array<{ role: string; content: string }>,
+  onChunk: (text: string) => void,
+  onDone: (fullText: string) => void,
+  onError: (err: Error) => void,
+  options?: { model?: string; signal?: AbortSignal; conversation?: string },
+): Promise<void> {
+  const body: Record<string, unknown> = {
+      model: options?.model ?? "hermes-agent",
+      messages,
+      stream: true,
+    };
+  // 传 conversation 参数，Quill 发起的加 quill- 前缀，便于同步时过滤
+  if (options?.conversation) {
+    body.conversation = options.conversation;
+  }
+  const res = await fetch(`${API_BASE}/api/hermes/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: options?.signal,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    onError(new Error(`API ${res.status}: ${text}`));
+    return;
+  }
+  const reader = res.body?.getReader();
+  if (!reader) { onError(new Error("No response body")); return; }
+  const decoder = new TextDecoder();
+  let fullText = "";
+  let buffer = "";
+  let pendingDelta = ""; // 蓄积 delta
+  let rafId: number | null = null; // requestAnimationFrame id
+
+  // 批量刷新：把蓄积的 delta 一次性回调
+  const flush = () => {
+    rafId = null;
+    if (pendingDelta) {
+      onChunk(pendingDelta);
+      pendingDelta = "";
+    }
+  };
+
+  // 安排下一帧刷新
+  const scheduleFlush = () => {
+    if (rafId === null) {
+      rafId = requestAnimationFrame(flush);
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? ""; // 保留未完成的行
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith(":")) continue; // 空行或注释
+        if (trimmed === "data: [DONE]") {
+          if (rafId !== null) cancelAnimationFrame(rafId);
+          // 最后一批 delta 先 flush
+          if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
+          onDone(fullText);
+          return;
+        }
+        if (trimmed.startsWith("data: ")) {
+          try {
+            const chunk: HermesStreamChunk = JSON.parse(trimmed.slice(6));
+            const delta = chunk.choices?.[0]?.delta?.content;
+            if (delta) {
+              fullText += delta;
+              pendingDelta += delta;
+              scheduleFlush(); // 蓄积到下一帧一起回调
+            }
+          } catch { /* 忽略解析失败的行 */ }
+        }
+      }
+    }
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
+    onDone(fullText);
+  } catch (err) {
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
+    if ((err as Error).name === "AbortError") { onDone(fullText); return; }
+    onError(err instanceof Error ? err : new Error(String(err)));
+  }
+}
+
+/* ─── Local Directory (browser, 仍保留目录浏览功能) ─── */
+
+export interface BrowseDirResult {
+  current: string;
+  parent: string | null;
+  children: Array<{ name: string; path: string; type: "drive" | "folder"; hasChildren?: boolean }>;
+}
+
+export interface OpenDirResult {
+  root: string;
+  tree: import("@/data/mock").DocNode[];
+}
+
+export async function browseDirectories(path?: string): Promise<BrowseDirResult> {
+  const p = path ? `/api/local/browse?path=${encodeURIComponent(path)}` : "/api/local/browse";
+  return request<BrowseDirResult>(p);
+}
+
+export async function openLocalDirectory(dirPath: string): Promise<OpenDirResult> {
+  return request<OpenDirResult>("/api/local/directory", {
+    method: "POST",
+    body: JSON.stringify({ path: dirPath }),
+  });
+}
+
+export async function readLocalFile(filePath: string): Promise<{ id: string; name: string; content: string; localPath: string }> {
+  return request(`/api/local/file?path=${encodeURIComponent(filePath)}`);
+}
+
+export async function saveLocalFile(filePath: string, content: string): Promise<{ ok: boolean }> {
+  return request("/api/local/file", {
+    method: "PUT",
+    body: JSON.stringify({ path: filePath, content }),
+  });
+}
+
+/* ─── Workspaces (多工作区管理) ─── */
+
+export interface WorkspaceInfo {
+  name: string;
+}
+
+export async function listWorkspaces(): Promise<{ workspaces: WorkspaceInfo[] }> {
+  return request("/api/workspaces");
+}
+
+export async function createWorkspace(name: string): Promise<{ ok: boolean; name: string }> {
+  return request("/api/workspaces", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function deleteWorkspace(name: string): Promise<{ ok: boolean }> {
+  return request(`/api/workspaces/${encodeURIComponent(name)}`, { method: "DELETE" });
+}
+
+export async function renameWorkspace(name: string, newName: string): Promise<{ ok: boolean; name: string }> {
+  return request(`/api/workspaces/${encodeURIComponent(name)}`, {
+    method: "PUT",
+    body: JSON.stringify({ new_name: newName }),
+  });
+}
+
+export function workspaceDownloadUrl(name: string): string {
+  return `${API_BASE}/api/workspaces/${encodeURIComponent(name)}/download`;
+}
+
+/* ─── Workspace 文件操作 ─── */
+
+const DEFAULT_WS = "default";
+
+export interface ImportDirResult {
+  root: string;
+  tree: import("@/data/mock").DocNode[];
+  importedFrom: string;
+}
+
+export interface WorkspaceTreeResult {
+  tree: import("@/data/mock").DocNode[];
+}
+
+/** 将本地目录复制到后端工作区 */
+export async function importDirectory(dirPath: string, ws = DEFAULT_WS): Promise<ImportDirResult> {
+  return request<ImportDirResult>("/api/workspace/import-dir", {
+    method: "POST",
+    body: JSON.stringify({ path: dirPath, ws }),
+  });
+}
+
+/** 在工作区新建文件 */
+export async function createWorkspaceFile(path: string, ws = DEFAULT_WS): Promise<import("@/data/mock").DocNode> {
+  return request("/api/workspace/create-file", {
+    method: "POST",
+    body: JSON.stringify({ path, ws }),
+  });
+}
+
+/** 在工作区新建文件夹 */
+export async function createWorkspaceFolder(path: string, ws = DEFAULT_WS): Promise<import("@/data/mock").DocNode> {
+  return request("/api/workspace/create-folder", {
+    method: "POST",
+    body: JSON.stringify({ path, ws }),
+  });
+}
+
+/** 上传单个文件到工作区 */
+export async function uploadToWorkspace(
+  file: File,
+  ws = DEFAULT_WS,
+  relpath?: string,
+): Promise<import("@/data/mock").DocNode> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("ws", ws);
+  if (relpath) form.append("relpath", relpath);
+  const res = await fetch(`${API_BASE}/api/workspace/upload`, { method: "POST", body: form });
+  if (!res.ok) throw new Error("上传文件到工作区失败");
+  return res.json();
+}
+
+
+/** 上传单个文件到工作区（带进度与取消支持） */
+export function uploadToWorkspaceWithProgress(
+  file: File,
+  ws: string,
+  relpath: string | undefined,
+  opts: {
+    onProgress?: (loaded: number, total: number) => void;
+    signal?: AbortSignal;
+  } = {},
+): Promise<import("@/data/mock").DocNode> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const form = new FormData();
+    form.append("file", file);
+    form.append("ws", ws);
+    if (relpath) form.append("relpath", relpath);
+
+    xhr.open("POST", `${API_BASE}/api/workspace/upload`);
+
+    if (opts.onProgress) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) opts.onProgress!(e.loaded, e.total);
+        else opts.onProgress!(0, file.size);
+      };
+    }
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText));
+        } catch {
+          reject(new Error("响应解析失败"));
+        }
+      } else {
+        reject(new Error(xhr.responseText || `上传失败 (${xhr.status})`));
+      }
+    };
+    xhr.onerror = () => reject(new Error("网络错误"));
+    xhr.onabort = () => reject(new DOMException("已取消", "AbortError"));
+
+    if (opts.signal) {
+      if (opts.signal.aborted) {
+        xhr.abort();
+      } else {
+        opts.signal.addEventListener("abort", () => xhr.abort(), { once: true });
+      }
+    }
+
+    xhr.send(form);
+  });
+}
+
+/** 获取工作区目录树 */
+export async function fetchWorkspaceTree(ws = DEFAULT_WS): Promise<WorkspaceTreeResult> {
+  return request<WorkspaceTreeResult>(`/api/workspace/tree?ws=${encodeURIComponent(ws)}`);
+}
+
+/* ─── 工作区文档搜索与上下文 ─── */
+
+export interface WorkspaceSearchResult {
+  path: string;
+  name: string;
+  snippets: string[];
+  lineCount: number;
+}
+
+export interface WorkspaceContextFile {
+  path: string;
+  name: string;
+  content: string;
+  truncated: boolean;
+  totalLines: number;
+}
+
+export async function searchWorkspace(q: string, ws = DEFAULT_WS): Promise<{ results: WorkspaceSearchResult[] }> {
+  if (!q) return { results: [] };
+  try {
+    return request(`/api/workspace/search?q=${encodeURIComponent(q)}&ws=${encodeURIComponent(ws)}`);
+  } catch {
+    return { results: [] };
+  }
+}
+
+export async function semanticSearchWorkspace(q: string, ws = DEFAULT_WS): Promise<{ results: WorkspaceSearchResult[] }> {
+  if (!q) return { results: [] };
+  try {
+    return request(`/api/workspace/semantic-search?q=${encodeURIComponent(q)}&ws=${encodeURIComponent(ws)}`);
+  } catch {
+    // 回退到关键词搜索
+    return searchWorkspace(q, ws);
+  }
+}
+
+export async function fetchWorkspaceContext(ws = DEFAULT_WS): Promise<{ files: WorkspaceContextFile[]; total: number; totalChars: number }> {
+  try {
+    return request(`/api/workspace/context?ws=${encodeURIComponent(ws)}`);
+  } catch {
+    return { files: [], total: 0, totalChars: 0 };
+  }
+}
+
+/** 读取工作区文件内容 */
+export async function readWorkspaceFile(path: string, ws = DEFAULT_WS): Promise<{ id: string; name: string; content: string; workspacePath: string }> {
+  return request(`/api/workspace/file?path=${encodeURIComponent(path)}&ws=${encodeURIComponent(ws)}`);
+}
+
+/** 保存文件到工作区 */
+export async function saveWorkspaceFile(path: string, content: string, ws = DEFAULT_WS): Promise<{ ok: boolean }> {
+  return request("/api/workspace/file", {
+    method: "PUT",
+    body: JSON.stringify({ path, content, ws }),
+  });
+}
+
+/** 删除工作区中的文件或目录 */
+export async function deleteWorkspaceItem(path: string, ws = DEFAULT_WS): Promise<{ ok: boolean }> {
+  return request("/api/workspace/item", {
+    method: "DELETE",
+    body: JSON.stringify({ path, ws }),
+  });
+}
+
+/** 重命名工作区文件或文件夹 */
+export async function renameWorkspaceItem(oldPath: string, newName: string, ws = DEFAULT_WS): Promise<{ ok: boolean; newPath: string }> {
+  return request("/api/workspace/rename", {
+    method: "PUT",
+    body: JSON.stringify({ oldPath, newName, ws }),
+  });
+}
+
+/** 清空工作区 */
+export async function clearWorkspace(ws = DEFAULT_WS): Promise<{ ok: boolean }> {
+  return request(`/api/workspace/tree?ws=${encodeURIComponent(ws)}`, { method: "DELETE" });
+}
+
+/* ─── Quest 批量任务 ─── */
+
+export interface QuestStep {
+  label: string;
+  state: "done" | "running" | "pending";
+}
+
+export interface QuestData {
+  id: string;
+  title: string;
+  type: string;
+  status: "running" | "review" | "done";
+  progress: number;
+  total: number;
+  startedAt: string;
+  steps: QuestStep[];
+  brief?: string;
+  targets?: string;
+  ws?: string;
+}
+
+export async function fetchQuests(): Promise<QuestData[]> {
+  try {
+    return request<QuestData[]>("/api/quests");
+  } catch {
+    return [];
+  }
+}
+
+export async function createQuest(data: { type: string; brief: string; targets: string; ws?: string }): Promise<QuestData> {
+  return request<QuestData>("/api/quests", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function fetchQuest(questId: string): Promise<QuestData> {
+  return request<QuestData>(`/api/quests/${encodeURIComponent(questId)}`);
+}
+
+export async function approveQuest(questId: string): Promise<QuestData> {
+  return request<QuestData>(`/api/quests/${encodeURIComponent(questId)}/approve`, { method: "PUT" });
+}
+
+export async function deleteQuest(questId: string): Promise<{ ok: boolean }> {
+  return request(`/api/quests/${encodeURIComponent(questId)}`, { method: "DELETE" });
+}
+
+/* ─── OnlyOffice 文档编辑 ─── */
+
+export interface OnlyOfficeConfig {
+  documentServerUrl: string;
+  config: Record<string, unknown>;
+}
+
+/** 获取 OnlyOffice 编辑器初始化配置 */
+export async function fetchOnlyOfficeConfig(
+  path: string,
+  ws = DEFAULT_WS,
+  mode: "edit" | "view" = "edit",
+): Promise<OnlyOfficeConfig> {
+  return request<OnlyOfficeConfig>(
+    `/api/onlyoffice/config?path=${encodeURIComponent(path)}&ws=${encodeURIComponent(ws)}&mode=${mode}`,
+  );
+}
