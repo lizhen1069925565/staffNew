@@ -54,7 +54,7 @@ interface Props {
   onClearCitations: () => void;
   /** 点击引用跳转到对应文档 */
   onNavigateCitation?: (docId?: string, docName?: string) => void;
-  onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  onSend: (text: string, attachments?: ChatAttachment[], opts?: { deepResearch?: boolean }) => void;
   onApplyToDoc: (snippet: string) => void;
   onClose?: () => void;
   onOpenAgentConfig?: () => void;
@@ -76,6 +76,7 @@ export function AIPanel(props: Props) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [previewAttach, setPreviewAttach] = useState<ChatAttachment | null>(null);
+  const [deepResearch, setDeepResearch] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -181,7 +182,7 @@ export function AIPanel(props: Props) {
   const send = () => {
     if (!input.trim() && attachments.length === 0) return;
     if (busy) return;
-    props.onSend(input.trim(), attachments.length > 0 ? attachments : undefined);
+    props.onSend(input.trim(), attachments.length > 0 ? attachments : undefined, { deepResearch });
     setInput("");
     setAttachments([]);
   };
