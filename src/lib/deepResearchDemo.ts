@@ -105,7 +105,7 @@ export function buildDeepResearchDemoScript(query: string): DemoEvent[] {
   events.push({
     delay: 600,
     type: "tool_call",
-    content: { tool: "web_search", query: query + " 综述 2025" },
+    content: { tool_call: { tool: "web_search", query: query + " 综述 2025" } },
   });
   events.push({
     delay: 1200,
