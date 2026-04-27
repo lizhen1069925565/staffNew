@@ -399,6 +399,7 @@ const Index = () => {
       finished: false,
       thinkings: [],
       toolCalls: [],
+      planHistory: {},
       reportStream: "",
       citations: [],
       timeline: [{
@@ -449,13 +450,42 @@ const Index = () => {
                 write: "撰写正文", review: "审稿校验", finished: "完成",
               } as Record<string, string>)[stage] ?? stage}」阶段`, stage });
               const planRaw = (c as Record<string, unknown>)?.plan as ResearchPlan | undefined;
-              if (planRaw) ref.state = { ...ref.state, plan: planRaw };
+              if (planRaw) {
+                const planHistory = ref.state.planHistory ?? {};
+                const stagePlans = planHistory[stage] ?? [];
+                const existingIdx = stagePlans.findIndex((item) => item.id === planRaw.id);
+                const nextStagePlans = existingIdx >= 0
+                  ? stagePlans.map((item, index) => index === existingIdx ? planRaw : item)
+                  : [...stagePlans, planRaw];
+                ref.state = {
+                  ...ref.state,
+                  plan: planRaw,
+                  planHistory: {
+                    ...planHistory,
+                    [stage]: nextStagePlans,
+                  },
+                };
+              }
               break;
             }
             case "plan_update": {
               const plan = (c as Record<string, unknown>)?.plan as ResearchPlan | undefined;
               if (plan) {
-                ref.state = { ...ref.state, plan };
+                const currentStage = ref.state.stage !== "pending" ? ref.state.stage : "research";
+                const planHistory = ref.state.planHistory ?? {};
+                const stagePlans = planHistory[currentStage] ?? [];
+                const existingIdx = stagePlans.findIndex((item) => item.id === plan.id);
+                const nextStagePlans = existingIdx >= 0
+                  ? stagePlans.map((item, index) => index === existingIdx ? plan : item)
+                  : [...stagePlans, plan];
+                ref.state = {
+                  ...ref.state,
+                  plan,
+                  planHistory: {
+                    ...planHistory,
+                    [currentStage]: nextStagePlans,
+                  },
+                };
                 tlPush({
                   type: "plan_update",
                   label: `计划进度 ${plan.progress?.completed ?? 0}/${plan.progress?.total ?? plan.subtasks?.length ?? 0}`,
