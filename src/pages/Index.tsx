@@ -572,27 +572,48 @@ const Index = () => {
             }
           }
           flush();
-        },
-        () => {
-          if (!ref.state.finished) {
-            ref.state = { ...ref.state, finished: true, finishedAt: Date.now() };
-            tlPush({ type: "finished", label: "流结束" });
-          }
-          flush();
-        },
-        (err) => {
-          ref.state = {
-            ...ref.state,
-            error: err.message,
-            finished: true,
-            finishedAt: Date.now(),
-          };
-          tlPush({ type: "error", label: "请求失败", detail: err.message });
-          flush();
-          toast.error("深度研究失败", { description: err.message });
-        },
-        { signal: abort.signal },
-      );
+    };
+
+    const handleStreamEnd = () => {
+      if (!ref.state.finished) {
+        ref.state = { ...ref.state, finished: true, finishedAt: Date.now() };
+        tlPush({ type: "finished", label: "流结束" });
+      }
+      flush();
+    };
+
+    const handleStreamError = (err: Error) => {
+      ref.state = {
+        ...ref.state,
+        error: err.message,
+        finished: true,
+        finishedAt: Date.now(),
+      };
+      tlPush({ type: "error", label: "请求失败", detail: err.message });
+      flush();
+      toast.error("深度研究失败", { description: err.message });
+    };
+
+    try {
+      if (demo) {
+        await new Promise<void>((resolve) => {
+          const cancel = playDeepResearchDemo(
+            query,
+            handleEvent,
+            () => { handleStreamEnd(); resolve(); },
+            1.5,
+          );
+          abort.signal.addEventListener("abort", () => { cancel(); resolve(); });
+        });
+      } else {
+        await deepResearchStream(
+          query,
+          handleEvent,
+          handleStreamEnd,
+          handleStreamError,
+          { signal: abort.signal },
+        );
+      }
     } finally {
       setAgentBusy(false);
       streamingAbortRef.current = null;
