@@ -79,7 +79,13 @@ function useStageBuckets(state: DeepResearchState) {
     // Fallback: if no stage_changed events yet, dump everything into current stage
     const find = (ts: number): ResearchStage | undefined => {
       const w = windows.find((w) => ts >= w.start && ts < w.end);
-      return w?.stage ?? (state.stage !== "pending" ? (state.stage as ResearchStage) : undefined);
+      if (w) return w.stage;
+      // Before any window → first window's stage; after all → last window's stage
+      if (windows.length) {
+        if (ts < windows[0].start) return windows[0].stage;
+        return windows[windows.length - 1].stage;
+      }
+      return state.stage !== "pending" ? (state.stage as ResearchStage) : undefined;
     };
 
     const thinkings: Record<string, ResearchThinking[]> = {};
