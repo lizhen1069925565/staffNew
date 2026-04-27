@@ -1,14 +1,38 @@
 /**
  * Quill Backend API 客户端
- * 后端地址通过环境变量 VITE_API_BASE 配置,默认 http://localhost:8000
+ *
+ * 后端地址优先级:
+ *   1. localStorage 里的 vwriter_api_base(用户在 UI 里填的)
+ *   2. 环境变量 VITE_API_BASE(部署时配置)
+ *   3. 默认 http://localhost:8000
  */
 
-export const API_BASE =
-  (import.meta.env.VITE_API_BASE as string | undefined) ||
-  "http://localhost:8000";
+const STORAGE_KEY = "vwriter_api_base";
+const ENV_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || "";
+const DEFAULT_BASE = "http://localhost:8000";
+
+export function getApiBase(): string {
+  if (typeof window !== "undefined") {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved) return saved.replace(/\/+$/, "");
+  }
+  return (ENV_BASE || DEFAULT_BASE).replace(/\/+$/, "");
+}
+
+export function setApiBase(value: string) {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (trimmed) {
+    window.localStorage.setItem(STORAGE_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(STORAGE_KEY);
+  }
+}
+
+/** 兼容旧引用:不要在新代码中使用,改用 getApiBase() */
+export const API_BASE = getApiBase();
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     headers: { "Content-Type": "application/json", ...init?.headers },
     ...init,
   });
@@ -44,7 +68,7 @@ export async function createTemplate(data: {
   form.append("emoji", data.emoji ?? "📄");
   form.append("description", data.description ?? "");
   form.append("body", data.body);
-  const res = await fetch(`${API_BASE}/api/templates`, { method: "POST", body: form });
+  const res = await fetch(`${getApiBase()}/api/templates`, { method: "POST", body: form });
   if (!res.ok) throw new Error("创建模板失败");
   return res.json();
 }
@@ -52,7 +76,7 @@ export async function createTemplate(data: {
 export async function uploadTemplateFile(file: File): Promise<{ ok: boolean; filename: string }> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/templates/upload`, { method: "POST", body: form });
+  const res = await fetch(`${getApiBase()}/api/templates/upload`, { method: "POST", body: form });
   if (!res.ok) throw new Error("上传模板文件失败");
   return res.json();
 }
@@ -118,7 +142,7 @@ export async function deleteSkill(skillId: string): Promise<{ ok: boolean }> {
 export async function uploadSkillZip(file: File): Promise<Skill> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/skills/upload`, { method: "POST", body: form });
+  const res = await fetch(`${getApiBase()}/api/skills/upload`, { method: "POST", body: form });
   if (!res.ok) throw new Error("上传 Skill 失败");
   return res.json();
 }
@@ -139,7 +163,7 @@ export interface UploadedFile {
 export async function uploadFile(file: File): Promise<UploadedFile> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/uploads`, { method: "POST", body: form });
+  const res = await fetch(`${getApiBase()}/api/uploads`, { method: "POST", body: form });
   if (!res.ok) throw new Error("上传文件失败");
   return res.json();
 }
@@ -271,7 +295,7 @@ export async function hermesChatStream(
   if (options?.conversation) {
     body.conversation = options.conversation;
   }
-  const res = await fetch(`${API_BASE}/api/hermes/chat`, {
+  const res = await fetch(`${getApiBase()}/api/hermes/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -412,7 +436,7 @@ export async function renameWorkspace(name: string, newName: string): Promise<{ 
 }
 
 export function workspaceDownloadUrl(name: string): string {
-  return `${API_BASE}/api/workspaces/${encodeURIComponent(name)}/download`;
+  return `${getApiBase()}/api/workspaces/${encodeURIComponent(name)}/download`;
 }
 
 /* ─── Workspace 文件操作 ─── */
@@ -463,7 +487,7 @@ export async function uploadToWorkspace(
   form.append("file", file);
   form.append("ws", ws);
   if (relpath) form.append("relpath", relpath);
-  const res = await fetch(`${API_BASE}/api/workspace/upload`, { method: "POST", body: form });
+  const res = await fetch(`${getApiBase()}/api/workspace/upload`, { method: "POST", body: form });
   if (!res.ok) throw new Error("上传文件到工作区失败");
   return res.json();
 }
@@ -486,7 +510,7 @@ export function uploadToWorkspaceWithProgress(
     form.append("ws", ws);
     if (relpath) form.append("relpath", relpath);
 
-    xhr.open("POST", `${API_BASE}/api/workspace/upload`);
+    xhr.open("POST", `${getApiBase()}/api/workspace/upload`);
 
     if (opts.onProgress) {
       xhr.upload.onprogress = (e) => {
