@@ -309,7 +309,6 @@ function ThinkingLine({ items }: { items: ResearchThinking[] }) {
           思考 <span className="text-[10.5px] tabular-nums">· {items.length} 次</span>
         </div>
         <p className="text-foreground/75 leading-snug line-clamp-2">
-          {last.agent && <span className="text-violet-500/85 mr-1">{last.agent}:</span>}
           {last.content}
         </p>
       </div>
@@ -502,7 +501,8 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
             >
               {/* Per-stage: plan (only on research) → searches → thinkings → stage-specific output */}
 
-              {phase.key === "research" && <PlanLine state={state} />}
+              {/* plan: render in whichever stage is currently active so it travels with progress */}
+              {(state.finished ? phase.key === "review" : status === "active") && <PlanLine state={state} />}
 
               {stageTools.map((tc) => (
                 <SearchLine key={tc.id} tc={tc} adoptedUrls={adoptedUrls} />
