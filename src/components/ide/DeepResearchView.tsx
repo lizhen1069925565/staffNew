@@ -1,9 +1,8 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, Fragment } from "react";
 import {
   Telescope, Compass, ListTree, PenLine, ShieldCheck, CheckCircle2,
-  Search, Brain, BookOpen, Loader2, AlertCircle, ExternalLink,
-  ChevronDown, Globe, FileText, Sparkles, HelpCircle, Layers,
-  Quote, Eye,
+  Brain, BookOpen, Loader2, AlertCircle, ExternalLink,
+  ChevronRight, Globe, FileText, Sparkles, Search, Target,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -13,270 +12,308 @@ import {
 } from "@/components/ui/hover-card";
 import type {
   DeepResearchState, ResearchStage, ResearchOutlineNode,
+  ResearchThinking, ResearchToolResult, ResearchTimelineEntry,
 } from "@/data/mock";
 
 /* ─────────────────────────────────────────────────────────────
- *  Deep Research — original "Living Notebook" concept
+ *  Deep Research — "Single Spine" timeline
  *
- *  Creative twists (not copied from reference):
- *    1. Heartbeat strip across the top: tiny live pulse bars
- *       per stage that fill as work happens — like an EKG.
- *    2. Stage cards have a colored "ribbon spine" on the left
- *       that lights up when active and dims when done.
- *    3. Source list shows a domain favicon-style colored
- *       initial chip + adoption checkmark, instead of generic
- *       numbered links.
- *    4. Subtle tracing dot glides down the spine while running.
- *    5. Chapter list visualized as a "progress garden" of
- *       small filled bars, not a boring text list.
- *    6. Footer is a single thin metric strip with sparkline
- *       feel, not a blocky stat row.
+ *  Design intent:
+ *   • Optimized for narrow chat panels (no nested cards).
+ *   • One vertical rail; every event hangs off it as a row.
+ *   • Each stage groups its own plan / searches / thinking,
+ *     bucketed from timeline timestamps.
+ *   • Quiet typography, dense info, friendly copy.
  *  ──────────────────────────────────────────────────────────── */
 
 type Phase = {
-  key: ResearchStage | "intake";
+  key: ResearchStage;
   label: string;
   Icon: typeof Telescope;
-  color: string; // text color
-  ring: string;  // ring color
-  tint: string;  // light tint background
-  bar: string;   // ribbon spine color
+  color: string;
+  dot: string;
+  tint: string;
 };
 
 const PHASES: Phase[] = [
-  { key: "intake",         label: "理解问题", Icon: HelpCircle,  color: "text-sky-500",     ring: "ring-sky-300",     tint: "bg-sky-50",     bar: "bg-sky-400" },
-  { key: "research",       label: "信息检索", Icon: Telescope,   color: "text-blue-500",    ring: "ring-blue-300",    tint: "bg-blue-50",    bar: "bg-blue-400" },
-  { key: "outline",        label: "构建大纲", Icon: Compass,     color: "text-violet-500",  ring: "ring-violet-300",  tint: "bg-violet-50",  bar: "bg-violet-400" },
-  { key: "outline_refine", label: "打磨大纲", Icon: ListTree,    color: "text-fuchsia-500", ring: "ring-fuchsia-300", tint: "bg-fuchsia-50", bar: "bg-fuchsia-400" },
-  { key: "write",          label: "深度撰写", Icon: PenLine,     color: "text-amber-500",   ring: "ring-amber-300",   tint: "bg-amber-50",   bar: "bg-amber-400" },
-  { key: "review",         label: "审稿校验", Icon: ShieldCheck, color: "text-emerald-500", ring: "ring-emerald-300", tint: "bg-emerald-50", bar: "bg-emerald-400" },
+  { key: "research",       label: "信息检索", Icon: Telescope,   color: "text-blue-600",    dot: "bg-blue-500",    tint: "bg-blue-50" },
+  { key: "outline",        label: "构建大纲", Icon: Compass,     color: "text-violet-600",  dot: "bg-violet-500",  tint: "bg-violet-50" },
+  { key: "outline_refine", label: "打磨大纲", Icon: ListTree,    color: "text-fuchsia-600", dot: "bg-fuchsia-500", tint: "bg-fuchsia-50" },
+  { key: "write",          label: "深度撰写", Icon: PenLine,     color: "text-amber-600",   dot: "bg-amber-500",   tint: "bg-amber-50" },
+  { key: "review",         label: "审稿校验", Icon: ShieldCheck, color: "text-emerald-600", dot: "bg-emerald-500", tint: "bg-emerald-50" },
 ];
-
 const STAGE_ORDER: ResearchStage[] = ["research", "outline", "outline_refine", "write", "review", "finished"];
 
 function fmtElapsed(ms: number) {
   const sec = Math.max(0, Math.floor(ms / 1000));
   if (sec < 60) return `${sec}s`;
   const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${m}m ${String(s).padStart(2, "0")}s`;
+  return `${m}m ${String(sec % 60).padStart(2, "0")}s`;
 }
 
-/* deterministic color from string — used to color source initial chips */
 function pickHue(s: string): number {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return h % 360;
 }
 function domainOf(url?: string): string {
-  if (!url) return "?";
-  try {
-    const u = new URL(url);
-    return u.hostname.replace(/^www\./, "");
-  } catch { return "?"; }
-}
-function initialOf(s: string): string {
-  return s.replace(/^https?:\/\//, "").replace(/^www\./, "")[0]?.toUpperCase() ?? "?";
+  if (!url) return "";
+  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; }
 }
 
-/* ════════════════════════════════════════════════════════════
- *  HEARTBEAT STRIP — original idea
- *  Tiny EKG-like bars for each phase that fill with progress
- *  ═══════════════════════════════════════════════════════════ */
-function HeartbeatStrip({
-  activeIdx, finished, isRunning,
-}: { activeIdx: number; finished: boolean; isRunning: boolean }) {
+/* ─── per-stage bucketing ────────────────────────────────── */
+function useStageBuckets(state: DeepResearchState) {
+  return useMemo(() => {
+    // Build [stage, startTs, endTs] windows from timeline stage_changed events
+    const stageEvents = state.timeline.filter((t) => t.type === "stage_changed");
+    const windows: Array<{ stage: ResearchStage; start: number; end: number }> = [];
+    stageEvents.forEach((ev, i) => {
+      if (!ev.stage) return;
+      const next = stageEvents[i + 1];
+      windows.push({
+        stage: ev.stage,
+        start: ev.ts,
+        end: next?.ts ?? Number.POSITIVE_INFINITY,
+      });
+    });
+    // Fallback: if no stage_changed events yet, dump everything into current stage
+    const find = (ts: number): ResearchStage | undefined => {
+      const w = windows.find((w) => ts >= w.start && ts < w.end);
+      return w?.stage ?? (state.stage !== "pending" ? (state.stage as ResearchStage) : undefined);
+    };
+
+    const thinkings: Record<string, ResearchThinking[]> = {};
+    state.thinkings.forEach((t) => {
+      const s = find(t.ts) ?? "research";
+      (thinkings[s] ??= []).push(t);
+    });
+
+    const tools: Record<string, ResearchToolResult[]> = {};
+    state.toolCalls.forEach((tc) => {
+      const ts = tc.timestamp ?? 0;
+      const s = find(ts) ?? "research";
+      (tools[s] ??= []).push(tc);
+    });
+
+    return { thinkings, tools };
+  }, [state.timeline, state.thinkings, state.toolCalls, state.stage]);
+}
+
+/* ─── rail row primitive ─────────────────────────────────── */
+function Row({
+  variant = "muted", children, indent = 0,
+}: {
+  variant?: "stage" | "active" | "done" | "muted";
+  children: React.ReactNode;
+  indent?: 0 | 1;
+}) {
   return (
-    <div className="flex items-center gap-1 h-5">
-      {PHASES.slice(1).map((p, i) => {
-        const status: "done" | "active" | "pending" =
-          finished ? "done" :
-          i < activeIdx ? "done" :
-          i === activeIdx ? "active" : "pending";
-        return (
-          <div key={p.key} className="flex-1 h-full flex items-end" title={p.label}>
-            <div className="w-full h-full flex items-end gap-[2px]">
-              {[0, 1, 2, 3, 4].map((bi) => {
-                const fill =
-                  status === "done" ? 1 :
-                  status === "active" ? (bi <= 2 ? 0.8 : 0.4) :
-                  0.15;
-                const h = 20 + bi * 20 + (status === "active" ? Math.sin(bi) * 10 : 0);
-                return (
-                  <div
-                    key={bi}
-                    className={cn(
-                      "flex-1 rounded-[1px] transition-all",
-                      status === "done" ? p.bar :
-                      status === "active" ? cn(p.bar, isRunning && bi % 2 === 0 && "animate-pulse") :
-                      "bg-border",
-                    )}
-                    style={{
-                      height: `${Math.min(100, h)}%`,
-                      opacity: fill,
-                    }}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        );
-      })}
+    <div
+      className={cn(
+        "relative flex gap-2.5",
+        indent === 1 ? "pl-7" : "pl-0",
+      )}
+    >
+      {children}
     </div>
   );
 }
 
-/* ════════════════════════════════════════════════════════════
- *  STAGE CARD — ribbon-spine card
- *  ═══════════════════════════════════════════════════════════ */
-function StageCard({
-  phase, status, defaultOpen, badge, children,
+/* ─── stage section ──────────────────────────────────────── */
+function StageSection({
+  phase, status, isLast, children, badge,
 }: {
   phase: Phase;
   status: "done" | "active" | "pending";
-  defaultOpen?: boolean;
+  isLast?: boolean;
   badge?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen ?? status !== "pending");
-  const wasRef = useRef(status);
+  const [open, setOpen] = useState(status !== "pending");
   useEffect(() => {
-    if (status === "active" && wasRef.current !== "active") setOpen(true);
-    wasRef.current = status;
+    if (status === "active") setOpen(true);
   }, [status]);
 
   const Icon = phase.Icon;
-  const isPending = status === "pending";
 
   return (
-    <section
-      className={cn(
-        "relative rounded-xl bg-[hsl(var(--surface))] border border-border/60 overflow-hidden transition-all",
-        status === "active" && "shadow-[0_2px_8px_-2px_hsl(217_91%_60%/0.12),0_8px_24px_-12px_hsl(217_91%_60%/0.18)]",
-        status === "done" && "bg-[hsl(var(--surface))]/90",
-        isPending && "opacity-55",
+    <div className="relative">
+      {/* spine segment */}
+      {!isLast && (
+        <span
+          aria-hidden
+          className={cn(
+            "absolute left-[11px] top-7 bottom-0 w-px",
+            status === "done" ? phase.dot : status === "active" ? "bg-gradient-to-b from-current to-border" : "bg-border",
+            status === "active" && phase.color,
+          )}
+        />
       )}
-    >
-      {/* ribbon spine */}
-      <div
-        className={cn(
-          "absolute left-0 top-0 bottom-0 w-[3px] transition-all",
-          status === "active" ? phase.bar :
-          status === "done" ? cn(phase.bar, "opacity-50") :
-          "bg-border",
-        )}
-      />
+
+      {/* stage header */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="group w-full flex items-center gap-2.5 pl-4 pr-3 py-2.5 text-left"
+        className="relative flex items-center gap-2 w-full text-left py-1 group"
       >
         <span
           className={cn(
-            "relative w-7 h-7 rounded-full grid place-items-center shrink-0",
-            phase.tint,
+            "relative z-10 w-[22px] h-[22px] rounded-full grid place-items-center shrink-0 border-2 border-[hsl(var(--surface))]",
+            status === "done" ? phase.dot : status === "active" ? phase.tint : "bg-[hsl(var(--surface))] ring-1 ring-border",
           )}
         >
-          <Icon className={cn("w-3.5 h-3.5", phase.color)} />
-          {status === "active" && (
-            <span className={cn("absolute inset-0 rounded-full ring-2 animate-pulse opacity-50", phase.ring)} />
-          )}
-          {status === "done" && (
-            <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-[hsl(var(--surface))] grid place-items-center">
-              <CheckCircle2 className="w-2 h-2 text-white" strokeWidth={3} />
-            </span>
+          {status === "done" ? (
+            <CheckCircle2 className="w-3 h-3 text-white" strokeWidth={3} />
+          ) : status === "active" ? (
+            <>
+              <Icon className={cn("w-3 h-3", phase.color)} />
+              <span className={cn("absolute inset-0 rounded-full animate-ping opacity-40", phase.dot)} />
+            </>
+          ) : (
+            <span className="w-1.5 h-1.5 rounded-full bg-border" />
           )}
         </span>
-        <span className={cn("text-[13px] font-semibold", phase.color)}>{phase.label}</span>
+        <span className={cn(
+          "text-[13px] font-medium",
+          status === "pending" ? "text-muted-foreground" : phase.color,
+        )}>
+          {phase.label}
+        </span>
         {badge}
         {status === "active" && (
           <span className="text-[10.5px] text-muted-foreground inline-flex items-center gap-1">
             <Loader2 className="w-2.5 h-2.5 animate-spin" />
-            进行中
           </span>
         )}
-        <ChevronDown
+        <ChevronRight
           className={cn(
-            "ml-auto w-3.5 h-3.5 text-muted-foreground transition-transform duration-200 shrink-0",
-            open && "rotate-180",
+            "ml-auto w-3 h-3 text-muted-foreground/60 transition-transform shrink-0",
+            open && "rotate-90",
           )}
         />
       </button>
+
+      {/* stage content — hangs off rail with left padding */}
       {open && children && (
-        <div className="px-4 pb-3 pl-12 animate-in fade-in slide-in-from-top-1 duration-200">
+        <div className="pl-7 pr-1 pb-2 pt-0.5 space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-200">
           {children}
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
-/* ════════════════════════════════════════════════════════════
- *  SUB COMPONENTS
- *  ═══════════════════════════════════════════════════════════ */
-function QueryChip({ text }: { text: string }) {
+/* ─── small leaves ─────────────────────────────────────── */
+function PlanLine({ state }: { state: DeepResearchState }) {
+  if (!state.plan?.subtasks?.length) return null;
   return (
-    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-50 border border-blue-100 text-blue-700 text-[12.5px] max-w-full">
-      <span className="text-blue-400 font-semibold">#</span>
-      <span className="truncate">{text}</span>
-    </span>
+    <div className="flex items-start gap-1.5 text-[12px]">
+      <Target className="w-3 h-3 text-muted-foreground shrink-0 mt-[3px]" />
+      <div className="flex-1 min-w-0">
+        <div className="text-muted-foreground mb-0.5">研究计划</div>
+        <ul className="space-y-0.5">
+          {state.plan.subtasks.map((st) => (
+            <li key={st.index} className="flex items-baseline gap-1.5">
+              <span className={cn(
+                "w-1 h-1 rounded-full shrink-0 translate-y-[-2px]",
+                st.state === "done" ? "bg-emerald-500" :
+                st.state === "in_progress" ? "bg-blue-500 animate-pulse" :
+                "bg-border",
+              )} />
+              <span className={cn(
+                "text-foreground/85 truncate",
+                st.state === "done" && "text-muted-foreground line-through decoration-muted-foreground/40",
+              )}>
+                {st.name}
+              </span>
+              {st.outcome && (
+                <span className="text-[10.5px] text-emerald-600/80 truncate">· {st.outcome}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }
 
-/** Original: source row with hue-derived initial chip + adoption tick */
-function SourceRow({
-  url, title, snippet, adopted, idx,
-}: { url?: string; title?: string; snippet?: string; adopted?: boolean; idx: number }) {
-  const dom = domainOf(url);
-  const initial = initialOf(dom);
-  const hue = pickHue(dom);
+function SearchLine({ tc, adoptedUrls }: { tc: ResearchToolResult; adoptedUrls: Set<string> }) {
+  const results = tc.results ?? [];
+  const adopted = results.filter((r) => r.url && adoptedUrls.has(r.url)).length;
   return (
-    <li className="flex items-start gap-2 py-1 group">
-      <span
-        className="w-5 h-5 rounded-md grid place-items-center text-[10.5px] font-bold text-white shrink-0 mt-[1px]"
-        style={{ background: `hsl(${hue} 65% 55%)` }}
-      >
-        {initial}
-      </span>
-      <div className="min-w-0 flex-1">
-        <HoverCard openDelay={150} closeDelay={50}>
-          <HoverCardTrigger asChild>
-            {url ? (
+    <div className="text-[12px] space-y-0.5">
+      <div className="flex items-baseline gap-1.5 text-muted-foreground">
+        <Search className="w-3 h-3 shrink-0 translate-y-[1px] text-blue-400" />
+        <span className="text-foreground/85 truncate flex-1 min-w-0">
+          {tc.query || tc.tool}
+        </span>
+        <span className="text-[10.5px] text-muted-foreground tabular-nums shrink-0">
+          {results.length} 条 · 采 {adopted}
+        </span>
+      </div>
+      {results.slice(0, 3).map((r, i) => {
+        const dom = domainOf(r.url);
+        const hue = pickHue(dom || r.title || "x");
+        const isAdopted = !!r.url && adoptedUrls.has(r.url);
+        return (
+          <HoverCard key={i} openDelay={200} closeDelay={50}>
+            <HoverCardTrigger asChild>
               <a
-                href={url}
+                href={r.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[12.5px] text-foreground/85 hover:text-blue-600 transition-colors max-w-full"
+                className="flex items-baseline gap-1.5 group pl-4"
               >
-                <span className="truncate max-w-[360px]">{title || url}</span>
-                <ExternalLink className="w-2.5 h-2.5 opacity-40 shrink-0" />
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0 translate-y-[-1px]"
+                  style={{ background: isAdopted ? `hsl(${hue} 60% 55%)` : "hsl(var(--border))" }}
+                />
+                <span className={cn(
+                  "truncate text-[11.5px] flex-1 min-w-0 transition-colors",
+                  isAdopted ? "text-foreground/85 group-hover:text-blue-600" : "text-muted-foreground/80",
+                )}>
+                  {r.title || r.url}
+                </span>
+                {isAdopted && (
+                  <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
+                )}
               </a>
-            ) : (
-              <span className="text-[12.5px] text-foreground/85 truncate inline-block max-w-full">{title}</span>
+            </HoverCardTrigger>
+            {(r.snippet || r.url) && (
+              <HoverCardContent side="left" className="w-72 p-2.5 rounded-lg shadow-pop">
+                {r.url && <div className="text-[10px] text-blue-500 mb-1 truncate">{dom}</div>}
+                <div className="text-[12px] font-semibold mb-1">{r.title}</div>
+                {r.snippet && <p className="text-[11px] text-muted-foreground leading-snug line-clamp-5">{r.snippet}</p>}
+              </HoverCardContent>
             )}
-          </HoverCardTrigger>
-          {(snippet || url) && (
-            <HoverCardContent side="left" className="w-80 p-3 bg-[hsl(var(--surface))] border border-border rounded-xl shadow-pop">
-              {url && <div className="text-[10.5px] text-blue-500 mb-1 truncate">{dom}</div>}
-              <div className="text-[12.5px] font-semibold mb-1 text-foreground">{title}</div>
-              {snippet && <p className="text-[11.5px] text-muted-foreground leading-snug line-clamp-6">{snippet}</p>}
-            </HoverCardContent>
-          )}
-        </HoverCard>
-        <div className="text-[10.5px] text-muted-foreground/80 truncate">{dom}</div>
+          </HoverCard>
+        );
+      })}
+      {results.length > 3 && (
+        <div className="pl-4 text-[10.5px] text-muted-foreground">
+          + 还有 {results.length - 3} 条
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ThinkingLine({ items }: { items: ResearchThinking[] }) {
+  if (!items.length) return null;
+  const last = items[items.length - 1];
+  return (
+    <div className="flex items-start gap-1.5 text-[12px]">
+      <Brain className="w-3 h-3 text-violet-400 shrink-0 mt-[3px]" />
+      <div className="flex-1 min-w-0">
+        <div className="text-muted-foreground mb-0.5">
+          思考 <span className="text-[10.5px] tabular-nums">· {items.length} 次</span>
+        </div>
+        <p className="text-foreground/75 leading-snug line-clamp-2">
+          {last.agent && <span className="text-violet-500/85 mr-1">{last.agent}:</span>}
+          {last.content}
+        </p>
       </div>
-      <span
-        className={cn(
-          "text-[10px] px-1.5 py-0.5 rounded-full font-medium shrink-0 mt-[2px] inline-flex items-center gap-1",
-          adopted
-            ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
-            : "bg-slate-50 text-muted-foreground border border-slate-200",
-        )}
-        title={adopted ? "已采纳" : "未采纳"}
-      >
-        {adopted ? <><CheckCircle2 className="w-2.5 h-2.5" />采纳</> : <><Eye className="w-2.5 h-2.5" />阅</>}
-      </span>
-    </li>
+    </div>
   );
 }
 
@@ -285,24 +322,23 @@ function OutlineTree({ node, depth = 0 }: { node: ResearchOutlineNode; depth?: n
     <div>
       <div
         className={cn(
-          "flex items-baseline gap-1.5 py-[2px] text-[12.5px]",
-          depth === 0 ? "font-semibold text-foreground" : "text-muted-foreground",
+          "flex items-baseline gap-1.5 py-[1px] text-[12px]",
+          depth === 0 ? "font-medium text-foreground/90" : "text-muted-foreground",
         )}
-        style={{ paddingLeft: depth * 14 }}
+        style={{ paddingLeft: depth * 12 }}
       >
-        <span className="text-violet-400 select-none">{depth === 0 ? "▸" : "·"}</span>
-        <span>{node.title}</span>
+        <span className="text-violet-400 select-none text-[10px]">{depth === 0 ? "▸" : "·"}</span>
+        <span className="truncate">{node.title}</span>
       </div>
       {node.children?.map((c, i) => <OutlineTree key={`${depth}-${i}`} node={c} depth={depth + 1} />)}
     </div>
   );
 }
 
-/** Original: chapter "progress garden" — small fixed bars per chapter */
-function ChapterGarden({
+function ChapterStrip({
   done, current, total,
 }: {
-  done: Array<{ title: string; index: number; total: number }>;
+  done: Array<{ title: string; index: number }>;
   current?: { title: string; index: number; total: number };
   total: number;
 }) {
@@ -314,46 +350,31 @@ function ChapterGarden({
   if (current) titleByIdx.set(current.index, current.title);
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-end gap-[3px] h-7">
+    <div className="space-y-1">
+      <div className="flex items-end gap-[2px] h-4">
         {slots.map((i) => {
           const isDone = doneSet.has(i);
-          const isCurrent = current?.index === i;
+          const isCurrent = current?.index === i && !isDone;
           return (
             <div
               key={i}
               title={titleByIdx.get(i) || `章节 ${i}`}
               className={cn(
-                "flex-1 rounded-sm transition-all min-w-[6px]",
-                isDone ? "bg-emerald-400 h-full" :
-                isCurrent ? "bg-amber-400 h-full animate-pulse" :
-                "bg-border h-2/3",
+                "flex-1 rounded-[1px] min-w-[4px] transition-all",
+                isDone ? "bg-amber-400 h-full" :
+                isCurrent ? "bg-amber-300 h-full animate-pulse" :
+                "bg-border h-1/2",
               )}
             />
           );
         })}
       </div>
-      <div className="text-[11.5px] text-muted-foreground tabular-nums">
-        已完成 <span className="text-foreground font-medium">{doneSet.size}</span>
+      <div className="text-[11px] text-muted-foreground tabular-nums">
+        {doneSet.size}/{total}
         {current && !doneSet.has(current.index) && (
-          <> · 撰写中 <span className="text-amber-600 font-medium">{current.title}</span></>
+          <span className="ml-1.5">· 撰写中 <span className="text-amber-600">{current.title}</span></span>
         )}
-        <span className="ml-1">/ 共 {total}</span>
       </div>
-    </div>
-  );
-}
-
-function ThinkingLog({ items }: { items: DeepResearchState["thinkings"] }) {
-  if (items.length === 0) return null;
-  return (
-    <div className="space-y-1.5 text-[12.5px] leading-relaxed text-muted-foreground border-l-2 border-amber-200 pl-3 mt-2">
-      {items.slice(-4).map((t) => (
-        <p key={t.id} className="whitespace-pre-wrap">
-          {t.agent && <span className="text-amber-600/80 font-medium mr-1.5">{t.agent}</span>}
-          <span className="line-clamp-3">{t.content}</span>
-        </p>
-      ))}
     </div>
   );
 }
@@ -372,272 +393,199 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [isRunning]);
-  const elapsed = useMemo(() => {
-    const end = state.finishedAt ?? now;
-    return fmtElapsed(end - state.startedAt);
-  }, [state.finishedAt, state.startedAt, now]);
+  const elapsed = useMemo(() => fmtElapsed((state.finishedAt ?? now) - state.startedAt),
+    [state.finishedAt, state.startedAt, now]);
 
-  // counts
-  const sourcesCount = state.toolCalls.reduce((n, t) => n + (t.results?.length ?? 0), 0);
-  const adoptedCount = state.citations.length;
-  const skippedCount = Math.max(0, sourcesCount - adoptedCount);
-  const factCount = state.stats?.fact_count ?? sourcesCount;
-  const chapDone = state.stats?.written_count ?? state.doneChapters.length;
-  const chapTotal = state.stats?.total_chapters ?? state.currentChapter?.total ?? 0;
+  const { thinkings: thinkByStage, tools: toolsByStage } = useStageBuckets(state);
 
-  // adopted citation lookup — by source url match
+  // adopted citation lookup
   const adoptedUrls = useMemo(() => {
     const set = new Set<string>();
     state.citations.forEach((c) => c.url && set.add(c.url));
     return set;
   }, [state.citations]);
 
-  // flat sources
-  const flatSources = useMemo(() => {
-    const out: Array<{ key: string; url?: string; title?: string; snippet?: string }> = [];
-    state.toolCalls.forEach((tc) => {
-      (tc.results ?? []).forEach((r, i) => {
-        out.push({ key: `${tc.id}-${i}`, url: r.url, title: r.title, snippet: r.snippet });
-      });
-    });
-    return out;
-  }, [state.toolCalls]);
+  const sourcesCount = state.toolCalls.reduce((n, t) => n + (t.results?.length ?? 0), 0);
+  const adoptedCount = state.citations.length;
+  const factCount = state.stats?.fact_count ?? 0;
+  const chapDone = state.stats?.written_count ?? state.doneChapters.length;
+  const chapTotal = state.stats?.total_chapters ?? state.currentChapter?.total ?? 0;
 
-  // header label
-  const headerLabel = state.error
-    ? "已中止"
-    : state.finished
-      ? "已完成"
-      : isRunning
-        ? "正在深度研究"
-        : "已思考";
-
-  // status getter
-  const phaseStatus = (key: Phase["key"]): "done" | "active" | "pending" => {
-    if (key === "intake") return "done";
+  const phaseStatus = (key: ResearchStage): "done" | "active" | "pending" => {
     if (state.finished) return "done";
-    const idx = STAGE_ORDER.indexOf(key as ResearchStage);
+    const idx = STAGE_ORDER.indexOf(key);
     if (idx < activeIdx) return "done";
     if (idx === activeIdx) return "active";
     return "pending";
   };
 
+  const headerLabel = state.error ? "已中止" : state.finished ? "研究完成" : isRunning ? "正在深度研究" : "已思考";
+
+  // Decide which phases to render: only those reached or active
+  const visiblePhases = PHASES.filter((p, i) =>
+    state.finished || i <= activeIdx ||
+    (p.key === "outline" && state.outline) ||
+    (p.key === "review" && state.citations.length > 0)
+  );
+
   return (
-    <div className="w-full bg-[hsl(var(--surface))] border border-border rounded-2xl overflow-hidden shadow-[0_1px_2px_hsl(222_47%_11%/0.04),0_12px_32px_-16px_hsl(217_91%_60%/0.20)]">
-      {/* ─── HEADER with heartbeat ─── */}
-      <div className="px-5 pt-3.5 pb-3 border-b border-border/60 bg-gradient-to-b from-[hsl(var(--surface))] to-[hsl(var(--surface-2))]/30">
-        <div className="flex items-center gap-2.5 mb-2.5">
-          <span className="relative w-7 h-7 rounded-full bg-gradient-to-br from-blue-500 to-violet-500 grid place-items-center shrink-0 shadow-[0_4px_12px_-2px_hsl(217_91%_60%/0.45)]">
-            <Telescope className="w-3.5 h-3.5 text-white" />
-            {isRunning && (
-              <span className="absolute inset-0 rounded-full ring-2 ring-blue-400/40 animate-ping" />
-            )}
+    <div className="w-full bg-[hsl(var(--surface))] border border-border rounded-xl overflow-hidden shadow-[0_1px_2px_hsl(222_47%_11%/0.04),0_8px_24px_-12px_hsl(217_91%_60%/0.16)]">
+      {/* ─── HEADER ─── */}
+      <div className="px-4 pt-3 pb-2.5 border-b border-border/50">
+        <div className="flex items-center gap-2">
+          <span className="relative w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-violet-500 grid place-items-center shrink-0">
+            <Telescope className="w-3 h-3 text-white" />
+            {isRunning && <span className="absolute inset-0 rounded-full ring-2 ring-blue-400/40 animate-ping" />}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-1.5">
               <span className="text-[13px] font-semibold text-foreground">{headerLabel}</span>
-              <span className="text-[11px] text-muted-foreground">·</span>
-              <span className="text-[11px] text-muted-foreground tabular-nums">{elapsed}</span>
+              <span className="text-[10.5px] text-muted-foreground">·</span>
+              <span className="text-[10.5px] text-muted-foreground tabular-nums">{elapsed}</span>
             </div>
-            <div className="text-[12px] text-muted-foreground truncate mt-0.5">
-              {state.query}
-            </div>
+            <div className="text-[11.5px] text-muted-foreground truncate">{state.query}</div>
           </div>
-          <span className="ml-auto shrink-0">
-            {state.error ? (
-              <span className="inline-flex items-center gap-1 text-[11px] text-destructive px-2 py-0.5 rounded-full bg-destructive/10">
-                <AlertCircle className="w-3 h-3" />中止
-              </span>
-            ) : isRunning ? (
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-blue-600 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-100">
-                <span className="relative flex w-1.5 h-1.5">
-                  <span className="absolute inset-0 rounded-full bg-blue-500 animate-ping opacity-60" />
-                  <span className="relative w-1.5 h-1.5 rounded-full bg-blue-500" />
-                </span>
-                直播中
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-100">
-                <Sparkles className="w-3 h-3" />研究完成
-              </span>
-            )}
-          </span>
-        </div>
-        {/* heartbeat strip */}
-        <HeartbeatStrip activeIdx={activeIdx} finished={state.finished} isRunning={isRunning} />
-        <div className="flex items-center justify-between mt-1 text-[10px] text-muted-foreground">
-          {PHASES.slice(1).map((p, i) => (
-            <span
-              key={p.key}
-              className={cn(
-                "transition-colors",
-                state.finished || i <= activeIdx ? p.color : "text-subtle",
-                i === activeIdx && !state.finished && "font-semibold",
-              )}
-            >
-              {p.label}
+          {state.error ? (
+            <span className="text-[10.5px] text-destructive inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-destructive/10 shrink-0">
+              <AlertCircle className="w-3 h-3" />中止
             </span>
-          ))}
+          ) : isRunning ? (
+            <span className="text-[10.5px] text-blue-600 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-blue-50 border border-blue-100 shrink-0">
+              <span className="relative flex w-1 h-1">
+                <span className="absolute inset-0 rounded-full bg-blue-500 animate-ping opacity-60" />
+                <span className="relative w-1 h-1 rounded-full bg-blue-500" />
+              </span>
+              直播
+            </span>
+          ) : (
+            <span className="text-[10.5px] text-emerald-600 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-100 shrink-0">
+              <Sparkles className="w-2.5 h-2.5" />完成
+            </span>
+          )}
         </div>
       </div>
 
-      {/* ─── BODY ─── */}
-      <div className="px-4 py-4 space-y-2.5 bg-[hsl(var(--surface-2))]/20">
-        {/* 问题理解 */}
-        <StageCard phase={PHASES[0]} status={phaseStatus("intake")} defaultOpen>
-          <QueryChip text={state.query} />
-        </StageCard>
+      {/* ─── BODY: single timeline rail ─── */}
+      <div className="px-4 py-3">
+        {visiblePhases.map((phase, i) => {
+          const status = phaseStatus(phase.key);
+          const stageThinkings = thinkByStage[phase.key] ?? [];
+          const stageTools = toolsByStage[phase.key] ?? [];
+          const isLast = i === visiblePhases.length - 1;
 
-        {/* 信息检索 */}
-        <StageCard
-          phase={PHASES[1]}
-          status={phaseStatus("research")}
-          badge={
-            sourcesCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground ml-1">
-                <Globe className="w-3 h-3" />
-                <span className="tabular-nums">{sourcesCount}</span> 源
-                {adoptedCount > 0 && (
-                  <span className="ml-1 text-emerald-600">· 采 {adoptedCount}</span>
-                )}
-              </span>
-            ) : undefined
-          }
-        >
-          {sourcesCount > 0 ? (
-            <>
-              <p className="text-[12.5px] leading-relaxed text-muted-foreground mb-2">
-                围绕「<span className="text-foreground">{state.query}</span>」执行了多源检索，共采集
-                <span className="font-semibold text-foreground mx-1">{sourcesCount}</span>
-                条候选证据
-                {adoptedCount > 0 && (
-                  <>，最终采纳 <span className="font-semibold text-emerald-600">{adoptedCount}</span> 条</>
-                )}
-                {skippedCount > 0 && (
-                  <>，弃用 <span className="font-semibold text-muted-foreground">{skippedCount}</span> 条</>
-                )}
-                。
-              </p>
-              <ul>
-                {flatSources.slice(0, 8).map((s, i) => (
-                  <SourceRow
-                    key={s.key}
-                    idx={i}
-                    url={s.url}
-                    title={s.title}
-                    snippet={s.snippet}
-                    adopted={!!s.url && adoptedUrls.has(s.url)}
-                  />
-                ))}
-              </ul>
-              {flatSources.length > 8 && (
-                <div className="text-[11.5px] text-muted-foreground mt-1.5 pl-7">
-                  + 还有 {flatSources.length - 8} 条来源未展开
+          return (
+            <StageSection
+              key={phase.key}
+              phase={phase}
+              status={status}
+              isLast={isLast}
+              badge={
+                <>
+                  {phase.key === "research" && stageTools.length > 0 && (
+                    <span className="text-[10.5px] text-muted-foreground inline-flex items-center gap-0.5 ml-1">
+                      <Globe className="w-2.5 h-2.5" />
+                      <span className="tabular-nums">{stageTools.reduce((n, t) => n + (t.results?.length ?? 0), 0)}</span>
+                    </span>
+                  )}
+                  {phase.key === "write" && chapTotal > 0 && (
+                    <span className="text-[10.5px] text-amber-600 tabular-nums ml-1 font-medium">
+                      {chapDone}/{chapTotal}
+                    </span>
+                  )}
+                  {phase.key === "review" && state.citations.length > 0 && (
+                    <span className="text-[10.5px] text-emerald-600 tabular-nums ml-1 font-medium">
+                      {state.citations.length} 引
+                    </span>
+                  )}
+                </>
+              }
+            >
+              {/* Per-stage: plan (only on research) → searches → thinkings → stage-specific output */}
+
+              {phase.key === "research" && <PlanLine state={state} />}
+
+              {stageTools.map((tc) => (
+                <SearchLine key={tc.id} tc={tc} adoptedUrls={adoptedUrls} />
+              ))}
+
+              {stageThinkings.length > 0 && <ThinkingLine items={stageThinkings} />}
+
+              {/* stage-specific outputs */}
+              {(phase.key === "outline" || phase.key === "outline_refine") && state.outline && (
+                <div className="pt-0.5">
+                  <OutlineTree node={state.outline} />
                 </div>
               )}
-            </>
-          ) : (
-            <p className="text-[12.5px] text-muted-foreground">正在派发检索任务…</p>
-          )}
-        </StageCard>
 
-        {/* 大纲 */}
-        {(state.outline || ["outline", "outline_refine"].includes(state.stage)) && (
-          <StageCard
-            phase={PHASES[2]}
-            status={
-              state.finished ? "done" :
-              state.stage === "outline" || state.stage === "outline_refine" ? "active" :
-              activeIdx > STAGE_ORDER.indexOf("outline_refine") ? "done" : "pending"
-            }
-          >
-            {state.outline ? (
-              <OutlineTree node={state.outline} />
-            ) : (
-              <p className="text-[12.5px] text-muted-foreground">正在搭建报告骨架…</p>
-            )}
-          </StageCard>
-        )}
+              {phase.key === "write" && (
+                chapTotal > 0 ? (
+                  <ChapterStrip done={state.doneChapters} current={state.currentChapter} total={chapTotal} />
+                ) : state.currentChapter ? (
+                  <div className="flex items-center gap-1.5 text-[12px] text-amber-600">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    {state.currentChapter.title}
+                  </div>
+                ) : null
+              )}
 
-        {/* 撰写 */}
-        <StageCard
-          phase={PHASES[4]}
-          status={phaseStatus("write")}
-          badge={
-            chapTotal > 0 ? (
-              <span className="text-[11px] text-amber-600/90 tabular-nums ml-1 font-medium">
-                {chapDone}/{chapTotal}
-              </span>
-            ) : undefined
-          }
-        >
-          {chapTotal > 0 ? (
-            <ChapterGarden done={state.doneChapters} current={state.currentChapter} total={chapTotal} />
-          ) : state.currentChapter ? (
-            <div className="flex items-center gap-2 text-[12.5px]">
-              <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin" />
-              正在撰写：{state.currentChapter.title}
-            </div>
-          ) : (
-            <p className="text-[12.5px] text-muted-foreground">准备开始章节撰写…</p>
-          )}
-          <ThinkingLog items={state.thinkings} />
-        </StageCard>
-
-        {/* 审稿 / 引用 */}
-        {(state.stage === "review" || state.finished) && state.citations.length > 0 && (
-          <StageCard
-            phase={PHASES[5]}
-            status={phaseStatus("review")}
-            badge={
-              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600/90 ml-1">
-                <Quote className="w-3 h-3" />
-                <span className="tabular-nums font-medium">{state.citations.length}</span>
-              </span>
-            }
-          >
-            <ol className="space-y-1">
-              {state.citations.slice(0, 10).map((c) => (
-                <li key={c.id} className="flex items-baseline gap-2 text-[12px] leading-snug">
-                  <span className="w-5 h-5 grid place-items-center rounded-md bg-emerald-50 text-emerald-600 text-[10.5px] tabular-nums font-semibold shrink-0">
-                    {c.id}
-                  </span>
-                  {c.url ? (
-                    <a href={c.url} target="_blank" rel="noreferrer" className="text-foreground/85 hover:text-blue-600 inline-flex items-center gap-1 min-w-0">
-                      <span className="truncate">{c.title || c.url}</span>
-                      <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" />
-                    </a>
-                  ) : (
-                    <span className="text-foreground/85 truncate">{c.title || c.source_id}</span>
+              {phase.key === "review" && state.citations.length > 0 && (
+                <ol className="space-y-0.5">
+                  {state.citations.slice(0, 6).map((c) => (
+                    <li key={c.id} className="flex items-baseline gap-1.5 text-[11.5px] leading-snug">
+                      <span className="w-3.5 h-3.5 grid place-items-center rounded-sm bg-emerald-50 text-emerald-600 text-[9.5px] tabular-nums font-semibold shrink-0">
+                        {c.id}
+                      </span>
+                      {c.url ? (
+                        <a href={c.url} target="_blank" rel="noreferrer" className="text-foreground/80 hover:text-blue-600 inline-flex items-center gap-1 min-w-0">
+                          <span className="truncate">{c.title || c.url}</span>
+                          <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" />
+                        </a>
+                      ) : (
+                        <span className="text-foreground/80 truncate">{c.title || c.source_id}</span>
+                      )}
+                    </li>
+                  ))}
+                  {state.citations.length > 6 && (
+                    <li className="text-[10.5px] text-muted-foreground pl-5">+ 还有 {state.citations.length - 6} 条引用</li>
                   )}
-                </li>
-              ))}
-            </ol>
-          </StageCard>
-        )}
+                </ol>
+              )}
+
+              {/* placeholder when nothing yet */}
+              {status === "active" &&
+                stageTools.length === 0 &&
+                stageThinkings.length === 0 &&
+                !(phase.key === "outline" && state.outline) &&
+                !(phase.key === "write" && (chapTotal > 0 || state.currentChapter)) && (
+                  <div className="text-[11.5px] text-muted-foreground/80 flex items-center gap-1">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    准备中…
+                  </div>
+                )}
+            </StageSection>
+          );
+        })}
       </div>
 
       {/* ─── REPORT ─── */}
       {(state.reportContent || state.reportStream) && (
-        <div className="border-t border-border/60 bg-[hsl(var(--surface))]">
-          <div className="px-5 pt-3 pb-1.5 flex items-center gap-2">
-            <span className="w-5 h-5 rounded-full bg-blue-50 grid place-items-center">
-              <BookOpen className="w-3 h-3 text-blue-500" />
-            </span>
-            <span className="text-[13px] font-semibold text-blue-600">研究报告</span>
+        <div className="border-t border-border/50">
+          <div className="px-4 pt-2.5 pb-1 flex items-center gap-1.5">
+            <BookOpen className="w-3 h-3 text-blue-500" />
+            <span className="text-[12px] font-semibold text-blue-600">研究报告</span>
             {state.currentChapter && !state.finished && (
-              <span className="ml-auto text-[11px] text-amber-600 tabular-nums">
+              <span className="ml-auto text-[10.5px] text-amber-600 truncate max-w-[50%]">
                 {state.currentChapter.title}
               </span>
             )}
           </div>
-          <div className="px-5 pb-4 max-h-96 overflow-y-auto scrollbar-thin">
-            <div className="doc-prose !text-[13px]">
+          <div className="px-4 pb-3 max-h-80 overflow-y-auto scrollbar-thin">
+            <div className="doc-prose !text-[12.5px]">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {state.reportContent || state.reportStream}
               </ReactMarkdown>
               {isRunning && state.stage === "write" && (
-                <span className="inline-block w-1.5 h-3.5 align-middle bg-blue-500 rounded-[1px] ml-0.5 animate-pulse" />
+                <span className="inline-block w-1 h-3 align-middle bg-blue-500 rounded-[1px] ml-0.5 animate-pulse" />
               )}
             </div>
           </div>
@@ -646,38 +594,41 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
 
       {/* ─── ERROR ─── */}
       {state.error && (
-        <div className="mx-4 mb-4 px-3 py-2 rounded-lg bg-destructive/5 border border-destructive/20 text-[12.5px] text-destructive">
-          <AlertCircle className="w-3.5 h-3.5 inline mr-1.5 -mt-0.5" />
+        <div className="mx-4 mb-3 px-3 py-1.5 rounded-md bg-destructive/5 border border-destructive/20 text-[12px] text-destructive">
+          <AlertCircle className="w-3 h-3 inline mr-1.5 -mt-0.5" />
           {state.error}
         </div>
       )}
 
-      {/* ─── METRIC STRIP — single thin line, sparkline feel ─── */}
-      <div className="px-5 py-2 border-t border-border/60 bg-[hsl(var(--surface))] flex items-center gap-3 text-[11px] text-muted-foreground">
+      {/* ─── METRIC FOOTER ─── */}
+      <div className="px-4 py-1.5 border-t border-border/50 flex items-center gap-2.5 text-[10.5px] text-muted-foreground">
         <span className="inline-flex items-center gap-1">
-          <Layers className="w-3 h-3 text-blue-400" />
-          <span className="text-foreground tabular-nums font-medium">{factCount}</span> 事实
+          <Globe className="w-2.5 h-2.5 text-blue-400" />
+          <span className="text-foreground tabular-nums">{sourcesCount}</span>源
+          {adoptedCount > 0 && <span className="text-emerald-600">/{adoptedCount}</span>}
         </span>
-        <span className="text-border">·</span>
-        {chapTotal > 0 && (
+        {factCount > 0 && (
           <>
-            <span className="inline-flex items-center gap-1">
-              <FileText className="w-3 h-3 text-amber-400" />
-              <span className="text-foreground tabular-nums font-medium">{chapDone}</span>
-              <span className="text-subtle">/</span>
-              <span className="tabular-nums">{chapTotal}</span> 章节
-            </span>
             <span className="text-border">·</span>
+            <span className="inline-flex items-center gap-1">
+              <FileText className="w-2.5 h-2.5 text-violet-400" />
+              <span className="text-foreground tabular-nums">{factCount}</span>事实
+            </span>
           </>
         )}
-        <span className="inline-flex items-center gap-1">
-          <Brain className="w-3 h-3 text-violet-400" />
-          <span className="text-foreground tabular-nums font-medium">{state.thinkings.length}</span> 次思考
-        </span>
+        {chapTotal > 0 && (
+          <>
+            <span className="text-border">·</span>
+            <span className="inline-flex items-center gap-1">
+              <PenLine className="w-2.5 h-2.5 text-amber-400" />
+              <span className="text-foreground tabular-nums">{chapDone}/{chapTotal}</span>章
+            </span>
+          </>
+        )}
         <span className="text-border">·</span>
         <span className="inline-flex items-center gap-1">
-          <Globe className="w-3 h-3 text-emerald-400" />
-          <span className="text-foreground tabular-nums font-medium">{adoptedCount}</span> 引用
+          <Brain className="w-2.5 h-2.5 text-fuchsia-400" />
+          <span className="text-foreground tabular-nums">{state.thinkings.length}</span>思考
         </span>
         <span className="ml-auto tabular-nums text-foreground/70">{elapsed}</span>
       </div>
