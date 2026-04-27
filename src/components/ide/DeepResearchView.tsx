@@ -234,7 +234,7 @@ function PlanLine({ state }: { state: DeepResearchState }) {
                 </span>
               </div>
               {st.outcome && (
-                <div className="pl-3 text-[11px] text-emerald-700/80 leading-snug border-l border-emerald-200/60 ml-[2px] pl-2">
+                <div className="ml-[3px] pl-2 text-[11px] text-emerald-700/85 leading-snug border-l border-emerald-200/70">
                   ↳ {st.outcome}
                 </div>
               )}
