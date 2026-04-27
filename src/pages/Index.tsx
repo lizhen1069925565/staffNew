@@ -24,6 +24,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type DeepResearchState, type ResearchTimelineEntry, type ResearchPlan, type ResearchOutlineNode, type ResearchCitation, type ResearchToolResult, type ResearchStats, type ResearchStage } from "@/data/mock";
 import { fetchTemplates, hermesChat, hermesChatStream, deepResearchStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, fetchWorkspaceContext, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, type Template, type QuestData } from "@/lib/api";
+import { playDeepResearchDemo } from "@/lib/deepResearchDemo";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
