@@ -129,10 +129,15 @@ function StageSection({
   badge?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(status !== "pending");
+  const [open, setOpen] = useState(status === "active");
+  const [userToggled, setUserToggled] = useState(false);
   useEffect(() => {
+    if (userToggled) return;
+    // auto-open when becoming active; auto-collapse when finished (done)
     if (status === "active") setOpen(true);
-  }, [status]);
+    else if (status === "done") setOpen(false);
+    else setOpen(false);
+  }, [status, userToggled]);
 
   const Icon = phase.Icon;
 
@@ -153,7 +158,7 @@ function StageSection({
       {/* stage header */}
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setUserToggled(true); setOpen((v) => !v); }}
         className="relative flex items-center gap-2 w-full text-left py-1 group"
       >
         <span
@@ -211,23 +216,27 @@ function PlanLine({ state }: { state: DeepResearchState }) {
       <Target className="w-3 h-3 text-muted-foreground shrink-0 mt-[3px]" />
       <div className="flex-1 min-w-0">
         <div className="text-muted-foreground mb-0.5">研究计划</div>
-        <ul className="space-y-0.5">
+        <ul className="space-y-1">
           {state.plan.subtasks.map((st) => (
-            <li key={st.index} className="flex items-baseline gap-1.5">
-              <span className={cn(
-                "w-1 h-1 rounded-full shrink-0 translate-y-[-2px]",
-                st.state === "done" ? "bg-emerald-500" :
-                st.state === "in_progress" ? "bg-blue-500 animate-pulse" :
-                "bg-border",
-              )} />
-              <span className={cn(
-                "text-foreground/85 truncate",
-                st.state === "done" && "text-muted-foreground line-through decoration-muted-foreground/40",
-              )}>
-                {st.name}
-              </span>
+            <li key={st.index} className="space-y-0.5">
+              <div className="flex items-baseline gap-1.5">
+                <span className={cn(
+                  "w-1 h-1 rounded-full shrink-0 translate-y-[-2px]",
+                  st.state === "done" ? "bg-emerald-500" :
+                  st.state === "in_progress" ? "bg-blue-500 animate-pulse" :
+                  "bg-border",
+                )} />
+                <span className={cn(
+                  "text-foreground/85 flex-1 min-w-0 leading-snug",
+                  st.state === "done" && "text-muted-foreground/80",
+                )}>
+                  {st.name}
+                </span>
+              </div>
               {st.outcome && (
-                <span className="text-[10.5px] text-emerald-600/80 truncate">· {st.outcome}</span>
+                <div className="ml-[3px] pl-2 text-[11px] text-emerald-700/85 leading-snug border-l border-emerald-200/70">
+                  ↳ {st.outcome}
+                </div>
               )}
             </li>
           ))}
@@ -299,18 +308,36 @@ function SearchLine({ tc, adoptedUrls }: { tc: ResearchToolResult; adoptedUrls: 
 }
 
 function ThinkingLine({ items }: { items: ResearchThinking[] }) {
+  const [expanded, setExpanded] = useState(false);
   if (!items.length) return null;
   const last = items[items.length - 1];
+  const hasMore = items.length > 1;
   return (
     <div className="flex items-start gap-1.5 text-[12px]">
       <Brain className="w-3 h-3 text-violet-400 shrink-0 mt-[3px]" />
       <div className="flex-1 min-w-0">
-        <div className="text-muted-foreground mb-0.5">
-          思考 <span className="text-[10.5px] tabular-nums">· {items.length} 次</span>
-        </div>
-        <p className="text-foreground/75 leading-snug line-clamp-2">
-          {last.content}
-        </p>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="flex items-center gap-1 text-muted-foreground mb-0.5 hover:text-foreground/80 transition-colors"
+        >
+          <span>思考</span>
+          <span className="text-[10.5px] tabular-nums">· {items.length} 次</span>
+          <ChevronRight className={cn("w-2.5 h-2.5 transition-transform", expanded && "rotate-90")} />
+        </button>
+        {!expanded ? (
+          <p className="text-foreground/75 leading-snug line-clamp-2">
+            {last.content}
+          </p>
+        ) : (
+          <ol className="space-y-1.5">
+            {items.map((t, i) => (
+              <li key={i} className="text-foreground/75 leading-snug pl-2 border-l border-violet-200/60">
+                {t.content}
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
     </div>
   );
