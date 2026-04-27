@@ -26,7 +26,7 @@ type Phase = {
   Icon: typeof Telescope;
   /** tailwind text-* color */
   color: string;
-  /** tailwind bg-*/light tint */
+  /** tailwind bg- tint (light) */
   tint: string;
 };
 
