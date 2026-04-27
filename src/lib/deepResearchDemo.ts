@@ -234,7 +234,7 @@ export function buildDeepResearchDemoScript(query: string): DemoEvent[] {
     const chunkStart = idx * 5;
     const chunkEnd = Math.min(chunkStart + 5, reportChunks.length);
     for (let i = chunkStart; i < chunkEnd; i++) {
-      events.push({ delay: 220, type: "report_stream", content: { delta: reportChunks[i] } });
+      events.push({ delay: 220, type: "report_stream", content: { report_content: reportChunks[i] } });
     }
     events.push({
       delay: 300,
