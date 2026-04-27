@@ -55,6 +55,8 @@ interface Props {
   /** 点击引用跳转到对应文档 */
   onNavigateCitation?: (docId?: string, docName?: string) => void;
   onSend: (text: string, attachments?: ChatAttachment[], opts?: { deepResearch?: boolean }) => void;
+  /** 触发深度研究演示模式(本地脚本数据,无需后端) */
+  onRunDemoResearch?: (query: string) => void;
   onApplyToDoc: (snippet: string) => void;
   onClose?: () => void;
   onOpenAgentConfig?: () => void;
