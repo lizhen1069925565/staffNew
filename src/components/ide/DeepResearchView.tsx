@@ -308,18 +308,36 @@ function SearchLine({ tc, adoptedUrls }: { tc: ResearchToolResult; adoptedUrls: 
 }
 
 function ThinkingLine({ items }: { items: ResearchThinking[] }) {
+  const [expanded, setExpanded] = useState(false);
   if (!items.length) return null;
   const last = items[items.length - 1];
+  const hasMore = items.length > 1;
   return (
     <div className="flex items-start gap-1.5 text-[12px]">
       <Brain className="w-3 h-3 text-violet-400 shrink-0 mt-[3px]" />
       <div className="flex-1 min-w-0">
-        <div className="text-muted-foreground mb-0.5">
-          思考 <span className="text-[10.5px] tabular-nums">· {items.length} 次</span>
-        </div>
-        <p className="text-foreground/75 leading-snug line-clamp-2">
-          {last.content}
-        </p>
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="flex items-center gap-1 text-muted-foreground mb-0.5 hover:text-foreground/80 transition-colors"
+        >
+          <span>思考</span>
+          <span className="text-[10.5px] tabular-nums">· {items.length} 次</span>
+          <ChevronRight className={cn("w-2.5 h-2.5 transition-transform", expanded && "rotate-90")} />
+        </button>
+        {!expanded ? (
+          <p className="text-foreground/75 leading-snug line-clamp-2">
+            {last.content}
+          </p>
+        ) : (
+          <ol className="space-y-1.5">
+            {items.map((t, i) => (
+              <li key={i} className="text-foreground/75 leading-snug pl-2 border-l border-violet-200/60">
+                {t.content}
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
     </div>
   );
