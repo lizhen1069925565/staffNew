@@ -24,6 +24,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type DeepResearchState, type ResearchTimelineEntry, type ResearchPlan, type ResearchOutlineNode, type ResearchCitation, type ResearchToolResult, type ResearchStats, type ResearchStage } from "@/data/mock";
 import { fetchTemplates, hermesChat, hermesChatStream, deepResearchStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, fetchWorkspaceContext, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, type Template, type QuestData } from "@/lib/api";
+import { playDeepResearchDemo } from "@/lib/deepResearchDemo";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -381,7 +382,7 @@ const Index = () => {
   };
 
   /* ─── 深度研究：调用 /v1/chat/completions (deep_research:true) 并以一条消息呈现完整 SSE 时间线 ─── */
-  const runDeepResearch = async (query: string) => {
+  const runDeepResearch = async (query: string, demo = false) => {
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
@@ -437,10 +438,7 @@ const Index = () => {
     const abort = new AbortController();
     streamingAbortRef.current = abort;
 
-    try {
-      await deepResearchStream(
-        query,
-        (evt) => {
+    const handleEvent = (evt: { type: string; content: unknown }) => {
           const c = evt.content as Record<string, unknown> | string | undefined;
           switch (evt.type) {
             case "stage_changed": {
@@ -575,27 +573,48 @@ const Index = () => {
             }
           }
           flush();
-        },
-        () => {
-          if (!ref.state.finished) {
-            ref.state = { ...ref.state, finished: true, finishedAt: Date.now() };
-            tlPush({ type: "finished", label: "流结束" });
-          }
-          flush();
-        },
-        (err) => {
-          ref.state = {
-            ...ref.state,
-            error: err.message,
-            finished: true,
-            finishedAt: Date.now(),
-          };
-          tlPush({ type: "error", label: "请求失败", detail: err.message });
-          flush();
-          toast.error("深度研究失败", { description: err.message });
-        },
-        { signal: abort.signal },
-      );
+    };
+
+    const handleStreamEnd = () => {
+      if (!ref.state.finished) {
+        ref.state = { ...ref.state, finished: true, finishedAt: Date.now() };
+        tlPush({ type: "finished", label: "流结束" });
+      }
+      flush();
+    };
+
+    const handleStreamError = (err: Error) => {
+      ref.state = {
+        ...ref.state,
+        error: err.message,
+        finished: true,
+        finishedAt: Date.now(),
+      };
+      tlPush({ type: "error", label: "请求失败", detail: err.message });
+      flush();
+      toast.error("深度研究失败", { description: err.message });
+    };
+
+    try {
+      if (demo) {
+        await new Promise<void>((resolve) => {
+          const cancel = playDeepResearchDemo(
+            query,
+            handleEvent,
+            () => { handleStreamEnd(); resolve(); },
+            1.5,
+          );
+          abort.signal.addEventListener("abort", () => { cancel(); resolve(); });
+        });
+      } else {
+        await deepResearchStream(
+          query,
+          handleEvent,
+          handleStreamEnd,
+          handleStreamError,
+          { signal: abort.signal },
+        );
+      }
     } finally {
       setAgentBusy(false);
       streamingAbortRef.current = null;
@@ -1167,6 +1186,7 @@ const Index = () => {
                     }
                   }}
                   onSend={sendChat}
+                  onRunDemoResearch={(q) => runDeepResearch(q, true)}
                   onApplyToDoc={applyToDoc}
                   onClose={() => setRightCollapsed(true)}
                   onOpenAgentConfig={() => setAgentConfigOpen(true)}

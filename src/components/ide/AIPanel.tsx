@@ -55,6 +55,8 @@ interface Props {
   /** 点击引用跳转到对应文档 */
   onNavigateCitation?: (docId?: string, docName?: string) => void;
   onSend: (text: string, attachments?: ChatAttachment[], opts?: { deepResearch?: boolean }) => void;
+  /** 触发深度研究演示模式(本地脚本数据,无需后端) */
+  onRunDemoResearch?: (query: string) => void;
   onApplyToDoc: (snippet: string) => void;
   onClose?: () => void;
   onOpenAgentConfig?: () => void;
@@ -377,6 +379,21 @@ export function AIPanel(props: Props) {
                   <Telescope className={cn("w-3.5 h-3.5", deepResearch && "animate-pulse")} />
                   深度研究
                 </button>
+                {props.onRunDemoResearch && (
+                  <button
+                    title="使用示例数据演示深度研究流程(无需后端)"
+                    onClick={() => {
+                      const q = input.trim() || "多模态大模型 2025 年度综述";
+                      setInput("");
+                      props.onRunDemoResearch?.(q);
+                    }}
+                    disabled={busy}
+                    className="h-7 px-2 rounded text-[11px] flex items-center gap-1 text-ai/80 hover:bg-[hsl(var(--surface-2))] hover:text-ai disabled:opacity-40 transition-colors"
+                  >
+                    <Telescope className="w-3.5 h-3.5" />
+                    演示
+                  </button>
+                )}
                 <button
                   title="AI 润色当前输入"
                   onClick={handlePolish}
