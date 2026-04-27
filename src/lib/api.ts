@@ -8,7 +8,9 @@
  */
 
 const STORAGE_KEY = "vwriter_api_base";
+const RESEARCH_STORAGE_KEY = "vwriter_research_api_base";
 const ENV_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || "";
+const ENV_RESEARCH_BASE = (import.meta.env.VITE_RESEARCH_API_BASE as string | undefined) || "";
 const DEFAULT_BASE = "http://localhost:8000";
 
 export function getApiBase(): string {
@@ -25,6 +27,25 @@ export function setApiBase(value: string) {
     window.localStorage.setItem(STORAGE_KEY, trimmed);
   } else {
     window.localStorage.removeItem(STORAGE_KEY);
+  }
+}
+
+/** 深度研究后端地址。未单独配置时,回退到 getApiBase()。 */
+export function getResearchApiBase(): string {
+  if (typeof window !== "undefined") {
+    const saved = window.localStorage.getItem(RESEARCH_STORAGE_KEY);
+    if (saved) return saved.replace(/\/+$/, "");
+  }
+  if (ENV_RESEARCH_BASE) return ENV_RESEARCH_BASE.replace(/\/+$/, "");
+  return getApiBase();
+}
+
+export function setResearchApiBase(value: string) {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (trimmed) {
+    window.localStorage.setItem(RESEARCH_STORAGE_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(RESEARCH_STORAGE_KEY);
   }
 }
 
@@ -413,7 +434,7 @@ export async function deepResearchStream(
 
   let res: Response;
   try {
-    res = await fetch(`${getApiBase()}/v1/chat/completions`, {
+    res = await fetch(`${getResearchApiBase()}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(body),
