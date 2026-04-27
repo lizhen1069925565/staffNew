@@ -380,7 +380,232 @@ const Index = () => {
     }
   };
 
-  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[]) => {
+  /* ─── 深度研究：调用 /v1/chat/completions (deep_research:true) 并以一条消息呈现完整 SSE 时间线 ─── */
+  const runDeepResearch = async (query: string) => {
+    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const userMsg: ChatMessage = {
+      id: `m-${Date.now()}`,
+      role: "user",
+      content: query,
+      time,
+    };
+    conv.appendMessage(userMsg);
+
+    const startedAt = Date.now();
+    const initState: DeepResearchState = {
+      query,
+      stage: "pending",
+      finished: false,
+      thinkings: [],
+      toolCalls: [],
+      reportStream: "",
+      citations: [],
+      timeline: [{
+        id: `tl-${startedAt}`,
+        ts: startedAt,
+        type: "stage_changed",
+        label: "已发起深度研究",
+        detail: query,
+      }],
+      doneChapters: [],
+      startedAt,
+    };
+    const assistantId = `m-${Date.now() + 1}`;
+    const assistantMsg: ChatMessage = {
+      id: assistantId,
+      role: "assistant",
+      content: "",
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      deepResearch: initState,
+    };
+    conv.appendMessage(assistantMsg);
+
+    setAgentBusy(true);
+
+    // 本地累积 state，每次事件后整体写回 message,避免闭包
+    const ref: { state: DeepResearchState } = { state: initState };
+    const tlPush = (entry: Omit<ResearchTimelineEntry, "id" | "ts">) => {
+      const e: ResearchTimelineEntry = {
+        ...entry,
+        id: `tl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        ts: Date.now(),
+      };
+      ref.state = { ...ref.state, timeline: [...ref.state.timeline, e] };
+    };
+    const flush = () => conv.updateMessage(assistantId, { deepResearch: { ...ref.state } });
+
+    const abort = new AbortController();
+    streamingAbortRef.current = abort;
+
+    try {
+      await deepResearchStream(
+        query,
+        (evt) => {
+          const c = evt.content as Record<string, unknown> | string | undefined;
+          switch (evt.type) {
+            case "stage_changed": {
+              const stage = ((c as Record<string, unknown>)?.stage as ResearchStage) ?? "research";
+              ref.state = { ...ref.state, stage };
+              tlPush({ type: "stage_changed", label: `进入「${({
+                research: "研究检索", outline: "构建大纲", outline_refine: "打磨大纲",
+                write: "撰写正文", review: "审稿校验", finished: "完成",
+              } as Record<string, string>)[stage] ?? stage}」阶段`, stage });
+              const planRaw = (c as Record<string, unknown>)?.plan as ResearchPlan | undefined;
+              if (planRaw) ref.state = { ...ref.state, plan: planRaw };
+              break;
+            }
+            case "plan_update": {
+              const plan = (c as Record<string, unknown>)?.plan as ResearchPlan | undefined;
+              if (plan) {
+                ref.state = { ...ref.state, plan };
+                tlPush({
+                  type: "plan_update",
+                  label: `计划进度 ${plan.progress?.completed ?? 0}/${plan.progress?.total ?? plan.subtasks?.length ?? 0}`,
+                  detail: plan.name,
+                });
+              }
+              break;
+            }
+            case "thinking": {
+              const text = (c as Record<string, unknown>)?.content as string | undefined;
+              const agent = (c as Record<string, unknown>)?.agent as string | undefined;
+              if (text) {
+                const t = { id: `th-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, agent, content: text, ts: Date.now() };
+                ref.state = { ...ref.state, thinkings: [...ref.state.thinkings, t] };
+                tlPush({ type: "thinking", label: agent ? `${agent} 思考` : "模型思考", detail: text.slice(0, 80) });
+              }
+              break;
+            }
+            case "tool_call": {
+              const tc = (c as Record<string, unknown>)?.tool_call as { tool?: string; query?: string } | undefined;
+              if (tc) tlPush({ type: "tool_call", label: `调用 ${tc.tool ?? "工具"}`, detail: tc.query });
+              break;
+            }
+            case "tool_result": {
+              const cc = c as Record<string, unknown>;
+              const tool = cc?.tool as string | undefined;
+              const query = cc?.query as string | undefined;
+              const results = cc?.results as Array<{ id?: string; title?: string; url?: string; snippet?: string }> | undefined;
+              const ts = cc?.timestamp as number | undefined;
+              const entry: ResearchToolResult = {
+                id: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                tool: tool ?? "search",
+                query, results, timestamp: ts,
+              };
+              ref.state = { ...ref.state, toolCalls: [...ref.state.toolCalls, entry] };
+              tlPush({ type: "tool_result", label: `${tool ?? "工具"} 返回 ${results?.length ?? 0} 条`, detail: query });
+              break;
+            }
+            case "outline_structure": {
+              const cc = c as Record<string, unknown>;
+              const outline = cc?.outline as ResearchOutlineNode | undefined;
+              const stats = cc?.stats as ResearchStats | undefined;
+              if (outline) ref.state = { ...ref.state, outline };
+              if (stats) ref.state = { ...ref.state, stats: { ...(ref.state.stats ?? {}), ...stats } };
+              tlPush({ type: "outline_structure", label: "更新大纲结构", detail: outline?.title });
+              break;
+            }
+            case "chapter_start": {
+              const ch = (c as Record<string, unknown>)?.chapter as { title: string; index: number; total: number } | undefined;
+              if (ch) {
+                ref.state = { ...ref.state, currentChapter: ch };
+                tlPush({ type: "chapter_start", label: `开始撰写 ${ch.index}/${ch.total}`, detail: ch.title });
+              }
+              break;
+            }
+            case "chapter_done": {
+              const ch = (c as Record<string, unknown>)?.chapter as { title: string; index: number; total: number } | undefined;
+              if (ch) {
+                ref.state = {
+                  ...ref.state,
+                  doneChapters: [...ref.state.doneChapters, ch],
+                  currentChapter: undefined,
+                };
+                tlPush({ type: "chapter_done", label: `完成 ${ch.index}/${ch.total}`, detail: ch.title });
+              }
+              break;
+            }
+            case "stats_update": {
+              const stats = (c as Record<string, unknown>)?.stats as ResearchStats | undefined;
+              if (stats) ref.state = { ...ref.state, stats: { ...(ref.state.stats ?? {}), ...stats } };
+              break;
+            }
+            case "report_stream": {
+              const piece = typeof c === "string" ? c : ((c as Record<string, unknown>)?.report_content as string | undefined) ?? "";
+              if (piece) {
+                ref.state = { ...ref.state, reportStream: ref.state.reportStream + piece };
+              }
+              break;
+            }
+            case "report_content": {
+              const cc = c as Record<string, unknown>;
+              const rc = cc?.report_content as string | undefined;
+              const cits = cc?.citations as ResearchCitation[] | undefined;
+              if (rc) ref.state = { ...ref.state, reportContent: rc };
+              if (cits) ref.state = { ...ref.state, citations: cits };
+              tlPush({ type: "report_content", label: "推送报告快照", detail: `${cits?.length ?? 0} 条引用` });
+              break;
+            }
+            case "finished": {
+              const cc = c as Record<string, unknown>;
+              const report = cc?.report as string | undefined;
+              const cits = cc?.citations as ResearchCitation[] | undefined;
+              const outlineMd = cc?.outline as string | undefined;
+              const outlineJson = cc?.outline_json as { root?: ResearchOutlineNode } | undefined;
+              const stats = cc?.statistics as ResearchStats | undefined;
+              ref.state = {
+                ...ref.state,
+                stage: "finished",
+                finished: true,
+                finishedAt: Date.now(),
+                ...(report ? { reportContent: report } : {}),
+                ...(cits ? { citations: cits } : {}),
+                ...(outlineMd ? { outlineMarkdown: outlineMd } : {}),
+                ...(outlineJson?.root ? { outline: outlineJson.root } : {}),
+                ...(stats ? { stats: { ...(ref.state.stats ?? {}), ...stats } } : {}),
+              };
+              tlPush({ type: "finished", label: "深度研究完成" });
+              break;
+            }
+            case "error": {
+              const err = (c as Record<string, unknown>)?.error as string | undefined;
+              ref.state = { ...ref.state, error: err ?? "研究过程中发生异常" };
+              tlPush({ type: "error", label: "发生错误", detail: err });
+              break;
+            }
+          }
+          flush();
+        },
+        () => {
+          if (!ref.state.finished) {
+            ref.state = { ...ref.state, finished: true, finishedAt: Date.now() };
+            tlPush({ type: "finished", label: "流结束" });
+          }
+          flush();
+        },
+        (err) => {
+          ref.state = {
+            ...ref.state,
+            error: err.message,
+            finished: true,
+            finishedAt: Date.now(),
+          };
+          tlPush({ type: "error", label: "请求失败", detail: err.message });
+          flush();
+          toast.error("深度研究失败", { description: err.message });
+        },
+        { signal: abort.signal },
+      );
+    } finally {
+      setAgentBusy(false);
+      streamingAbortRef.current = null;
+    }
+  };
+
+  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], opts?: { deepResearch?: boolean }) => {
+    if (opts?.deepResearch && text.trim()) {
+      return runDeepResearch(text.trim());
+    }
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userCitations = citations;
     const userMsg: ChatMessage = {
