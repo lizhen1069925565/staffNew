@@ -37,8 +37,9 @@ import {
   SKILL_TEMPLATES,
   TOOL_TEMPLATES,
   SKILL_VARIABLES,
+  DEFAULT_CUSTOM_TOOLS,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, fetchHermesConfig, type HermesConfig } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -49,37 +50,18 @@ interface Props {
   onApply?: (effective: AgentConfigBundle) => void;
 }
 
-/** Hermes toolset → 工具列表映射（根据 Hermes 官方文档整理） */
-const HERMES_TOOLSETS: Record<string, AgentTool[]> = {
-  "hermes-cli": [
-    { id: "hermes-execute", name: "执行命令", source: "hermes", enabled: true, description: "在终端执行 shell 命令" },
-    { id: "hermes-read", name: "读取文件", source: "hermes", enabled: true, description: "读取指定文件内容" },
-    { id: "hermes-write", name: "写入文件", source: "hermes", enabled: true, description: "写入或修改文件内容" },
-    { id: "hermes-list", name: "列出目录", source: "hermes", enabled: true, description: "列出目录中的文件和子目录" },
-    { id: "hermes-search", name: "搜索文件", source: "hermes", enabled: true, description: "在工作区中搜索文件" },
-    { id: "hermes-web-search", name: "联网搜索", source: "hermes", enabled: true, description: "调用搜索引擎获取实时信息" },
-    { id: "hermes-web-fetch", name: "获取网页", source: "hermes", enabled: true, description: "获取指定网页的完整内容" },
-  ],
-};
-
 export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Props) {
   const [scope, setScope] = useState<Scope>("workspace");
   const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [] });
   const [tab, setTab] = useState("skills");
-  const [hermesConfig, setHermesConfig] = useState<HermesConfig | null>(null);
 
-  // 加载当前 scope 的配置 + Hermes 配置
+  // 加载当前 scope 的配置，并从后端拉取 skills 合并
   useEffect(() => {
     if (!open) return;
     const local = loadScope(scope, workspace);
-    // 从后端加载 skills 合并到本地配置
     (async () => {
       try {
-        const [remoteSkills, hConfig] = await Promise.all([
-          fetchSkills(),
-          fetchHermesConfig(),
-        ]);
-        setHermesConfig(hConfig);
+        const remoteSkills = await fetchSkills();
         const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
         const localOnly = local.skills.filter((s) => !remoteIds.has(s.id));
         const merged = [...remoteSkills.map((rs: any) => {
@@ -197,7 +179,7 @@ function ScopeBtn({ icon: Icon, label, active, onClick, hint }: { icon: typeof U
 }
 
 /* ---------------- Agent ---------------- */
-function AgentSection({ bundle, effective, onChange, hermesConfig }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void; hermesConfig?: HermesConfig | null }) {
+function AgentSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
   const agents = bundle.agents.length > 0 ? bundle.agents : [DEFAULT_AGENT];
   const [selectedId, setSelectedId] = useState(bundle.activeAgentId ?? agents[0].id);
   const [modelList, setModelList] = useState<string[]>(["Hermes"]);
@@ -234,9 +216,7 @@ function AgentSection({ bundle, effective, onChange, hermesConfig }: { bundle: A
   };
 
   const allSkills = effective.skills;
-  // 合并 Hermes toolsets 工具 + 内置工具 + 用户上传工具
-  const hermesTools = hermesConfig?.toolsets?.flatMap((ts) => HERMES_TOOLSETS[ts] ?? []) ?? [];
-  const allTools = [...BUILTIN_TOOLS, ...hermesTools, ...effective.tools];
+  const allTools = [...BUILTIN_TOOLS, ...effective.tools];
   const allMcps = effective.mcps;
 
   const toggleIn = (key: "skillIds" | "toolIds" | "mcpIds", id: string) => {
@@ -597,34 +577,29 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
 /* ---------------- Tools ---------------- */
 function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
-  const [hermesToolList, setHermesToolList] = useState<AgentTool[]>([]);
   const toggleOpen = (id: string) => {
     const next = new Set(openIds);
     next.has(id) ? next.delete(id) : next.add(id);
     setOpenIds(next);
   };
 
-  useEffect(() => {
-    fetchHermesConfig().then((cfg) => {
-      if (cfg?.toolsets) {
-        const tools = cfg.toolsets.flatMap((ts) => HERMES_TOOLSETS[ts] ?? []);
-        setHermesToolList(tools);
-      }
-    }).catch(() => {});
-  }, []);
-
   const setAll = (tools: AgentTool[]) => onChange({ ...bundle, tools });
 
+  // 首次进入时如果没有自定义 tool，自动填充两个真实默认工具
+  useEffect(() => {
+    if (bundle.tools.length === 0) {
+      const existing = new Set(bundle.tools.map((t) => t.id));
+      const toAdd = DEFAULT_CUSTOM_TOOLS.filter((t) => !existing.has(t.id));
+      if (toAdd.length > 0) setAll(toAdd);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const addBlank = () => {
-    const t: AgentTool = { id: newId("tool"), name: "新 Tool", description: "", source: "builtin", enabled: true };
+    const t: AgentTool = { id: newId("tool"), name: "新 Tool", description: "", instructions: "", source: "builtin", enabled: true };
     setAll([...bundle.tools, t]);
     setOpenIds(new Set([...openIds, t.id]));
     toast.success("已新建 Tool");
-  };
-  const addFromTemplate = (tpl: Omit<AgentTool, "id">) => {
-    const t: AgentTool = { ...tpl, id: newId("tool") };
-    setAll([...bundle.tools, t]);
-    toast.success(`已添加模板：${tpl.name}`);
   };
   const update = (id: string, patch: Partial<AgentTool>) =>
     setAll(bundle.tools.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -667,50 +642,15 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
         </div>
       </div>
 
-      {hermesToolList.length > 0 && (
-        <div>
-          <div className="text-xs font-medium text-muted-foreground mb-1.5">Hermes Tools</div>
-          <div className="space-y-1">
-            {hermesToolList.map((t) => (
-              <div key={t.id} className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-border bg-[hsl(var(--surface-2))]">
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium truncate">{t.name}</div>
-                  <div className="text-[10px] text-subtle truncate">{t.description}</div>
-                </div>
-                <Badge variant="outline" className="text-[10px]">Hermes</Badge>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div className="flex justify-between items-center gap-2 pt-2">
         <div className="text-xs font-medium text-muted-foreground flex-1">自定义 Tools</div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="h-7 gap-1"><Sparkle className="w-3.5 h-3.5" />模板</Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel className="text-xs">从模板快速新建</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {TOOL_TEMPLATES.map((t) => (
-              <DropdownMenuItem key={t.name} onClick={() => addFromTemplate(t)} className="text-xs flex flex-col items-start gap-0.5">
-                <span className="font-medium">{t.name}</span>
-                <span className="text-[10px] text-subtle">{t.description}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />空白</Button>
+        <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
       </div>
 
       {bundle.tools.length === 0 && (
         <div className="border border-dashed border-border rounded-md p-6 text-center space-y-2">
           <div className="text-xs text-subtle">本 scope 还没有自定义 Tool</div>
-          <div className="flex justify-center gap-2">
-            <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建空白</Button>
-            <Button size="sm" onClick={() => TOOL_TEMPLATES.forEach(addFromTemplate)} className="h-7 gap-1"><Sparkle className="w-3.5 h-3.5" />导入全部模板</Button>
-          </div>
+          <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
         </div>
       )}
 
@@ -742,8 +682,15 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
                       ))}
                     </SelectContent>
                   </Select>
-                  <Input value={t.description ?? ""} onChange={(e) => update(t.id, { description: e.target.value })} className="h-7 text-xs" placeholder="描述" />
+                  <Input value={t.description ?? ""} onChange={(e) => update(t.id, { description: e.target.value })} className="h-7 text-xs" placeholder="一句话描述（用于 Agent 选择此 Tool 的依据）" />
                 </div>
+                <Textarea
+                  rows={4}
+                  value={t.instructions ?? ""}
+                  onChange={(e) => update(t.id, { instructions: e.target.value })}
+                  className="text-xs resize-none"
+                  placeholder={"告知 Hermes 如何使用此 Tool，例如：\n调用时机：当用户询问 xxx 时\n执行步骤：1. ... 2. ... 3. ..."}
+                />
                 {effective.mcps.length === 0 && t.source !== "builtin" && (
                   <div className="text-[10px] text-subtle">提示：还没有 MCP Server，去 MCP 标签添加后可在这里选择</div>
                 )}

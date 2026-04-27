@@ -360,6 +360,20 @@ const Index = () => {
         });
         systemParts.push(`你可以使用以下 Skills，当用户意图匹配时自动调用：\n${skillTexts.join("\n\n")}`);
       }
+      // 注入已启用的自定义 Tools 到 system prompt
+      const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
+      if (enabledTools.length > 0) {
+        const toolTexts = enabledTools.map((t) => {
+          const desc = t.description ? `\n触发条件：${t.description}` : "";
+          const instr = t.instructions ? `\n使用方式：${t.instructions}` : "";
+          return `• ${t.name}${desc}${instr}`;
+        });
+        systemParts.push(
+          `【行为规则 - 工具使用】\n` +
+          `你必须主动判断并使用以下能力，不要等待用户提示。当用户问题符合触发条件时，立即执行对应操作：\n\n` +
+          toolTexts.join("\n\n")
+        );
+      }
       const messages: Array<{ role: string; content: string }> = [];
       if (systemParts.length > 0) {
         messages.push({ role: "system", content: systemParts.join("\n\n") });
@@ -485,8 +499,24 @@ const Index = () => {
         userContent = `【调用 Skill：${matchedSkill.name}】\n${skillInstruction}\n\n用户输入：${text}`;
       }
     }
+    // 注入已启用的自定义 Tools 到 system prompt
+    const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
+    if (enabledTools.length > 0) {
+      const toolTexts = enabledTools.map((t) => {
+        const desc = t.description ? `\n触发条件：${t.description}` : "";
+        const instr = t.instructions ? `\n使用方式：${t.instructions}` : "";
+        return `• ${t.name}${desc}${instr}`;
+      });
+      systemParts.push(
+        `【行为规则 - 工具使用】\n` +
+        `你必须主动判断并使用以下能力，不要等待用户提示。当用户问题符合触发条件时，立即执行对应操作：\n\n` +
+        toolTexts.join("\n\n")
+      );
+    }
     if (systemParts.length > 0) {
-      history.unshift({ role: "system", content: systemParts.join("\n\n") });
+      const systemContent = systemParts.join("\n\n");
+      console.log("📤 [sendChat] system prompt:\n", systemContent);
+      history.unshift({ role: "system", content: systemContent });
     }
 
     // 创建 AbortController 以便取消

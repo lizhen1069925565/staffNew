@@ -23,7 +23,6 @@ package-lock.json
 *.njsproj
 *.sln
 *.sw?
-
 # python
 .venv/
 __pycache__/

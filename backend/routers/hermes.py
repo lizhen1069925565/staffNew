@@ -162,6 +162,45 @@ async def hermes_dashboard_delete_session(session_id: str):
         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
 
 
+@router.get("/api/hermes/tools")
+async def hermes_tools():
+    """从最近会话消息中提取 Hermes 实际使用过的工具列表"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            # 获取最近会话
+            sessions_resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
+            sessions_data = sessions_resp.json()
+            sessions = sessions_data.get("sessions", [])[:10]  # 最近10个会话
+
+            # 收集所有 tool_call 名称
+            tool_names: dict[str, int] = {}  # name -> 调用次数
+            for session in sessions:
+                sid = session.get("id")
+                if not sid:
+                    continue
+                try:
+                    msg_resp = await client.get(
+                        f"{HERMES_DASHBOARD}/api/sessions/{sid}/messages"
+                    )
+                    messages = msg_resp.json().get("messages", [])
+                    for msg in messages:
+                        for tc in (msg.get("tool_calls") or []):
+                            name = tc.get("name") or tc.get("tool_name")
+                            if name:
+                                tool_names[name] = tool_names.get(name, 0) + 1
+                except Exception:
+                    continue
+
+            return {
+                "tools": [
+                    {"name": name, "call_count": count}
+                    for name, count in sorted(tool_names.items(), key=lambda x: -x[1])
+                ]
+            }
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
 @router.get("/api/hermes/config")
 async def hermes_config():
     """获取 Hermes Agent 配置（含 toolsets 等）"""
