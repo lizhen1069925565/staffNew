@@ -595,7 +595,7 @@ function ChatBubble({
       )}
       <div className={cn(
         "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
-        isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : "bg-background border border-border shadow-soft",
+        isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : msg.deepResearch ? "p-0 bg-transparent border-0 shadow-none w-[92%]" : "bg-background border border-border shadow-soft",
       )}>
         {isUser ? (
           <>
@@ -610,6 +610,8 @@ function ChatBubble({
               </button>
             )}
           </>
+        ) : msg.deepResearch ? (
+          <DeepResearchView state={msg.deepResearch} />
         ) : (
           <div className="doc-prose !text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
