@@ -193,11 +193,13 @@ export interface HermesSession {
   id: string;
   title?: string;
   platform?: string;
+  source?: string;
   model?: string;
   message_count?: number;
   tool_call_count?: number;
   created_at?: string;
   updated_at?: string;
+  last_active?: number;
   preview?: string;
   is_live?: boolean;
 }
@@ -666,4 +668,63 @@ export async function fetchOnlyOfficeConfig(
   return request<OnlyOfficeConfig>(
     `/api/onlyoffice/config?path=${encodeURIComponent(path)}&ws=${encodeURIComponent(ws)}&mode=${mode}`,
   );
+}
+
+/* ─── 微信消息同步 API ─── */
+
+export interface WechatSyncMessage {
+  id: string | number;
+  role: string;
+  content: string;
+  tool_calls?: unknown;
+  tool_name?: string;
+  timestamp?: number;
+  session_id: string;
+  source: string;
+}
+
+export interface WechatSyncResult {
+  sessions: HermesSession[];
+  messages: WechatSyncMessage[];
+  weixin_connected: boolean;
+  has_more: boolean;
+}
+
+/** 从 Hermes Dashboard 拉取 weixin 会话的最新消息 */
+export async function wechatSyncMessages(since = 0, limit = 50): Promise<WechatSyncResult> {
+  try {
+    const params = new URLSearchParams();
+    if (since > 0) params.set("since", String(since));
+    params.set("limit", String(limit));
+    return request(`/api/wechat/sync-messages?${params}`);
+  } catch {
+    return { sessions: [], messages: [], weixin_connected: false, has_more: false };
+  }
+}
+
+/** 通过 Hermes Agent 发送聊天消息（非流式），AI 回复推送到微信 */
+export async function wechatChatToWeixin(params: {
+  message: string;
+  session_id?: string;
+  conversation?: string;
+  channel_id?: string;
+}): Promise<{ ok: boolean; reply: string; session_id: string; pushed_to_weixin: boolean; push_note: string; error?: string }> {
+  return request("/api/wechat/chat-to-weixin", {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
+}
+
+/** 通过 Hermes Agent 发送聊天消息（流式），返回 SSE Response */
+export function wechatChatToWeixinStream(params: {
+  message: string;
+  session_id?: string;
+  conversation?: string;
+  channel_id?: string;
+}): Promise<Response> {
+  return fetch("http://localhost:8000/api/wechat/chat-to-weixin/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
 }

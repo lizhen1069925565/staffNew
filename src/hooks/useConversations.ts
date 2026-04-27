@@ -139,16 +139,20 @@ export function useConversations() {
     };
   }, [syncHermesSessions]);
 
-  // 加载 Hermes 会话的消息历史
+  // 加载 Hermes 会话的消息历史（增量合并，不覆盖前端已有消息）
   const loadHermesMessages = useCallback(async (sessionId: string): Promise<ChatMessage[]> => {
     try {
       const msgs = await fetchHermesSessionMessages(sessionId);
       const chatMsgs = msgs.map(hermesMessageToChatMessage);
-      // 将消息写入 hermesConversations
+      // ★ 增量合并：只追加后端返回的新消息，不覆盖前端已有消息
       setHermesConversations((prev) =>
-        prev.map((c) =>
-          c.hermesSessionId === sessionId ? { ...c, messages: chatMsgs } : c
-        )
+        prev.map((c) => {
+          if (c.hermesSessionId !== sessionId) return c;
+          const existingIds = new Set(c.messages.map(m => String(m.id)));
+          const toAdd = chatMsgs.filter(m => !existingIds.has(String(m.id)));
+          if (toAdd.length === 0) return c;
+          return { ...c, messages: [...c.messages, ...toAdd] };
+        })
       );
       return chatMsgs;
     } catch {
