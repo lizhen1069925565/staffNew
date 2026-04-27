@@ -453,16 +453,12 @@ const Index = () => {
               if (planRaw) {
                 const planHistory = ref.state.planHistory ?? {};
                 const stagePlans = planHistory[stage] ?? [];
-                const existingIdx = stagePlans.findIndex((item) => item.id === planRaw.id);
-                const nextStagePlans = existingIdx >= 0
-                  ? stagePlans.map((item, index) => index === existingIdx ? planRaw : item)
-                  : [...stagePlans, planRaw];
                 ref.state = {
                   ...ref.state,
                   plan: planRaw,
                   planHistory: {
                     ...planHistory,
-                    [stage]: nextStagePlans,
+                    [stage]: [...stagePlans, planRaw],
                   },
                 };
               }
@@ -474,16 +470,12 @@ const Index = () => {
                 const currentStage = ref.state.stage !== "pending" ? ref.state.stage : "research";
                 const planHistory = ref.state.planHistory ?? {};
                 const stagePlans = planHistory[currentStage] ?? [];
-                const existingIdx = stagePlans.findIndex((item) => item.id === plan.id);
-                const nextStagePlans = existingIdx >= 0
-                  ? stagePlans.map((item, index) => index === existingIdx ? plan : item)
-                  : [...stagePlans, plan];
                 ref.state = {
                   ...ref.state,
                   plan,
                   planHistory: {
                     ...planHistory,
-                    [currentStage]: nextStagePlans,
+                    [currentStage]: [...stagePlans, plan],
                   },
                 };
                 tlPush({
