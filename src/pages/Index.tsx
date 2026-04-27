@@ -1186,6 +1186,7 @@ const Index = () => {
                     }
                   }}
                   onSend={sendChat}
+                  onRunDemoResearch={(q) => runDeepResearch(q, true)}
                   onApplyToDoc={applyToDoc}
                   onClose={() => setRightCollapsed(true)}
                   onOpenAgentConfig={() => setAgentConfigOpen(true)}
