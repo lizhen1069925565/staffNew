@@ -216,23 +216,27 @@ function PlanLine({ state }: { state: DeepResearchState }) {
       <Target className="w-3 h-3 text-muted-foreground shrink-0 mt-[3px]" />
       <div className="flex-1 min-w-0">
         <div className="text-muted-foreground mb-0.5">研究计划</div>
-        <ul className="space-y-0.5">
+        <ul className="space-y-1">
           {state.plan.subtasks.map((st) => (
-            <li key={st.index} className="flex items-baseline gap-1.5">
-              <span className={cn(
-                "w-1 h-1 rounded-full shrink-0 translate-y-[-2px]",
-                st.state === "done" ? "bg-emerald-500" :
-                st.state === "in_progress" ? "bg-blue-500 animate-pulse" :
-                "bg-border",
-              )} />
-              <span className={cn(
-                "text-foreground/85 truncate",
-                st.state === "done" && "text-muted-foreground line-through decoration-muted-foreground/40",
-              )}>
-                {st.name}
-              </span>
+            <li key={st.index} className="space-y-0.5">
+              <div className="flex items-baseline gap-1.5">
+                <span className={cn(
+                  "w-1 h-1 rounded-full shrink-0 translate-y-[-2px]",
+                  st.state === "done" ? "bg-emerald-500" :
+                  st.state === "in_progress" ? "bg-blue-500 animate-pulse" :
+                  "bg-border",
+                )} />
+                <span className={cn(
+                  "text-foreground/85 flex-1 min-w-0 leading-snug",
+                  st.state === "done" && "text-muted-foreground/80",
+                )}>
+                  {st.name}
+                </span>
+              </div>
               {st.outcome && (
-                <span className="text-[10.5px] text-emerald-600/80 truncate">· {st.outcome}</span>
+                <div className="pl-3 text-[11px] text-emerald-700/80 leading-snug border-l border-emerald-200/60 ml-[2px] pl-2">
+                  ↳ {st.outcome}
+                </div>
               )}
             </li>
           ))}
