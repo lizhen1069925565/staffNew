@@ -381,7 +381,7 @@ const Index = () => {
   };
 
   /* ─── 深度研究：调用 /v1/chat/completions (deep_research:true) 并以一条消息呈现完整 SSE 时间线 ─── */
-  const runDeepResearch = async (query: string) => {
+  const runDeepResearch = async (query: string, demo = false) => {
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
