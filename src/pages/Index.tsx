@@ -437,10 +437,7 @@ const Index = () => {
     const abort = new AbortController();
     streamingAbortRef.current = abort;
 
-    try {
-      await deepResearchStream(
-        query,
-        (evt) => {
+    const handleEvent = (evt: { type: string; content: unknown }) => {
           const c = evt.content as Record<string, unknown> | string | undefined;
           switch (evt.type) {
             case "stage_changed": {
