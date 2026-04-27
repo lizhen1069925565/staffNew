@@ -475,7 +475,23 @@ export async function deepResearchStream(
             const chunk = JSON.parse(line.slice(6));
             const delta = chunk.choices?.[0]?.delta;
             if (!delta || !delta.type) continue;
-            onEvent({ type: delta.type, content: delta.content });
+            // 后端真实格式: delta.content 是一个 JSON 字符串, 解析后形如
+            //   { "type": "stage_changed", "data": { stage, plan, ... } }
+            // 我们解包成 { type, content: data }, 与本地 demo 协议保持一致。
+            let content: unknown = delta.content;
+            if (typeof content === "string") {
+              try {
+                const parsed = JSON.parse(content);
+                if (parsed && typeof parsed === "object") {
+                  content = (parsed as { data?: unknown }).data ?? parsed;
+                }
+              } catch {
+                /* keep raw string (e.g. report_stream 增量) */
+              }
+            } else if (content && typeof content === "object" && "data" in (content as Record<string, unknown>)) {
+              content = (content as { data: unknown }).data;
+            }
+            onEvent({ type: delta.type, content });
           } catch { /* skip malformed line */ }
         }
       }
