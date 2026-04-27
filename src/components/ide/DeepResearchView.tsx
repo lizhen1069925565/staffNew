@@ -215,15 +215,35 @@ function StageSection({
 }
 
 /* ─── small leaves ─────────────────────────────────────── */
-function PlanLine({ state }: { state: DeepResearchState }) {
-  if (!state.plan?.subtasks?.length) return null;
+function OutcomeText({ text }: { text: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="ml-[3px] pl-2 text-[11px] text-emerald-700/85 leading-snug border-l border-emerald-200/70 space-y-0.5">
+      <p className={cn(!expanded && "line-clamp-2")}>
+        ↳ {text}
+      </p>
+      {text.length > 48 && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="text-[10.5px] text-muted-foreground hover:text-foreground/80 transition-colors"
+        >
+          {expanded ? "收起" : "展开"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["plan"]; title?: string }) {
+  if (!plan?.subtasks?.length) return null;
   return (
     <div className="flex items-start gap-1.5 text-[12px]">
       <Target className="w-3 h-3 text-muted-foreground shrink-0 mt-[3px]" />
       <div className="flex-1 min-w-0">
-        <div className="text-muted-foreground mb-0.5">研究计划</div>
+        <div className="text-muted-foreground mb-0.5">{title}</div>
         <ul className="space-y-1">
-          {state.plan.subtasks.map((st) => (
+          {plan.subtasks.map((st) => (
             <li key={st.index} className="space-y-0.5">
               <div className="flex items-baseline gap-1.5">
                 <span className={cn(
@@ -240,9 +260,7 @@ function PlanLine({ state }: { state: DeepResearchState }) {
                 </span>
               </div>
               {st.outcome && (
-                <div className="ml-[3px] pl-2 text-[11px] text-emerald-700/85 leading-snug border-l border-emerald-200/70">
-                  ↳ {st.outcome}
-                </div>
+                <OutcomeText text={st.outcome} />
               )}
             </li>
           ))}
@@ -430,6 +448,7 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
     [state.finishedAt, state.startedAt, now]);
 
   const { thinkings: thinkByStage, tools: toolsByStage } = useStageBuckets(state);
+  const plansByStage = state.planHistory ?? {};
 
   // adopted citation lookup
   const adoptedUrls = useMemo(() => {
@@ -533,10 +552,15 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
                 </>
               }
             >
-              {/* Per-stage: plan (only on research) → searches → thinkings → stage-specific output */}
+              {/* Per-stage: plan → searches → thinkings → stage-specific output */}
 
-              {/* plan: render in whichever stage is currently active so it travels with progress */}
-              {(state.finished ? phase.key === "review" : status === "active") && <PlanLine state={state} />}
+              {(plansByStage[phase.key] ?? []).map((plan, planIndex) => (
+                <PlanLine
+                  key={`${phase.key}-${plan.id ?? planIndex}`}
+                  plan={plan}
+                  title={plan.name || "研究计划"}
+                />
+              ))}
 
               {stageTools.map((tc) => (
                 <SearchLine key={tc.id} tc={tc} adoptedUrls={adoptedUrls} />
