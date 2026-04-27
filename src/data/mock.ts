@@ -164,6 +164,7 @@ export interface DeepResearchState {
   finished: boolean;
   error?: string;
   plan?: ResearchPlan;
+  planHistory?: Partial<Record<ResearchStage, ResearchPlan[]>>;
   outline?: ResearchOutlineNode;
   outlineMarkdown?: string;
   stats?: ResearchStats;
