@@ -1,9 +1,11 @@
 /**
  * Quill Backend API 客户端
- * 后端地址默认 http://localhost:8000
+ * 后端地址通过环境变量 VITE_API_BASE 配置,默认 http://localhost:8000
  */
 
-const API_BASE = "http://localhost:8000";
+export const API_BASE =
+  (import.meta.env.VITE_API_BASE as string | undefined) ||
+  "http://localhost:8000";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
