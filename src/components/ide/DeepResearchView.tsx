@@ -501,7 +501,8 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
             >
               {/* Per-stage: plan (only on research) → searches → thinkings → stage-specific output */}
 
-              {phase.key === "research" && <PlanLine state={state} />}
+              {/* plan: render in whichever stage is currently active so it travels with progress */}
+              {(state.finished ? phase.key === "review" : status === "active") && <PlanLine state={state} />}
 
               {stageTools.map((tc) => (
                 <SearchLine key={tc.id} tc={tc} adoptedUrls={adoptedUrls} />
