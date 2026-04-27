@@ -1,11 +1,35 @@
 /**
  * Quill Backend API 客户端
- * 后端地址通过环境变量 VITE_API_BASE 配置,默认 http://localhost:8000
+ *
+ * 后端地址优先级:
+ *   1. localStorage 里的 vwriter_api_base(用户在 UI 里填的)
+ *   2. 环境变量 VITE_API_BASE(部署时配置)
+ *   3. 默认 http://localhost:8000
  */
 
-export const API_BASE =
-  (import.meta.env.VITE_API_BASE as string | undefined) ||
-  "http://localhost:8000";
+const STORAGE_KEY = "vwriter_api_base";
+const ENV_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || "";
+const DEFAULT_BASE = "http://localhost:8000";
+
+export function getApiBase(): string {
+  if (typeof window !== "undefined") {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved) return saved.replace(/\/+$/, "");
+  }
+  return (ENV_BASE || DEFAULT_BASE).replace(/\/+$/, "");
+}
+
+export function setApiBase(value: string) {
+  const trimmed = value.trim().replace(/\/+$/, "");
+  if (trimmed) {
+    window.localStorage.setItem(STORAGE_KEY, trimmed);
+  } else {
+    window.localStorage.removeItem(STORAGE_KEY);
+  }
+}
+
+/** 兼容旧引用:不要在新代码中使用,改用 getApiBase() */
+export const API_BASE = getApiBase();
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
