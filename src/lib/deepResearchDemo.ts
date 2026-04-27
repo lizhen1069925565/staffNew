@@ -256,7 +256,7 @@ export function buildDeepResearchDemoScript(query: string): DemoEvent[] {
     content: { agent: "ReviewerAgent", content: "复核引用一致性与论据密度,补齐 5 条引文。" },
   });
 
-  // 13. 引用
+  // 13. 引用 + 完整报告快照
   const citations = [
     { id: "c1", source_type: "web_content", title: "Multimodal LLM Survey 2025", url: "https://arxiv.org/abs/2501.12345", confidence: "high" },
     { id: "c2", source_type: "web_content", title: "Gemini 2.5 Technical Report", url: "https://blog.google/gemini-2-5", confidence: "high" },
@@ -264,8 +264,11 @@ export function buildDeepResearchDemoScript(query: string): DemoEvent[] {
     { id: "c4", source_type: "web_content", title: "1M+ Context Window in Practice", url: "https://example.com/long-context", confidence: "medium" },
     { id: "c5", source_type: "web_content", title: "AI 训练成本破 2 亿美元", url: "https://example.com/ai-cost", confidence: "high" },
   ];
-  citations.forEach((c) => {
-    events.push({ delay: 200, type: "report_stream", content: { citation: c } });
+
+  events.push({
+    delay: 600,
+    type: "report_content",
+    content: { report_content: reportChunks.join(""), citations },
   });
 
   // 14. finished
@@ -273,7 +276,9 @@ export function buildDeepResearchDemoScript(query: string): DemoEvent[] {
     delay: 500,
     type: "finished",
     content: {
-      stats: { fact_count: 12, outline_node_count: 7, written_node_count: 5, total_chapters: 5, written_count: 5, review_rounds: 1 },
+      report: reportChunks.join(""),
+      citations,
+      statistics: { fact_count: 12, outline_node_count: 7, written_node_count: 5, total_chapters: 5, written_count: 5, review_rounds: 1 },
     },
   });
 
