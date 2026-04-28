@@ -13,7 +13,7 @@ import {
 import type {
   DeepResearchState, ResearchStage, ResearchOutlineNode,
   ResearchThinking, ResearchToolResult, ResearchTimelineEntry,
-} from "@/data/mock";
+} from "../types";
 
 /* ─────────────────────────────────────────────────────────────
  *  Deep Research — "Single Spine" timeline

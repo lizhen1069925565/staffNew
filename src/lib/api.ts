@@ -1,56 +1,17 @@
 /**
  * Quill Backend API 客户端
  *
- * 后端地址优先级:
- *   1. localStorage 里的 vwriter_api_base(用户在 UI 里填的)
- *   2. 环境变量 VITE_API_BASE(部署时配置)
- *   3. 默认 http://localhost:8000
+ * 后端地址配置已抽离到 src/lib/apiBase.ts —— 此处仅为兼容性 re-export。
  */
 
-const STORAGE_KEY = "vwriter_api_base";
-const RESEARCH_STORAGE_KEY = "vwriter_research_api_base";
-const ENV_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || "";
-const ENV_RESEARCH_BASE = (import.meta.env.VITE_RESEARCH_API_BASE as string | undefined) || "";
-const DEFAULT_BASE = "http://localhost:8000";
-
-export function getApiBase(): string {
-  if (typeof window !== "undefined") {
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved) return saved.replace(/\/+$/, "");
-  }
-  return (ENV_BASE || DEFAULT_BASE).replace(/\/+$/, "");
-}
-
-export function setApiBase(value: string) {
-  const trimmed = value.trim().replace(/\/+$/, "");
-  if (trimmed) {
-    window.localStorage.setItem(STORAGE_KEY, trimmed);
-  } else {
-    window.localStorage.removeItem(STORAGE_KEY);
-  }
-}
-
-/** 深度研究后端地址。未单独配置时,回退到 getApiBase()。 */
-export function getResearchApiBase(): string {
-  if (typeof window !== "undefined") {
-    const saved = window.localStorage.getItem(RESEARCH_STORAGE_KEY);
-    if (saved) return saved.replace(/\/+$/, "");
-  }
-  if (ENV_RESEARCH_BASE) return ENV_RESEARCH_BASE.replace(/\/+$/, "");
-  return getApiBase();
-}
-
-export function setResearchApiBase(value: string) {
-  const trimmed = value.trim().replace(/\/+$/, "");
-  if (trimmed) {
-    window.localStorage.setItem(RESEARCH_STORAGE_KEY, trimmed);
-  } else {
-    window.localStorage.removeItem(RESEARCH_STORAGE_KEY);
-  }
-}
-
-/** 兼容旧引用:不要在新代码中使用,改用 getApiBase() */
-export const API_BASE = getApiBase();
+export {
+  getApiBase,
+  setApiBase,
+  getResearchApiBase,
+  setResearchApiBase,
+  API_BASE,
+} from "./apiBase";
+import { getApiBase, getResearchApiBase } from "./apiBase";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${getApiBase()}${path}`, {
@@ -392,116 +353,9 @@ export async function hermesChatStream(
   }
 }
 
-/* ─── 深度研究 SSE 流（POST /v1/chat/completions, deep_research:true） ─── */
-
-export interface DeepResearchEvent {
-  type: string;
-  content: unknown;
-}
-
-export interface DeepResearchOptions {
-  user_id?: string;
-  session_id?: string;
-  max_depth?: number;
-  max_iters?: number;
-  word_count?: number;
-  enable_review?: boolean;
-  signal?: AbortSignal;
-}
-
-/**
- * 启动深度研究流。
- * 调用后端 POST {base}/v1/chat/completions, body { query, deep_research:true, ... }
- * 解析 SSE,逐事件回调 onEvent。
- */
-export async function deepResearchStream(
-  query: string,
-  onEvent: (evt: DeepResearchEvent) => void,
-  onDone: () => void,
-  onError: (err: Error) => void,
-  options?: DeepResearchOptions,
-): Promise<void> {
-  const body: Record<string, unknown> = {
-    query,
-    deep_research: true,
-  };
-  if (options?.user_id) body.user_id = options.user_id;
-  if (options?.session_id) body.session_id = options.session_id;
-  if (options?.max_depth != null) body.max_depth = options.max_depth;
-  if (options?.max_iters != null) body.max_iters = options.max_iters;
-  if (options?.word_count != null) body.word_count = options.word_count;
-  if (options?.enable_review != null) body.enable_review = options.enable_review;
-
-  let res: Response;
-  try {
-    res = await fetch(`${getResearchApiBase()}/v1/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify(body),
-      signal: options?.signal,
-    });
-  } catch (err) {
-    onError(err instanceof Error ? err : new Error(String(err)));
-    return;
-  }
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    onError(new Error(`研究接口 ${res.status}: ${text}`));
-    return;
-  }
-
-  const reader = res.body?.getReader();
-  if (!reader) { onError(new Error("无响应流")); return; }
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const raw of lines) {
-        const line = raw.trimEnd();
-        if (!line || line.startsWith(":") || line.startsWith("event:")) continue;
-        if (line === "data: [DONE]") {
-          onDone();
-          return;
-        }
-        if (line.startsWith("data: ")) {
-          try {
-            const chunk = JSON.parse(line.slice(6));
-            const delta = chunk.choices?.[0]?.delta;
-            if (!delta || !delta.type) continue;
-            // 后端真实格式: delta.content 是一个 JSON 字符串, 解析后形如
-            //   { "type": "stage_changed", "data": { stage, plan, ... } }
-            // 我们解包成 { type, content: data }, 与本地 demo 协议保持一致。
-            let content: unknown = delta.content;
-            if (typeof content === "string") {
-              try {
-                const parsed = JSON.parse(content);
-                if (parsed && typeof parsed === "object") {
-                  content = (parsed as { data?: unknown }).data ?? parsed;
-                }
-              } catch {
-                /* keep raw string (e.g. report_stream 增量) */
-              }
-            } else if (content && typeof content === "object" && "data" in (content as Record<string, unknown>)) {
-              content = (content as { data: unknown }).data;
-            }
-            onEvent({ type: delta.type, content });
-          } catch { /* skip malformed line */ }
-        }
-      }
-    }
-    onDone();
-  } catch (err) {
-    if ((err as Error).name === "AbortError") { onDone(); return; }
-    onError(err instanceof Error ? err : new Error(String(err)));
-  }
-}
+/* ─── 深度研究 SSE 流已抽离到 src/features/deep-research/sse.ts ─── */
+export { deepResearchStream } from "@/features/deep-research/sse";
+export type { DeepResearchEvent, DeepResearchOptions } from "@/features/deep-research/sse";
 
 /* ─── Local Directory (browser, 仍保留目录浏览功能) ─── */
 
