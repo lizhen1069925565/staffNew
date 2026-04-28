@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import type { ChatMessage, ChatAttachment, Citation, Conversation, DocNode } from "@/data/mock";
 import { ConversationList } from "./ConversationList";
 import { CitationStack } from "./CitationStack";
-import { DeepResearchView } from "./DeepResearchView";
+import { DeepResearchView } from "@/features/deep-research";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
