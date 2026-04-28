@@ -1,6 +1,7 @@
 """Quill Backend — Skills / 文件上传 / Hermes Agent 对接"""
 from pathlib import Path
 from typing import Optional
+import os
 import yaml
 import json
 import shutil
@@ -23,9 +24,9 @@ for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 
 # ─── Hermes Agent 配置 ───
 HERMES_BASE = "http://127.0.0.1:8642"
+HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
 
 # ─── OnlyOffice Document Server 配置 ───
-import os
 ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://localhost:8090")
 # 后端自身的可达地址（OnlyOffice 需要回调此地址下载/保存文件）
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://172.17.0.1:8000")

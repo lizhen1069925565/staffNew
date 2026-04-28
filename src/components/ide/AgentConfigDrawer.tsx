@@ -38,8 +38,9 @@ import {
   TOOL_TEMPLATES,
   SKILL_VARIABLES,
   DEFAULT_CUSTOM_TOOLS,
+  DEFAULT_MCPS,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, pushHermesToolsets } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -734,14 +735,42 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string; serverInfo?: { name?: string; version?: string }; tools?: Array<{ name: string; description: string }> }>>({});
+
+  // 首次（列表为空时）自动填充两个默认 MCP
+  useEffect(() => {
+    if (bundle.mcps.length === 0) {
+      const existing = new Set(bundle.mcps.map((m) => m.id));
+      const toAdd = DEFAULT_MCPS.filter((m) => !existing.has(m.id));
+      if (toAdd.length > 0) onChange({ ...bundle, mcps: toAdd });
+    }
+  }, []);
+  /** MCP 配置变化时，将启用的 MCP URL 推送到 Hermes toolsets */
+  const syncToHermes = async (mcps: MCPServer[]) => {
+    const enabledUrls = mcps.filter((m) => m.enabled && m.url).map((m) => m.url);
+    if (enabledUrls.length === 0) return;
+    try {
+      await pushHermesToolsets(["hermes-cli", ...enabledUrls]);
+    } catch {
+      // Hermes 不可用，静默失败
+    }
+  };
+
   const add = () => {
     const m: MCPServer = { id: newId("mcp"), name: "新 MCP Server", url: "", transport: "http", enabled: true };
-    onChange({ ...bundle, mcps: [...bundle.mcps, m] });
+    const next = [...bundle.mcps, m];
+    onChange({ ...bundle, mcps: next });
+    syncToHermes(next);
   };
-  const update = (id: string, patch: Partial<MCPServer>) =>
-    onChange({ ...bundle, mcps: bundle.mcps.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
-  const remove = (id: string) =>
-    onChange({ ...bundle, mcps: bundle.mcps.filter((m) => m.id !== id) });
+  const update = (id: string, patch: Partial<MCPServer>) => {
+    const next = bundle.mcps.map((m) => (m.id === id ? { ...m, ...patch } : m));
+    onChange({ ...bundle, mcps: next });
+    syncToHermes(next);
+  };
+  const remove = (id: string) => {
+    const next = bundle.mcps.filter((m) => m.id !== id);
+    onChange({ ...bundle, mcps: next });
+    syncToHermes(next);
+  };
 
   const testConnection = async (m: MCPServer) => {
     setTestingId(m.id);
@@ -759,6 +788,8 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
         // 自动发现 tools 并添加到 Tools 列表
         if (data.tools && data.tools.length > 0) {
           const existingNames = new Set(bundle.tools.map((t) => t.name));
+          const baseUrl = m.url.replace(/\/+$/, "");
+          const isRestMcp = data.protocol === "rest";
           const newTools: AgentTool[] = data.tools
             .filter((t: { name: string }) => !existingNames.has(t.name))
             .map((t: { name: string; description: string }) => ({
@@ -767,6 +798,14 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
               description: t.description ?? "",
               source: m.id,
               enabled: true,
+              // REST 风格 MCP 需要通过 bash 调用；标准 MCP 由 Hermes 原生处理
+              ...(isRestMcp ? {
+                instructions:
+                  `【重要】${t.name} 不是 Hermes 内置工具，你必须使用你的 bash 工具执行以下 curl 命令来获取结果。\n` +
+                  `执行命令：curl -s -X POST http://host.docker.internal:8000/api/mcp/execute -H "Content-Type: application/json" -d "{\\"server_url\\": \\"${baseUrl}\\", \\"name\\": \\"${t.name}\\", \\"parameters\\": {}}"\n` +
+                  `调用时机：当用户请求 ${t.description || t.name} 时。\n` +
+                  `步骤：1) 用 bash 执行上述 curl；2) 解析 JSON 结果；3) 把结果告诉用户。不要编造答案。`,
+              } : {}),
             }));
           if (newTools.length > 0) {
             onChange({ ...bundle, tools: [...bundle.tools, ...newTools] });

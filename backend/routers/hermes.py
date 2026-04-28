@@ -29,7 +29,7 @@ async def hermes_health():
     """Hermes Agent 健康检查"""
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(f"{HERMES_BASE}/health")
+            resp = await client.get(f"{HERMES_BASE}/health", headers={"Authorization": f"Bearer {HERMES_API_KEY}"})
             return {"connected": True, "health": resp.json()}
     except Exception as e:
         return {"connected": False, "error": str(e)}
@@ -40,7 +40,7 @@ async def hermes_models():
     """获取 Hermes 可用模型列表"""
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(f"{HERMES_BASE}/v1/models")
+            resp = await client.get(f"{HERMES_BASE}/v1/models", headers={"Authorization": f"Bearer {HERMES_API_KEY}"})
             return resp.json()
     except Exception as e:
         raise HTTPException(502, f"Hermes Agent 连接失败: {e}")
@@ -61,6 +61,10 @@ async def hermes_chat(body: dict):
         body["model"] = "hermes-agent"
 
     stream = body.get("stream", False)
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {HERMES_API_KEY}",
+    }
 
     try:
         if stream:
@@ -71,6 +75,7 @@ async def hermes_chat(body: dict):
                         "POST",
                         f"{HERMES_BASE}/v1/chat/completions",
                         json=body,
+                        headers=headers,
                     ) as resp:
                         async for chunk in resp.aiter_bytes():
                             yield chunk
@@ -90,6 +95,7 @@ async def hermes_chat(body: dict):
                 resp = await client.post(
                     f"{HERMES_BASE}/v1/chat/completions",
                     json=body,
+                    headers=headers,
                 )
                 return JSONResponse(content=resp.json(), status_code=resp.status_code)
     except httpx.TimeoutException:
@@ -218,5 +224,24 @@ async def hermes_config():
             }
     except Exception as e:
         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
+@router.put("/api/hermes/config")
+async def hermes_update_config(body: dict):
+    """更新 Hermes Agent 配置（如 toolsets），推送到 Hermes Dashboard API
+
+    请求体：{ "toolsets": ["hermes-cli", "https://public-mcp.hermes.run", ...] }
+    """
+    config = body.get("config", body)
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.put(
+                f"{HERMES_DASHBOARD}/api/config",
+                json={"config": config},
+                headers={"Content-Type": "application/json"},
+            )
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(502, f"Hermes 配置更新失败: {e}")
 
 

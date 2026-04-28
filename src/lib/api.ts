@@ -204,6 +204,14 @@ export async function fetchHermesConfig(): Promise<HermesConfig | null> {
   }
 }
 
+/** 将 toolsets 配置推送到 Hermes Agent（通过后端代理） */
+export async function pushHermesToolsets(toolsets: string[]): Promise<{ ok: boolean }> {
+  return request("/api/hermes/config", {
+    method: "PUT",
+    body: JSON.stringify({ toolsets }),
+  });
+}
+
 /* ─── Hermes Dashboard API (会话同步) ─── */
 
 export interface HermesSession {

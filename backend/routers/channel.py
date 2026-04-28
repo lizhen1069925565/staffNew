@@ -24,6 +24,11 @@ router = APIRouter()
 async def mcp_test_connection(body: dict):
     """测试 MCP Server 连通性并发现 tools
 
+    支持三种 MCP 协议模式（自动探测）：
+    1. 标准 JSON-RPC（Streamable HTTP / SSE）
+    2. REST 风格（GET /mcp/info + GET /mcp/tools）
+    3. 基础连通性检测
+
     请求体：{ "url": "...", "transport": "http" | "sse" | "stdio", "token": "" }
     返回：{ ok, serverInfo, tools: [{name, description}] }
     """
@@ -33,74 +38,216 @@ async def mcp_test_connection(body: dict):
 
     if not url:
         return {"ok": False, "error": "URL 为空"}
-
     if transport == "stdio":
         return {"ok": False, "error": "stdio 模式暂不支持远程测试"}
 
-    try:
-        headers = {"Content-Type": "application/json"}
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        base_url = url.rstrip("/")
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    base_url = url.rstrip("/")
 
-        # 第一步：initialize
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            init_resp = await client.post(
-                base_url,
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": "2024-11-05",
-                        "capabilities": {},
-                        "clientInfo": {"name": "quill-test", "version": "0.1.0"},
-                    },
+    async def do_jsonrpc(client: httpx.AsyncClient, endpoint: str) -> dict:
+        """向指定 endpoint 执行 JSON-RPC initialize + tools/list"""
+        init_resp = await client.post(
+            endpoint,
+            json={
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {},
+                    "clientInfo": {"name": "quill-test", "version": "0.1.0"},
                 },
-                headers=headers,
-            )
-            if init_resp.status_code >= 300:
-                return {"ok": False, "error": f"Initialize 失败: HTTP {init_resp.status_code}"}
+            },
+            headers=headers,
+        )
+        if init_resp.status_code >= 300:
+            return {"ok": False, "error": f"Initialize 失败: HTTP {init_resp.status_code}"}
 
-            init_data = init_resp.json()
-            server_info = init_data.get("result", {}).get("serverInfo", {})
+        init_data = init_resp.json()
+        server_info = init_data.get("result", {}).get("serverInfo", {})
 
-            # 第二步：发送 initialized 通知
+        try:
             await client.post(
-                base_url,
+                endpoint,
                 json={"jsonrpc": "2.0", "method": "notifications/initialized"},
                 headers=headers,
             )
+        except Exception:
+            pass
 
-            # 第三步：列出 tools
+        tools = []
+        try:
+            tools_resp = await client.post(
+                endpoint,
+                json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                headers=headers,
+            )
+            if tools_resp.status_code < 300:
+                tool_list = tools_resp.json().get("result", {}).get("tools", [])
+                tools = [{"name": t.get("name", ""), "description": t.get("description", "")} for t in tool_list]
+        except Exception:
+            pass
+
+        return {"ok": True, "serverInfo": server_info, "tools": tools}
+
+    async def do_rest_probe(client: httpx.AsyncClient, base: str) -> dict | None:
+        """探测 REST 风格 MCP（GET /mcp/info + GET /mcp/tools）"""
+        info_url = f"{base}/mcp/info"
+        tools_url = f"{base}/mcp/tools"
+        try:
+            info_resp = await client.get(info_url, headers=headers, timeout=5.0)
+            if info_resp.status_code >= 300:
+                return None
+            server_info = info_resp.json()
             tools = []
             try:
-                tools_resp = await client.post(
-                    base_url,
-                    json={
-                        "jsonrpc": "2.0",
-                        "id": 2,
-                        "method": "tools/list",
-                        "params": {},
-                    },
-                    headers=headers,
-                )
+                tools_resp = await client.get(tools_url, headers=headers, timeout=5.0)
                 if tools_resp.status_code < 300:
-                    tools_data = tools_resp.json()
-                    tool_list = tools_data.get("result", {}).get("tools", [])
-                    for t in tool_list:
-                        tools.append({
-                            "name": t.get("name", ""),
-                            "description": t.get("description", ""),
-                        })
+                    tool_list = tools_resp.json().get("tools", [])
+                    tools = [{"name": t.get("name", ""), "description": t.get("description", "")} for t in tool_list]
             except Exception:
-                pass  # tools/list 失败不影响连接测试
+                pass
+            return {"ok": True, "serverInfo": server_info, "tools": tools, "protocol": "rest"}
+        except Exception:
+            return None
 
-            return {"ok": True, "serverInfo": server_info, "tools": tools}
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+
+            # ── 第一步：先试 REST 风格探测（最轻量） ──────────────────────
+            rest_result = await do_rest_probe(client, base_url)
+            if rest_result:
+                return rest_result
+
+            # ── SSE transport ────────────────────────────────────────────
+            if transport == "sse":
+                sse_url = f"{base_url}/sse"
+                message_endpoint = None
+
+                try:
+                    async with client.stream(
+                        "GET", sse_url,
+                        headers={**headers, "Accept": "text/event-stream"},
+                        timeout=httpx.Timeout(connect=8.0, read=8.0, write=5.0, pool=5.0),
+                    ) as sse_resp:
+                        if sse_resp.status_code < 300:
+                            line_count = 0
+                            async for line in sse_resp.aiter_lines():
+                                line = line.strip()
+                                if line.startswith("data:"):
+                                    data_str = line[5:].strip()
+                                    try:
+                                        parsed = json.loads(data_str)
+                                        if isinstance(parsed, str):
+                                            message_endpoint = parsed
+                                            break
+                                        elif isinstance(parsed, dict) and "endpoint" in parsed:
+                                            message_endpoint = parsed["endpoint"]
+                                            break
+                                    except Exception:
+                                        if data_str.startswith("/") or data_str.startswith("http"):
+                                            message_endpoint = data_str
+                                            break
+                                line_count += 1
+                                if line_count >= 30:
+                                    break
+                except Exception:
+                    pass
+
+                if message_endpoint:
+                    full_ep = message_endpoint if message_endpoint.startswith("http") else f"{base_url}{message_endpoint}"
+                    return await do_jsonrpc(client, full_ep)
+
+                # 没拿到 endpoint，尝试 Streamable HTTP（直接 POST 到 base_url）
+                try:
+                    result = await do_jsonrpc(client, base_url)
+                    if result.get("ok"):
+                        return result
+                except Exception:
+                    pass
+
+                # 最后：仅验证服务存活
+                try:
+                    ping = await client.get(sse_url, headers=headers, timeout=5.0)
+                    if ping.status_code < 500:
+                        return {
+                            "ok": True,
+                            "serverInfo": {"name": "SSE MCP Server"},
+                            "tools": [],
+                            "note": "SSE 端点可达，但暂未获取工具列表（需完整会话握手）",
+                        }
+                except Exception:
+                    pass
+
+                return {"ok": False, "error": f"无法建立 SSE 连接: {sse_url}，请确认地址和网络"}
+
+            # ── HTTP transport ───────────────────────────────────────────
+            else:
+                # 尝试标准 JSON-RPC
+                try:
+                    result = await do_jsonrpc(client, base_url)
+                    if result.get("ok"):
+                        return result
+                except Exception:
+                    pass
+
+                # JSON-RPC 失败，尝试带 /mcp 路径的 JSON-RPC
+                for path in ["/mcp", "/v1"]:
+                    try:
+                        result = await do_jsonrpc(client, f"{base_url}{path}")
+                        if result.get("ok"):
+                            return result
+                    except Exception:
+                        pass
+
+                # 全部失败，尝试基础连通性检测
+                try:
+                    ping = await client.get(base_url, headers=headers, timeout=5.0)
+                    return {
+                        "ok": True,
+                        "serverInfo": {"name": "MCP Server"},
+                        "tools": [],
+                        "note": f"服务器可达（HTTP {ping.status_code}），但无法完成 MCP 协议握手。请检查 URL 路径和 transport 类型。",
+                    }
+                except Exception as e:
+                    return {"ok": False, "error": f"无法连接: {e}"}
+
     except httpx.TimeoutException:
-        return {"ok": False, "error": "连接超时"}
+        return {"ok": False, "error": "连接超时（15s），服务器未响应"}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+@router.post("/api/mcp/execute")
+async def mcp_execute(body: dict):
+    """代理 MCP 工具调用
+
+    请求体：{ "server_url": "http://...", "name": "tool_name", "parameters": {...} }
+    后端代为调用 MCP 服务器的 /mcp/execute 端点，解决 WSL → Windows 网络隔离问题。
+    """
+    server_url = body.get("server_url", "").rstrip("/")
+    tool_name = body.get("name", "")
+    parameters = body.get("parameters", {})
+
+    if not server_url or not tool_name:
+        return {"ok": False, "error": "server_url 和 name 不能为空"}
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"{server_url}/mcp/execute",
+                json={"name": tool_name, "parameters": parameters},
+                headers={"Content-Type": "application/json"},
+            )
+            if resp.status_code < 300:
+                return {"ok": True, "result": resp.json()}
+            else:
+                return {"ok": False, "error": f"MCP 服务器返回 HTTP {resp.status_code}", "detail": resp.text[:500]}
+    except httpx.TimeoutException:
+        return {"ok": False, "error": "MCP 服务器连接超时"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
 # ══════════════════════════════════════════════
 
 @router.post("/api/channel/dispatch")

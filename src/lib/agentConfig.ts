@@ -375,6 +375,26 @@ export const BUILTIN_TOOLS: AgentTool[] = [
   { id: "tool-web-search", name: "联网搜索", source: "builtin", enabled: false, description: "调用搜索引擎获取实时信息" },
 ];
 
+/** 默认预置的两个公共 MCP Server，首次打开时自动填充 */
+export const DEFAULT_MCPS: MCPServer[] = [
+  {
+    id: "mcp-hermes-public",
+    name: "Hermes Public MCP",
+    url: "https://public-mcp.hermes.run",
+    transport: "sse",
+    enabled: true,
+    description: "Hermes 官方公共 MCP，提供联网搜索、代码执行等能力",
+  },
+  {
+    id: "mcp-openclaw-demo",
+    name: "OpenClaw Demo MCP",
+    url: "https://mcp-demo.openclaw.ai",
+    transport: "sse",
+    enabled: true,
+    description: "OpenClaw 演示 MCP，可用于测试 MCP 协议连通性",
+  },
+];
+
 export const DEFAULT_AGENT: AgentProfile = {
   id: "agent-default",
   name: "Hermes Agent",

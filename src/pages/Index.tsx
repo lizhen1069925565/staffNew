@@ -16,7 +16,7 @@ import { AIPanel } from "@/components/ide/AIPanel";
 import { CommandPalette } from "@/components/ide/CommandPalette";
 import { QuestDrawer } from "@/components/ide/QuestDrawer";
 import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
-import { loadEffective, dispatchToChannel, type AgentConfigBundle } from "@/lib/agentConfig";
+import { loadEffective, dispatchToChannel, type AgentConfigBundle, BUILTIN_TOOLS } from "@/lib/agentConfig";
 import { ViewSwitcher, type ViewMode } from "@/components/ide/ViewSwitcher";
 import { FilePreview, detectKind } from "@/components/ide/FilePreview";
 import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
@@ -126,6 +126,7 @@ const Index = () => {
   const [hermesConnected, setHermesConnected] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
   const streamingAbortRef = useRef<AbortController | null>(null);
+  const abortedRef = useRef(false); // 标记用户是否已手动终止
   const [saveLabel, setSaveLabel] = useState("已保存");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -360,16 +361,23 @@ const Index = () => {
       }
       // 注入已启用的自定义 Tools 到 system prompt
       const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
+      console.log("🛠️ [AI操作] 可用 Tools:", [...BUILTIN_TOOLS.filter((t) => t.enabled !== false).map((t) => t.name), ...enabledTools.map((t) => t.name)]);
       if (enabledTools.length > 0) {
-        const toolTexts = enabledTools.map((t) => {
-          const desc = t.description ? `\n触发条件：${t.description}` : "";
-          const instr = t.instructions ? `\n使用方式：${t.instructions}` : "";
-          return `• ${t.name}${desc}${instr}`;
-        });
+        // 原生工具（无 instructions）用 • 列表；REST MCP 工具用 bash 命令参考格式
+        const nativeTexts = enabledTools
+          .filter((t) => !t.instructions)
+          .map((t) => {
+            const desc = t.description ? `\n触发条件：${t.description}` : "";
+            return `• ${t.name}${desc}`;
+          });
+        const mcpTexts = enabledTools
+          .filter((t) => t.instructions)
+          .map((t) => `【bash 调用】${t.description || t.name}\n${t.instructions}`);
+        const allTexts = [...nativeTexts, ...mcpTexts];
         systemParts.push(
           `【行为规则 - 工具使用】\n` +
-          `你必须主动判断并使用以下能力，不要等待用户提示。当用户问题符合触发条件时，立即执行对应操作：\n\n` +
-          toolTexts.join("\n\n")
+          `你必须主动判断并使用以下能力，不要等待用户提示。当用户问题符合触发条件时，立即执行对应操作。\n\n` +
+          allTexts.join("\n\n")
         );
       }
       const messages: Array<{ role: string; content: string }> = [];
@@ -504,16 +512,22 @@ const Index = () => {
     }
     // 注入已启用的自定义 Tools 到 system prompt
     const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
+    console.log("🛠️ [sendChat] 可用 Tools:", [...BUILTIN_TOOLS.filter((t) => t.enabled !== false).map((t) => t.name), ...enabledTools.map((t) => t.name)]);
     if (enabledTools.length > 0) {
-      const toolTexts = enabledTools.map((t) => {
-        const desc = t.description ? `\n触发条件：${t.description}` : "";
-        const instr = t.instructions ? `\n使用方式：${t.instructions}` : "";
-        return `• ${t.name}${desc}${instr}`;
-      });
+      const nativeTexts = enabledTools
+        .filter((t) => !t.instructions)
+        .map((t) => {
+          const desc = t.description ? `\n触发条件：${t.description}` : "";
+          return `• ${t.name}${desc}`;
+        });
+      const mcpTexts = enabledTools
+        .filter((t) => t.instructions)
+        .map((t) => `【bash 调用】${t.description || t.name}\n${t.instructions}`);
+      const allTexts = [...nativeTexts, ...mcpTexts];
       systemParts.push(
         `【行为规则 - 工具使用】\n` +
-        `你必须主动判断并使用以下能力，不要等待用户提示。当用户问题符合触发条件时，立即执行对应操作：\n\n` +
-        toolTexts.join("\n\n")
+        `你必须主动判断并使用以下能力，不要等待用户提示。当用户问题符合触发条件时，立即执行对应操作。\n\n` +
+        allTexts.join("\n\n")
       );
     }
     if (systemParts.length > 0) {
@@ -525,6 +539,7 @@ const Index = () => {
     // 创建 AbortController 以便取消
     const abort = new AbortController();
     streamingAbortRef.current = abort;
+    abortedRef.current = false; // 每次新请求重置
 
     try {
       await hermesChatStream(
@@ -535,6 +550,7 @@ const Index = () => {
         },
         // onDone: 流式完成，写入完整消息到锁定的 conversation，清空 streaming
         (fullText) => {
+          if (abortedRef.current) return; // 用户已终止，不写入（handleStop 已处理）
           const reply: ChatMessage = {
             id: `m-${Date.now() + 1}`,
             role: "assistant",
@@ -562,6 +578,7 @@ const Index = () => {
         },
         // onError
         (err) => {
+          if (abortedRef.current) return; // 用户已终止，不写入错误消息
           const reply: ChatMessage = {
             id: `m-${Date.now() + 1}`,
             role: "assistant",
@@ -576,16 +593,21 @@ const Index = () => {
         { signal: abort.signal, conversation: `quill-${conv.activeId}` },
       );
     } catch (err) {
-      const reply: ChatMessage = {
-        id: `m-${Date.now() + 1}`,
-        role: "assistant",
-        content: `⚠️ 请求失败：${err instanceof Error ? err.message : "未知错误"}`,
-        contextDocs: activeDoc ? [activeDoc.name] : undefined,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      };
-      conv.appendMessageTo(lockedConvId, reply);
-      setStreamingContent(null);
-      toast.error("Hermes 请求失败");
+      if (abortedRef.current) {
+        // 用户主动终止，handleStop 已处理，这里不再写入消息
+        setStreamingContent(null);
+      } else {
+        const reply: ChatMessage = {
+          id: `m-${Date.now() + 1}`,
+          role: "assistant",
+          content: `⚠️ 请求失败：${err instanceof Error ? err.message : "未知错误"}`,
+          contextDocs: activeDoc ? [activeDoc.name] : undefined,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        };
+        conv.appendMessageTo(lockedConvId, reply);
+        setStreamingContent(null);
+        toast.error("Hermes 请求失败");
+      }
     } finally {
       setAgentBusy(false);
       streamingAbortRef.current = null;
@@ -593,6 +615,7 @@ const Index = () => {
   };
 
   const handleStop = () => {
+    abortedRef.current = true; // 标记已终止，阻止 onDone/onError/catch 重复写入
     streamingAbortRef.current?.abort();
     streamingAbortRef.current = null;
     // 保留已生成的内容为一条 assistant 消息（带"已终止"标记）
