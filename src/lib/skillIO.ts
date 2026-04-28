@@ -152,6 +152,134 @@ export async function skillFromZip(file: File): Promise<Skill> {
   };
 }
 
+/* -------- 从 GitHub URL 拉取 Skill -------- */
+
+interface GithubFile {
+  name: string;
+  type: "file" | "dir";
+  download_url: string | null;
+  path: string;
+}
+
+function parseGithubUrl(url: string): { owner: string; repo: string; branch: string; path: string; isFile: boolean } | null {
+  // https://github.com/owner/repo/tree/branch/path/to/dir
+  const tree = url.match(/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)\/?(.*)$/);
+  if (tree) return { owner: tree[1], repo: tree[2], branch: tree[3], path: tree[4] ?? "", isFile: false };
+  // https://github.com/owner/repo/blob/branch/path/to/SKILL.md
+  const blob = url.match(/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+)$/);
+  if (blob) return { owner: blob[1], repo: blob[2], branch: blob[3], path: blob[4], isFile: true };
+  // https://raw.githubusercontent.com/owner/repo/branch/path
+  const raw = url.match(/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/);
+  if (raw) return { owner: raw[1], repo: raw[2], branch: raw[3], path: raw[4], isFile: true };
+  return null;
+}
+
+async function fetchRaw(owner: string, repo: string, branch: string, filePath: string): Promise<string> {
+  const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${filePath}`;
+  const res = await fetch(rawUrl);
+  if (!res.ok) throw new Error(`下载失败 (${res.status}): ${rawUrl}`);
+  return res.text();
+}
+
+async function listDir(owner: string, repo: string, branch: string, dirPath: string): Promise<GithubFile[]> {
+  const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${dirPath}?ref=${branch}`;
+  const res = await fetch(apiUrl, { headers: { Accept: "application/vnd.github.v3+json" } });
+  if (!res.ok) throw new Error(`GitHub API 失败 (${res.status}): ${apiUrl}`);
+  return res.json();
+}
+
+export async function skillFromGithub(url: string): Promise<Skill> {
+  const parsed = parseGithubUrl(url.trim());
+  if (!parsed) throw new Error("无法解析 GitHub URL，请粘贴目录链接或 SKILL.md 文件链接");
+
+  const { owner, repo, branch, path, isFile } = parsed;
+
+  // 直接指向 SKILL.md 文件
+  if (isFile) {
+    const filePath = path.toLowerCase().endsWith("skill.md") ? path : path;
+    const text = await fetchRaw(owner, repo, branch, filePath);
+    const meta = parseSkillMd(text);
+    return {
+      id: newId("skill"),
+      name: meta.name ?? filePath.split("/").pop()?.replace(/\.md$/i, "") ?? "GitHub Skill",
+      description: meta.description,
+      trigger: meta.trigger,
+      prompt: meta.prompt ?? meta.instructions ?? "",
+      instructions: meta.instructions,
+      version: meta.version,
+      author: meta.author,
+      license: meta.license,
+      tags: meta.tags,
+      frontmatter: meta.frontmatter,
+      enabled: true,
+      scripts: [],
+      references: [],
+      assets: [],
+      source: { kind: "github", ref: url },
+    };
+  }
+
+  // 目录：先列出文件，找 SKILL.md
+  const entries = await listDir(owner, repo, branch, path);
+  const skillMdEntry = entries.find((e) => e.name.toLowerCase() === "skill.md" && e.type === "file");
+  if (!skillMdEntry) {
+    // 尝试根目录 SKILL.md（path 为空时）
+    throw new Error("目录内未找到 SKILL.md，请确认链接指向包含 SKILL.md 的目录");
+  }
+
+  const skillMdText = await fetchRaw(owner, repo, branch, skillMdEntry.path);
+  const meta = parseSkillMd(skillMdText);
+
+  // 拉取子目录文件
+  const buckets: Record<"scripts" | "references" | "assets", SkillFile[]> = {
+    scripts: [], references: [], assets: [],
+  };
+
+  for (const subDirName of ["scripts", "references", "assets"] as const) {
+    const dirEntry = entries.find((e) => e.name === subDirName && e.type === "dir");
+    if (!dirEntry) continue;
+    try {
+      const subEntries = await listDir(owner, repo, branch, dirEntry.path);
+      for (const sf of subEntries.filter((e) => e.type === "file" && e.download_url)) {
+        const ext = sf.name.toLowerCase().split(".").pop() ?? "";
+        const isText = TEXT_EXT.has(ext);
+        const sfRes = await fetch(sf.download_url!);
+        if (!sfRes.ok) continue;
+        const content = isText
+          ? await sfRes.text()
+          : btoa(String.fromCharCode(...new Uint8Array(await sfRes.arrayBuffer())));
+        buckets[subDirName].push({
+          path: `${subDirName}/${sf.name}`,
+          content,
+          encoding: isText ? "utf8" : "base64",
+          language: languageOf(sf.name),
+        });
+      }
+    } catch {
+      // 子目录拉取失败时跳过，不阻断主流程
+    }
+  }
+
+  return {
+    id: newId("skill"),
+    name: meta.name ?? path.split("/").pop() ?? "GitHub Skill",
+    description: meta.description,
+    trigger: meta.trigger ?? path.split("/").pop(),
+    prompt: meta.prompt ?? meta.instructions ?? "",
+    instructions: meta.instructions,
+    version: meta.version,
+    author: meta.author,
+    license: meta.license,
+    tags: meta.tags,
+    frontmatter: meta.frontmatter,
+    enabled: true,
+    scripts: buckets.scripts,
+    references: buckets.references,
+    assets: buckets.assets,
+    source: { kind: "github", ref: url },
+  };
+}
+
 /* -------- 导出当前 Skill 为 zip 下载 -------- */
 export async function skillToZipBlob(skill: Skill): Promise<Blob> {
   const zip = new JSZip();

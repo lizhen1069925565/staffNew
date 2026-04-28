@@ -55,7 +55,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
   const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [] });
   const [tab, setTab] = useState("skills");
 
-  // 加载当前 scope 的配置，并从后端拉取 skills 合并
+  // 加载当前 scope 的配置，并从后端拉取 skills 合并；同时自动重试同步本地孤立 skill
   useEffect(() => {
     if (!open) return;
     const local = loadScope(scope, workspace);
@@ -73,6 +73,26 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
           return rs;
         }), ...localOnly];
         setBundle({ ...local, skills: merged });
+
+        // 自动重试：将仅存在于本地的 skill 同步到后端
+        for (const s of localOnly) {
+          try {
+            const result = await createSkill({
+              name: s.name, description: s.description, trigger: s.trigger,
+              instructions: s.instructions ?? s.prompt, version: s.version,
+              author: s.author, tags: s.tags, enabled: s.enabled,
+              source: s.source, scripts: s.scripts, references: s.references, assets: s.assets,
+            });
+            if (result.id && result.id !== s.id) {
+              saveScope(scope, workspace, {
+                ...local,
+                skills: local.skills.map((sk) => sk.id === s.id ? { ...sk, id: result.id } : sk),
+              });
+            }
+          } catch {
+            // 重试失败不提示，下次再试
+          }
+        }
       } catch {
         // 后端未启动，用本地数据
         setBundle(local);
@@ -397,6 +417,10 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
       }
     } catch (err) {
       console.warn("Skill 同步后端失败", err);
+      toast.warning(`「${skill.name}」已保存到本地，后端暂不可用`, {
+        description: "下次打开 Agent 配置时会自动重试同步。",
+        duration: 4000,
+      });
     }
   };
 
@@ -462,10 +486,13 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
     setAll(next);
   };
 
-  const handleImport = async (newSkills: Skill[]) => {
+  const handleImport = async (newSkills: Skill[], skipSync?: boolean) => {
     setAll([...bundle.skills, ...newSkills]);
-    for (const s of newSkills) {
-      await syncToBackend(s, true);
+    // skipSync=true 时跳过后端创建（如 ZIP 已由服务端上传，无需重复 POST）
+    if (!skipSync) {
+      for (const s of newSkills) {
+        await syncToBackend(s, true);
+      }
     }
   };
   const editing = editingId ? (bundle.skills.find((s) => s.id === editingId) ?? null) : null;

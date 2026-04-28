@@ -97,6 +97,11 @@ def _write_skill_files(sd: Path, body: dict, meta: dict):
             if not isinstance(f, dict) or not f.get("path"):
                 continue
             rel_path = f["path"]
+            # 前端 SkillFile.path 可能携带 bucket 前缀（如 "scripts/run.py"），需去掉
+            if rel_path.lower().startswith(f"{bucket}/") or rel_path.lower().startswith(f"{bucket}\\"):
+                rel_path = rel_path[len(bucket) + 1:]
+            if not rel_path:
+                continue
             content = f.get("content", "")
             encoding = f.get("encoding", "utf8")
             # 写文件到磁盘
@@ -106,7 +111,7 @@ def _write_skill_files(sd: Path, body: dict, meta: dict):
                 out_path.write_bytes(base64.b64decode(content))
             else:
                 out_path.write_text(content, encoding="utf-8")
-            # 记录到 meta 文件列表
+            # 记录到 meta 文件列表（统一不带 bucket 前缀）
             ext = Path(rel_path).suffix.lstrip(".").lower()
             lang_map = {
                 "py": "python", "js": "javascript", "ts": "typescript",
@@ -191,7 +196,7 @@ async def create_skill(body: dict):
         "version": body.get("version") or None,
         "author": body.get("author") or None,
         "tags": body.get("tags", []),
-        "enabled": True,
+        "enabled": body.get("enabled", True),
         "source": {"kind": body.get("source", {}).get("kind", "manual")},
         "scripts": [],
         "references": [],

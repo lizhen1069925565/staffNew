@@ -347,10 +347,8 @@ const Index = () => {
 
     try {
       const systemParts: string[] = [];
-      // 注入已启用的 Skills（skillIds 非空按 skillIds 过滤，否则按 skill.enabled 兜底；始终要求 enabled !== false）
-      const enabledSkills = activeAgent?.skillIds?.length
-        ? agentConfig.skills.filter((s) => activeAgent.skillIds!.includes(s.id) && s.enabled !== false)
-        : agentConfig.skills.filter((s) => s.enabled);
+      // 注入已启用的 Skills：以 enabled 字段为唯一判断标准（规范：meta.json enabled=true 才注入）
+      const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
       if (enabledSkills.length > 0) {
         const skillTexts = enabledSkills.map((s) => {
           const trigger = s.trigger ? ` (触发词：/${s.trigger})` : "";
@@ -474,10 +472,15 @@ const Index = () => {
         systemParts.push(`当前工作区完整文件列表：\n${fileListing.join("\n")}`);
       }
     }
-    // 注入已启用的 Skills 到 system prompt（skillIds 非空按 skillIds 过滤，否则按 skill.enabled 兜底；始终要求 enabled !== false）
-    const enabledSkills = activeAgent?.skillIds?.length
-      ? agentConfig.skills.filter((s) => activeAgent.skillIds!.includes(s.id) && s.enabled !== false)
-      : agentConfig.skills.filter((s) => s.enabled);
+    // 注入已启用的 Skills：以 enabled 字段为唯一判断标准（规范：meta.json enabled=true 才注入）
+    // ── DEBUG ──────────────────────────────────────────────────────────────
+    // console.group("📚 [sendChat] Skills 状态");
+    // console.log("全部 skills:", agentConfig.skills.map((s) => ({ id: s.id, name: s.name, enabled: s.enabled, source: s.source?.kind })));
+    // console.log("activeAgent.skillIds:", activeAgent?.skillIds ?? "(无限制，已改为只看 enabled)");
+    // ───────────────────────────────────────────────────────────────────────
+    const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
+    // console.log("注入的 enabledSkills:", enabledSkills.map((s) => ({ id: s.id, name: s.name })));
+    // console.groupEnd();
     if (enabledSkills.length > 0) {
       const skillTexts = enabledSkills.map((s) => {
         const trigger = s.trigger ? `\n触发词：/${s.trigger}` : "";
