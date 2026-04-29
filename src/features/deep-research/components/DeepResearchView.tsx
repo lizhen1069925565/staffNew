@@ -238,21 +238,49 @@ function OutcomeText({ text }: { text: string }) {
   );
 }
 
-function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["plan"]; title?: string }) {
+function PlanLine({
+  plan,
+  title = "研究计划",
+  autoCollapseWhenDone = false,
+}: {
+  plan: DeepResearchState["plan"];
+  title?: string;
+  /** 当此 plan 已完成且不是该阶段最后一个时,默认折叠 */
+  autoCollapseWhenDone?: boolean;
+}) {
   if (!plan?.subtasks?.length) return null;
   const total = plan.subtasks.length;
   const done = plan.subtasks.filter((s) => s.state === "done").length;
+  const isComplete = done >= total;
+  const shouldAutoCollapse = autoCollapseWhenDone && isComplete;
+
+  // 默认展开;若需自动折叠则默认折叠。用户手动操作后以用户为准。
+  const [open, setOpen] = useState(!shouldAutoCollapse);
+  const [userToggled, setUserToggled] = useState(false);
+  useEffect(() => {
+    if (!userToggled) setOpen(!shouldAutoCollapse);
+  }, [shouldAutoCollapse, userToggled]);
+
   return (
     <div className="space-y-1.5">
-      {/* header — inline, no card */}
-      <div className="flex items-center gap-1.5 text-[12px]">
+      {/* header — inline, no card; clickable to toggle */}
+      <button
+        type="button"
+        onClick={() => { setUserToggled(true); setOpen((v) => !v); }}
+        className="flex items-center gap-1.5 text-[12px] w-full text-left hover:opacity-90"
+      >
+        <ChevronRight className={cn("w-3 h-3 text-muted-foreground/70 transition-transform shrink-0", open && "rotate-90")} />
         <Target className="w-3 h-3 text-indigo-500/80 shrink-0" />
         <span className="font-medium text-foreground/85 truncate">{title}</span>
         <span className="text-[10.5px] tabular-nums text-muted-foreground">
           {done}<span className="text-muted-foreground/50">/{total}</span>
         </span>
-      </div>
+        {!open && isComplete && (
+          <span className="text-[10px] text-emerald-600/80 ml-0.5">已完成</span>
+        )}
+      </button>
       {/* subtasks — indented past the title with a visible connector rail */}
+      {open && (
       <ul className="relative ml-[5px] pl-4 space-y-1.5 border-l-[1.5px] border-indigo-200/80">
         {plan.subtasks.map((st) => {
           const isDone = st.state === "done";
@@ -290,6 +318,7 @@ function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["p
           );
         })}
       </ul>
+      )}
     </div>
   );
 }
@@ -613,13 +642,17 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
             >
               {/* Per-stage: plan → searches → thinkings → stage-specific output */}
 
-              {(plansByStage[phase.key] ?? []).map((plan, planIndex) => (
-                <PlanLine
-                  key={`${phase.key}-${plan.id ?? planIndex}`}
-                  plan={plan}
-                  title={plan.name || "研究计划"}
-                />
-              ))}
+              {(() => {
+                const stagePlans = plansByStage[phase.key] ?? [];
+                return stagePlans.map((plan, planIndex) => (
+                  <PlanLine
+                    key={`${phase.key}-${plan.id ?? planIndex}`}
+                    plan={plan}
+                    title={plan.name || "研究计划"}
+                    autoCollapseWhenDone={planIndex < stagePlans.length - 1}
+                  />
+                ));
+              })()}
 
               {stageTools.length > 0 && (
                 <SearchGroup items={stageTools} adoptedUrls={adoptedUrls} />
