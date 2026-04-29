@@ -642,13 +642,17 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
             >
               {/* Per-stage: plan → searches → thinkings → stage-specific output */}
 
-              {(plansByStage[phase.key] ?? []).map((plan, planIndex) => (
-                <PlanLine
-                  key={`${phase.key}-${plan.id ?? planIndex}`}
-                  plan={plan}
-                  title={plan.name || "研究计划"}
-                />
-              ))}
+              {(() => {
+                const stagePlans = plansByStage[phase.key] ?? [];
+                return stagePlans.map((plan, planIndex) => (
+                  <PlanLine
+                    key={`${phase.key}-${plan.id ?? planIndex}`}
+                    plan={plan}
+                    title={plan.name || "研究计划"}
+                    autoCollapseWhenDone={planIndex < stagePlans.length - 1}
+                  />
+                ));
+              })()}
 
               {stageTools.length > 0 && (
                 <SearchGroup items={stageTools} adoptedUrls={adoptedUrls} />
