@@ -75,7 +75,7 @@ function setFileData(tree: DocNode[], id: string, dataUrl: string): DocNode[] {
 
 const Index = () => {
   const [tree, setTree] = useState<DocNode[]>([]);
-  const [currentWs, setCurrentWs] = useState<string>(() => localStorage.getItem("V-Staffl-ws") || "default");
+  const [currentWs, setCurrentWs] = useState<string>(() => localStorage.getItem("quill-ws") || "default");
   const [wsList, setWsList] = useState<string[]>(["default"]);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>("");
   const [activeView, setActiveView] = useState<ActivityView>("docs");
@@ -489,7 +489,7 @@ const Index = () => {
             Promise.all(
               channels.map(async (c) => {
                 const r = await dispatchToChannel(c, {
-                  title: `V-Staffl · ${convTitle ?? "AI 回复"}`,
+                  title: `Quill · ${convTitle ?? "AI 回复"}`,
                   content: fullText,
                   conversation: convTitle,
                 });
@@ -703,7 +703,7 @@ const Index = () => {
         wsList={wsList}
         onSwitchWorkspace={(ws) => {
           setCurrentWs(ws);
-          localStorage.setItem("V-Staffl-ws", ws);
+          localStorage.setItem("quill-ws", ws);
           setTabs([]);
           setActiveTabId(null);
           setWorkspaceRoot("");
@@ -714,7 +714,7 @@ const Index = () => {
             const data = await listWorkspaces();
             setWsList(data.workspaces.map((w) => w.name));
             setCurrentWs(name);
-            localStorage.setItem("V-Staffl-ws", name);
+            localStorage.setItem("quill-ws", name);
             setTabs([]);
             setActiveTabId(null);
             toast.success(`已创建工作区 ${name}`);
@@ -729,7 +729,7 @@ const Index = () => {
             setWsList(data.workspaces.map((w) => w.name));
             if (currentWs === oldName) {
               setCurrentWs(newName);
-              localStorage.setItem("V-Staffl-ws", newName);
+              localStorage.setItem("quill-ws", newName);
               setTabs([]);
               setActiveTabId(null);
             }
@@ -749,7 +749,7 @@ const Index = () => {
               const fallback = names.includes("default") ? "default" : names[0];
               if (fallback) {
                 setCurrentWs(fallback);
-                localStorage.setItem("V-Staffl-ws", fallback);
+                localStorage.setItem("quill-ws", fallback);
               }
               setTabs([]);
               setActiveTabId(null);
@@ -777,7 +777,7 @@ const Index = () => {
       <div className="flex-1 flex overflow-hidden">
         <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setLeftCollapsed(false); }} questBadge={runningQuests} />
 
-        <ResizablePanelGroup direction="horizontal" autoSaveId="V-Staffl-ide-layout" className="flex-1">
+        <ResizablePanelGroup direction="horizontal" autoSaveId="quill-ide-layout" className="flex-1">
           {!leftCollapsed && (
             <>
               <ResizablePanel defaultSize={22} minSize={15} maxSize={40} className="bg-[hsl(var(--surface))] border-r border-border">
