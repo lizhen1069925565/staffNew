@@ -217,117 +217,167 @@ function StageSection({
 /* ─── small leaves ─────────────────────────────────────── */
 function OutcomeText({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
+  const long = text.length > 48;
   return (
-    <div className="ml-[3px] pl-2 text-[11px] text-emerald-700/85 leading-snug border-l border-emerald-200/70 space-y-0.5">
-      <p className={cn(!expanded && "line-clamp-2")}>
-        ↳ {text}
-      </p>
-      {text.length > 48 && (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="text-[10.5px] text-muted-foreground hover:text-foreground/80 transition-colors"
-        >
-          {expanded ? "收起" : "展开"}
-        </button>
-      )}
+    <div className="ml-[3px] pl-2 pr-1 text-[11px] text-emerald-800/90 leading-snug border-l-2 border-emerald-300/70 bg-emerald-50/40 rounded-r-md py-1">
+      <div className="flex items-start gap-2">
+        <p className={cn("flex-1 min-w-0", !expanded && "line-clamp-2")}>
+          <span className="text-emerald-500 mr-1">↳</span>{text}
+        </p>
+        {long && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="shrink-0 text-[10px] px-1.5 py-[1px] rounded text-emerald-700/80 hover:text-emerald-900 hover:bg-emerald-100/70 transition-colors"
+          >
+            {expanded ? "收起" : "展开"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
 function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["plan"]; title?: string }) {
   if (!plan?.subtasks?.length) return null;
+  const total = plan.subtasks.length;
+  const done = plan.subtasks.filter((s) => s.state === "done").length;
   return (
-    <div className="flex items-start gap-1.5 text-[12px]">
-      <Target className="w-3 h-3 text-muted-foreground shrink-0 mt-[3px]" />
-      <div className="flex-1 min-w-0">
-        <div className="text-muted-foreground mb-0.5">{title}</div>
-        <ul className="space-y-1">
-          {plan.subtasks.map((st) => (
-            <li key={st.index} className="space-y-0.5">
+    <div className="rounded-lg border border-border/60 bg-gradient-to-br from-slate-50/80 to-white shadow-[0_1px_0_rgba(0,0,0,0.02)] overflow-hidden">
+      {/* header */}
+      <div className="flex items-center gap-2 px-2.5 py-1.5 border-b border-border/40 bg-white/60">
+        <span className="w-1 h-3.5 rounded-sm bg-gradient-to-b from-indigo-400 to-blue-500" />
+        <Target className="w-3 h-3 text-indigo-500/80 shrink-0" />
+        <span className="text-[12px] font-medium text-foreground/90 truncate flex-1 min-w-0">{title}</span>
+        <span className="text-[10px] tabular-nums text-muted-foreground shrink-0">
+          {done}<span className="text-muted-foreground/60">/{total}</span>
+        </span>
+      </div>
+      {/* subtasks */}
+      <ul className="px-2.5 py-1.5 space-y-1">
+        {plan.subtasks.map((st) => {
+          const isDone = st.state === "done";
+          const isRunning = st.state === "in_progress";
+          return (
+            <li key={st.index} className="space-y-1">
               <div className="flex items-baseline gap-1.5">
                 <span className={cn(
-                  "w-1 h-1 rounded-full shrink-0 translate-y-[-2px]",
-                  st.state === "done" ? "bg-emerald-500" :
-                  st.state === "in_progress" ? "bg-blue-500 animate-pulse" :
-                  "bg-border",
-                )} />
+                  "relative shrink-0 translate-y-[-1px] inline-flex items-center justify-center w-2.5 h-2.5",
+                )}>
+                  <span className={cn(
+                    "w-1.5 h-1.5 rounded-full",
+                    isDone && "bg-emerald-500",
+                    isRunning && "bg-blue-500",
+                    !isDone && !isRunning && "bg-muted-foreground/30",
+                  )} />
+                  {isRunning && (
+                    <span className="absolute inset-0 rounded-full ring-2 ring-blue-400/40 animate-ping" />
+                  )}
+                </span>
                 <span className={cn(
-                  "text-foreground/85 flex-1 min-w-0 leading-snug",
-                  st.state === "done" && "text-muted-foreground/80",
+                  "text-[12px] flex-1 min-w-0 leading-snug",
+                  isDone ? "text-muted-foreground/85 line-through decoration-muted-foreground/30" :
+                  isRunning ? "text-foreground font-medium" :
+                  "text-foreground/80",
                 )}>
                   {st.name}
                 </span>
               </div>
-              {st.outcome && (
-                <OutcomeText text={st.outcome} />
-              )}
+              {st.outcome && <OutcomeText text={st.outcome} />}
             </li>
-          ))}
-        </ul>
-      </div>
+          );
+        })}
+      </ul>
     </div>
   );
 }
 
-function SearchLine({ tc, adoptedUrls }: { tc: ResearchToolResult; adoptedUrls: Set<string> }) {
-  const results = tc.results ?? [];
-  const adopted = results.filter((r) => r.url && adoptedUrls.has(r.url)).length;
-  const [open, setOpen] = useState(false);
+function SearchGroup({ items, adoptedUrls }: { items: ResearchToolResult[]; adoptedUrls: Set<string> }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  if (!items.length) return null;
+  const totalResults = items.reduce((n, t) => n + (t.results?.length ?? 0), 0);
+  const totalAdopted = items.reduce(
+    (n, t) => n + (t.results ?? []).filter((r) => r.url && adoptedUrls.has(r.url)).length,
+    0,
+  );
+  const active = items.find((t) => t.id === openId);
   return (
-    <div className="text-[12px] space-y-0.5">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-baseline gap-1.5 text-muted-foreground w-full text-left hover:text-foreground/90 transition-colors"
-      >
-        <Search className="w-3 h-3 shrink-0 translate-y-[1px] text-blue-400" />
-        <span className="text-foreground/85 truncate flex-1 min-w-0">
-          {tc.query || tc.tool}
+    <div className="rounded-lg border border-border/60 bg-white/60 overflow-hidden">
+      <div className="flex items-center gap-2 px-2.5 py-1.5 border-b border-border/40">
+        <Search className="w-3 h-3 text-blue-500/80 shrink-0" />
+        <span className="text-[12px] font-medium text-foreground/85">检索 · {items.length}</span>
+        <span className="text-[10px] tabular-nums text-muted-foreground ml-auto">
+          {totalResults} 条 · 采 <span className="text-emerald-600 font-medium">{totalAdopted}</span>
         </span>
-        <span className="text-[10.5px] text-muted-foreground tabular-nums shrink-0">
-          {results.length} 条 · 采 {adopted}
-        </span>
-        <ChevronRight className={cn("w-2.5 h-2.5 transition-transform shrink-0", open && "rotate-90")} />
-      </button>
-      {open && results.map((r, i) => {
-        const dom = domainOf(r.url);
-        const hue = pickHue(dom || r.title || "x");
-        const isAdopted = !!r.url && adoptedUrls.has(r.url);
-        return (
-          <HoverCard key={i} openDelay={200} closeDelay={50}>
-            <HoverCardTrigger asChild>
-              <a
-                href={r.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-baseline gap-1.5 group pl-4"
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0 translate-y-[-1px]"
-                  style={{ background: isAdopted ? `hsl(${hue} 60% 55%)` : "hsl(var(--border))" }}
-                />
-                <span className={cn(
-                  "truncate text-[11.5px] flex-1 min-w-0 transition-colors",
-                  isAdopted ? "text-foreground/85 group-hover:text-blue-600" : "text-muted-foreground/80",
-                )}>
-                  {r.title || r.url}
-                </span>
-                {isAdopted && (
-                  <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
+      </div>
+      <div className="px-2 py-1.5 flex flex-wrap gap-1">
+        {items.map((tc) => {
+          const cnt = tc.results?.length ?? 0;
+          const adopted = (tc.results ?? []).filter((r) => r.url && adoptedUrls.has(r.url)).length;
+          const isOpen = openId === tc.id;
+          return (
+            <button
+              key={tc.id}
+              type="button"
+              onClick={() => setOpenId(isOpen ? null : tc.id)}
+              className={cn(
+                "max-w-full inline-flex items-center gap-1 px-1.5 py-[2px] rounded-md text-[11px] border transition-colors",
+                isOpen
+                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                  : "border-border/60 bg-muted/40 text-foreground/75 hover:border-blue-200 hover:bg-blue-50/60",
+              )}
+              title={tc.query}
+            >
+              <span className="truncate max-w-[180px]">{tc.query || tc.tool}</span>
+              <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                {cnt}{adopted > 0 && <span className="text-emerald-600">·{adopted}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {active && (active.results?.length ?? 0) > 0 && (
+        <div className="border-t border-border/40 px-2.5 py-1.5 space-y-0.5 bg-slate-50/40 animate-in fade-in slide-in-from-top-1 duration-150">
+          {active.results!.map((r, i) => {
+            const dom = domainOf(r.url);
+            const hue = pickHue(dom || r.title || "x");
+            const isAdopted = !!r.url && adoptedUrls.has(r.url);
+            return (
+              <HoverCard key={i} openDelay={200} closeDelay={50}>
+                <HoverCardTrigger asChild>
+                  <a
+                    href={r.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-baseline gap-1.5 group"
+                  >
+                    <span
+                      className="w-1.5 h-1.5 rounded-full shrink-0 translate-y-[-1px]"
+                      style={{ background: isAdopted ? `hsl(${hue} 60% 55%)` : "hsl(var(--border))" }}
+                    />
+                    <span className={cn(
+                      "truncate text-[11.5px] flex-1 min-w-0 transition-colors",
+                      isAdopted ? "text-foreground/85 group-hover:text-blue-600" : "text-muted-foreground/80",
+                    )}>
+                      {r.title || r.url}
+                    </span>
+                    {isAdopted && (
+                      <CheckCircle2 className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
+                    )}
+                  </a>
+                </HoverCardTrigger>
+                {(r.snippet || r.url) && (
+                  <HoverCardContent side="left" className="w-72 p-2.5 rounded-lg shadow-pop">
+                    {r.url && <div className="text-[10px] text-blue-500 mb-1 truncate">{dom}</div>}
+                    <div className="text-[12px] font-semibold mb-1">{r.title}</div>
+                    {r.snippet && <p className="text-[11px] text-muted-foreground leading-snug line-clamp-5">{r.snippet}</p>}
+                  </HoverCardContent>
                 )}
-              </a>
-            </HoverCardTrigger>
-            {(r.snippet || r.url) && (
-              <HoverCardContent side="left" className="w-72 p-2.5 rounded-lg shadow-pop">
-                {r.url && <div className="text-[10px] text-blue-500 mb-1 truncate">{dom}</div>}
-                <div className="text-[12px] font-semibold mb-1">{r.title}</div>
-                {r.snippet && <p className="text-[11px] text-muted-foreground leading-snug line-clamp-5">{r.snippet}</p>}
-              </HoverCardContent>
-            )}
-          </HoverCard>
-        );
-      })}
+              </HoverCard>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -507,7 +557,7 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
                 <span className="absolute inset-0 rounded-full bg-blue-500 animate-ping opacity-60" />
                 <span className="relative w-1 h-1 rounded-full bg-blue-500" />
               </span>
-              直播
+              live
             </span>
           ) : (
             <span className="text-[10.5px] text-emerald-600 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-100 shrink-0">
@@ -562,9 +612,9 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
                 />
               ))}
 
-              {stageTools.map((tc) => (
-                <SearchLine key={tc.id} tc={tc} adoptedUrls={adoptedUrls} />
-              ))}
+              {stageTools.length > 0 && (
+                <SearchGroup items={stageTools} adoptedUrls={adoptedUrls} />
+              )}
 
               {stageThinkings.length > 0 && <ThinkingLine items={stageThinkings} />}
 
