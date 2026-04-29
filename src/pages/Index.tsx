@@ -89,7 +89,7 @@ function setFileData(tree: DocNode[], id: string, dataUrl: string): DocNode[] {
 
 const Index = () => {
   const [tree, setTree] = useState<DocNode[]>([]);
-  const [currentWs, setCurrentWs] = useState<string>(() => localStorage.getItem("quill-ws") || "default");
+  const [currentWs, setCurrentWs] = useState<string>(() => localStorage.getItem("V-Staffl-ws") || "default");
   const [wsList, setWsList] = useState<string[]>(["default"]);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>("");
   const [activeView, setActiveView] = useState<ActivityView>("docs");
@@ -388,7 +388,7 @@ const Index = () => {
         role: "user",
         content: `请对以下内容执行「${labels[action] ?? action}」操作：\n\n${selection || activeDoc.content || ""}`,
       });
-      const result = await hermesChat(messages, { conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}` });
+      const result = await hermesChat(messages, { conversation: conv.active?.hermesSessionId ?? `V-Staffl-${conv.activeId}` });
       const replyText = result.choices?.[0]?.message?.content ?? "";
       const before = activeDoc.content ?? "";
       const after = before + "\n\n" + replyText;
@@ -458,7 +458,7 @@ const Index = () => {
     }
     // 工作区上下文：有工作区时默认注入完整文件内容
     if (tree.length > 0) {
-      const wsIntro = `【重要】用户在 Quill 工作区「${currentWs}」中管理文件，以下是工作区中所有已加载的文件内容。这些文件内容已经直接提供在你的上下文中，当用户问到工作区文件时，请直接从下方内容中查找和引用，不要尝试使用任何文件系统工具去查找或读取文件。工作区文件不在你的本地文件系统中。`;
+      const wsIntro = `【重要】用户在 V-Staffl 工作区「${currentWs}」中管理文件，以下是工作区中所有已加载的文件内容。这些文件内容已经直接提供在你的上下文中，当用户问到工作区文件时，请直接从下方内容中查找和引用，不要尝试使用任何文件系统工具去查找或读取文件。工作区文件不在你的本地文件系统中。`;
       try {
         const ctxData = await fetchWorkspaceContext(currentWs);
         if (ctxData.files.length > 0) {
@@ -582,7 +582,7 @@ const Index = () => {
             Promise.all(
               channels.map(async (c) => {
                 const r = await dispatchToChannel(c, {
-                  title: `Quill · ${convTitle ?? "AI 回复"}`,
+                  title: `V-Staffl · ${convTitle ?? "AI 回复"}`,
                   content: fullText,
                   conversation: convTitle,
                 });
@@ -605,7 +605,7 @@ const Index = () => {
           setStreamingContent(null);
           toast.error("Hermes 请求失败");
         },
-        { signal: abort.signal, conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}` },
+        { signal: abort.signal, conversation: conv.active?.hermesSessionId ?? `V-Staffl-${conv.activeId}` },
       );
     } catch (err) {
       if (abortedRef.current) {
@@ -796,7 +796,7 @@ const Index = () => {
         wsList={wsList}
         onSwitchWorkspace={(ws) => {
           setCurrentWs(ws);
-          localStorage.setItem("quill-ws", ws);
+          localStorage.setItem("V-Staffl-ws", ws);
           setTabs([]);
           setActiveTabId(null);
           setWorkspaceRoot("");
@@ -807,7 +807,7 @@ const Index = () => {
             const data = await listWorkspaces();
             setWsList(data.workspaces.map((w) => w.name));
             setCurrentWs(name);
-            localStorage.setItem("quill-ws", name);
+            localStorage.setItem("V-Staffl-ws", name);
             setTabs([]);
             setActiveTabId(null);
             toast.success(`已创建工作区 ${name}`);
@@ -822,7 +822,7 @@ const Index = () => {
             setWsList(data.workspaces.map((w) => w.name));
             if (currentWs === oldName) {
               setCurrentWs(newName);
-              localStorage.setItem("quill-ws", newName);
+              localStorage.setItem("V-Staffl-ws", newName);
               setTabs([]);
               setActiveTabId(null);
             }
@@ -842,7 +842,7 @@ const Index = () => {
               const fallback = names.includes("default") ? "default" : names[0];
               if (fallback) {
                 setCurrentWs(fallback);
-                localStorage.setItem("quill-ws", fallback);
+                localStorage.setItem("V-Staffl-ws", fallback);
               }
               setTabs([]);
               setActiveTabId(null);
@@ -870,7 +870,7 @@ const Index = () => {
       <div className="flex-1 flex overflow-hidden">
         <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setLeftCollapsed(false); }} questBadge={runningQuests} />
 
-        <ResizablePanelGroup direction="horizontal" autoSaveId="quill-ide-layout" className="flex-1">
+        <ResizablePanelGroup direction="horizontal" autoSaveId="V-Staffl-ide-layout" className="flex-1">
           {!leftCollapsed && (
             <>
               <ResizablePanel defaultSize={22} minSize={15} maxSize={40} className="bg-[hsl(var(--surface))] border-r border-border">

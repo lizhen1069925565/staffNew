@@ -18,7 +18,7 @@ interface Props {
   questBadge?: number;
 }
 
-const RECENTS_KEY = "quill-ws-recents";
+const RECENTS_KEY = "V-Staffl-ws-recents";
 const PROTECTED_WS = "default";
 
 function loadRecents(): string[] {

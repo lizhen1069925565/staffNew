@@ -55,7 +55,7 @@ async def mcp_test_connection(body: dict):
                 "params": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {},
-                    "clientInfo": {"name": "quill-test", "version": "0.1.0"},
+                    "clientInfo": {"name": "V-Staffl-test", "version": "0.1.0"},
                 },
             },
             headers=headers,

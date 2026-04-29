@@ -1,5 +1,5 @@
 /**
- * Quill Backend API 客户端
+ * V-Staffl Backend API 客户端
  * 后端地址默认 http://localhost:8000
  */
 
@@ -303,7 +303,7 @@ export async function hermesChatStream(
       messages,
       stream: true,
     };
-  // 传 conversation 参数，Quill 发起的加 quill- 前缀，便于同步时过滤
+  // 传 conversation 参数，V-Staffl 发起的加 V-Staffl- 前缀，便于同步时过滤
   if (options?.conversation) {
     body.conversation = options.conversation;
   }

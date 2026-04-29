@@ -211,7 +211,7 @@ export const CHANNEL_TEMPLATES: Array<{
       email: {
         protocol: "lovable-cloud",
         fromAddress: "ai@example.com",
-        fromName: "Quill AI",
+        fromName: "V-Staffl AI",
         toAddress: "",
       },
     }),
@@ -277,7 +277,7 @@ export function formatForChannel(ch: Channel, payload: { title?: string; content
   const head = payload.title ? `【${payload.title}】\n` : "";
   switch (ch.type) {
     case "email": {
-      const subject = payload.title ?? `AI 回复 · ${payload.conversation ?? "Quill"}`;
+      const subject = payload.title ?? `AI 回复 · ${payload.conversation ?? "V-Staffl"}`;
       return { subject, body: payload.content };
     }
     case "wechat":
@@ -311,8 +311,8 @@ export async function dispatchToChannel(ch: Channel, payload: { title?: string; 
 }
 
 const KEYS = {
-  user: "quill.agent-config.user",
-  workspace: (ws: string) => `quill.agent-config.ws.${ws}`,
+  user: "V-Staffl.agent-config.user",
+  workspace: (ws: string) => `V-Staffl.agent-config.ws.${ws}`,
 };
 
 function safeParse(raw: string | null): AgentConfigBundle {
@@ -399,7 +399,7 @@ export const DEFAULT_AGENT: AgentProfile = {
   id: "agent-default",
   name: "Hermes Agent",
   model: "Hermes",
-  systemPrompt: "你是 Quill 文档助手，帮助用户撰写、改写、润色与摘要。",
+  systemPrompt: "你是 V-Staffl 文档助手，帮助用户撰写、改写、润色与摘要。",
   temperature: 0.4,
   skillIds: [],
   toolIds: ["tool-search-docs", "tool-read-doc"],

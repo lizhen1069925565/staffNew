@@ -74,7 +74,7 @@ export interface Conversation {
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;
-  /** 来源平台：quill 本地 | wechat | cli | telegram | discord 等 */
+  /** 来源平台：V-Staffl 本地 | wechat | cli | telegram | discord 等 */
   platform?: string;
   /** 如果是 Hermes 远程会话，存储其 session id */
   hermesSessionId?: string;
@@ -98,7 +98,7 @@ export const knowledgeGroups = [
     id: "g-product",
     name: "产品",
     color: "primary",
-    docs: ["PRD · Quill v1.0", "Roadmap", "竞品对比 · 2025"],
+    docs: ["PRD · V-Staffl v1.0", "Roadmap", "竞品对比 · 2025"],
   },
   {
     id: "g-eng",

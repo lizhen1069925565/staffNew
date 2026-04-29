@@ -2,9 +2,9 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import type { ChatMessage, Conversation } from "@/data/mock";
 import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, type HermesSession, type HermesSessionMessage } from "@/lib/api";
 
-const KEY = "quill.conversations.v1";
-const ACTIVE_KEY = "quill.conversations.active";
-const HERMES_MSG_KEY = "quill.hermes.messages.v1";
+const KEY = "V-Staffl.conversations.v1";
+const ACTIVE_KEY = "V-Staffl.conversations.active";
+const HERMES_MSG_KEY = "V-Staffl.hermes.messages.v1";
 
 /* ─── Hermes 消息缓存读写 ─── */
 function loadHermesMessageCache(): Record<string, ChatMessage[]> {
@@ -149,11 +149,11 @@ export function useConversations() {
         ...wechatData.sessions,
       ];
 
-      // 过滤掉 Quill 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
+      // 过滤掉 V-Staffl 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
       const filtered = allSessions.filter((s: HermesSession) => {
         const title = (s.title ?? "").toLowerCase();
         const id = (s.id ?? "").toLowerCase();
-        return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("quill-") && !id.startsWith("quill-");
+        return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-");
       });
       const convs: Conversation[] = filtered.map((s: HermesSession) => hermesSessionToConversation(s));
       // 保留已加载过消息的会话（含 localStorage 缓存）
@@ -267,7 +267,7 @@ export function useConversations() {
       messages: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
-      platform: "quill",
+      platform: "V-Staffl",
     };
     setLocalConversations((prev) => [c, ...prev]);
     setActiveId(c.id);
@@ -293,7 +293,7 @@ export function useConversations() {
       setHermesConversations((prev) => prev.filter((c) => c.id !== id));
       if (id === activeIdRef.current) setActiveId(localConvsRef.current[0]?.id ?? hermesConvsRef.current.find((c) => c.id !== id)?.id ?? "");
       if (localConvsRef.current.length === 0 && hermesConvsRef.current.filter((c) => c.id !== id).length === 0) {
-        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "quill" };
+        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
         setActiveId(fresh.id);
         setLocalConversations([fresh]);
       }
@@ -303,7 +303,7 @@ export function useConversations() {
         const next = prev.filter((c) => c.id !== id);
         if (id === activeIdRef.current) setActiveId(next[0]?.id ?? hermesConvsRef.current[0]?.id ?? "");
         if (next.length === 0 && hermesConvsRef.current.length === 0) {
-          const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "quill" };
+          const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
           setActiveId(fresh.id);
           return [fresh];
         }
@@ -341,7 +341,7 @@ export function useConversations() {
         setActiveId(next[0]?.id ?? hermesConvsRef.current[0]?.id ?? "");
       }
       if (next.length === 0 && hermesConvsRef.current.filter((c) => !idSet.has(c.id)).length === 0) {
-        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "quill" };
+        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
         setActiveId(fresh.id);
         return [fresh];
       }
