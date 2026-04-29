@@ -243,18 +243,17 @@ function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["p
   const total = plan.subtasks.length;
   const done = plan.subtasks.filter((s) => s.state === "done").length;
   return (
-    <div className="rounded-lg border border-border/60 bg-gradient-to-br from-slate-50/80 to-white shadow-[0_1px_0_rgba(0,0,0,0.02)] overflow-hidden">
-      {/* header */}
-      <div className="flex items-center gap-2 px-2.5 py-1.5 border-b border-border/40 bg-white/60">
-        <span className="w-1 h-3.5 rounded-sm bg-gradient-to-b from-indigo-400 to-blue-500" />
+    <div className="space-y-1">
+      {/* header — inline, no card */}
+      <div className="flex items-center gap-1.5 text-[12px]">
         <Target className="w-3 h-3 text-indigo-500/80 shrink-0" />
-        <span className="text-[12px] font-medium text-foreground/90 truncate flex-1 min-w-0">{title}</span>
-        <span className="text-[10px] tabular-nums text-muted-foreground shrink-0">
-          {done}<span className="text-muted-foreground/60">/{total}</span>
+        <span className="font-medium text-foreground/85 truncate">{title}</span>
+        <span className="text-[10.5px] tabular-nums text-muted-foreground">
+          {done}<span className="text-muted-foreground/50">/{total}</span>
         </span>
       </div>
       {/* subtasks */}
-      <ul className="px-2.5 py-1.5 space-y-1">
+      <ul className="space-y-1">
         {plan.subtasks.map((st) => {
           const isDone = st.state === "done";
           const isRunning = st.state === "in_progress";
