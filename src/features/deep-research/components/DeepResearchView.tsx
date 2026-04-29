@@ -612,9 +612,9 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
                 />
               ))}
 
-              {stageTools.map((tc) => (
-                <SearchLine key={tc.id} tc={tc} adoptedUrls={adoptedUrls} />
-              ))}
+              {stageTools.length > 0 && (
+                <SearchGroup items={stageTools} adoptedUrls={adoptedUrls} />
+              )}
 
               {stageThinkings.length > 0 && <ThinkingLine items={stageThinkings} />}
 
