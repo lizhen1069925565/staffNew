@@ -1,6 +1,8 @@
 """Quill Backend Main App"""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+import asyncio
 
 from routers import channel
 from routers import hermes
@@ -13,7 +15,21 @@ from routers import uploads
 from routers import wechat
 from routers import workspaces
 
-app = FastAPI(title="Quill Backend", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # 启动时初始化 iLink 状态并启动长轮询
+    # （延迟5秒等 Hermes gateway 先就绪）
+    async def delayed_start():
+        await asyncio.sleep(5)
+        wechat.start_ilink_poll()
+    asyncio.create_task(delayed_start())
+    yield
+    # 关闭时停止 iLink 长轮询
+    wechat.stop_ilink_poll()
+
+
+app = FastAPI(title="Quill Backend", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

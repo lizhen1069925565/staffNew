@@ -11,6 +11,7 @@ import {
   fetchHermesSessions,
   fetchHermesSessionMessages,
   fetchHermesDashboardStatus,
+  fetchWechatSessions,
   hermesChatStream,
   wechatSyncMessages,
   wechatChatToWeixin,
@@ -169,24 +170,37 @@ export function WechatPanel({ onClose }: { onClose?: () => void }) {
   // 用于防抖保存（避免每帧都写 localStorage）
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // 加载会话列表
+  // 加载会话列表（合并 Hermes Dashboard + 自建 iLink 微信会话）
   const loadSessions = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await fetchHermesSessions();
-      setSessions(data);
+      const [hermesData, wechatData] = await Promise.all([
+        fetchHermesSessions().catch(() => []),
+        fetchWechatSessions().catch(() => ({ sessions: [], weixin_connected: false })),
+      ]);
+      // 合并会话列表，去重
+      const map = new Map<string, HermesSession>();
+      for (const s of hermesData) map.set(s.id, s);
+      for (const s of wechatData.sessions) map.set(s.id, s);
+      setSessions(Array.from(map.values()));
+      // 同步微信连接状态
+      if (wechatData.weixin_connected) {
+        setWeixinConnected(true);
+      }
     } catch { /* ignore */ }
     setLoading(false);
   }, []);
 
-  // 检测 Dashboard 连接状态
+  // 检测连接状态（Hermes Dashboard + 自建 iLink）
   const checkConnection = useCallback(async () => {
     try {
-      const status = await fetchHermesDashboardStatus();
+      const [status, wechatStatus] = await Promise.all([
+        fetchHermesDashboardStatus().catch(() => ({})),
+        fetchWechatSessions().catch(() => ({ sessions: [], weixin_connected: false, ilink_poll_running: false })),
+      ]);
       setDashboardConnected(!!status.gateway_running);
-      const platforms = (status as Record<string, unknown>).gateway_platforms ?? status.platforms ?? {};
-      const wxState = (platforms as Record<string, { state?: string }>)["weixin"]?.state ?? "";
-      setWeixinConnected(wxState === "connected");
+      // 微信连接状态优先使用自建 iLink 长轮询状态
+      setWeixinConnected(wechatStatus.weixin_connected || wechatStatus.ilink_poll_running);
     } catch {
       setDashboardConnected(false);
       setWeixinConnected(false);
@@ -229,27 +243,32 @@ export function WechatPanel({ onClose }: { onClose?: () => void }) {
   const loadMessages = useCallback(async (sessionId: string) => {
     setMsgLoading(true);
     try {
-      const msgs = await fetchHermesSessionMessages(sessionId);
       const session = sessions.find(s => s.id === sessionId);
       const isWeixin = session?.source === "weixin";
 
-      const unified: UnifiedMessage[] = msgs.map(m => ({
-        id: String(m.id),
-        role: m.role as UnifiedMessage["role"],
-        content: m.content ?? "",
-        source: isWeixin ? "weixin" : "hermes",
-        timestamp: m.timestamp,
-        tool_calls: m.tool_calls,
-      }));
+      if (isWeixin) {
+        // ★ 微信会话：不再从 Hermes Dashboard 获取（weixin disconnected）
+        // 消息已由 syncWeixinMessages 从自建存储同步
+        hasLoadedRef.current.add(sessionId);
+      } else {
+        const msgs = await fetchHermesSessionMessages(sessionId);
+        const unified: UnifiedMessage[] = msgs.map(m => ({
+          id: String(m.id),
+          role: m.role as UnifiedMessage["role"],
+          content: m.content ?? "",
+          source: "hermes",
+          timestamp: m.timestamp,
+          tool_calls: m.tool_calls,
+        }));
+        mergeMessages(unified);
 
-      mergeMessages(unified);
+        // 记录已加载
+        hasLoadedRef.current.add(sessionId);
 
-      // 记录已加载
-      hasLoadedRef.current.add(sessionId);
-
-      // 更新同步时间戳
-      const maxTs = Math.max(...msgs.map(m => m.timestamp ? new Date(m.timestamp).getTime() / 1000 : 0), 0);
-      if (maxTs > lastSyncTsRef.current) lastSyncTsRef.current = maxTs;
+        // 更新同步时间戳
+        const maxTs = Math.max(...msgs.map(m => m.timestamp ? new Date(m.timestamp).getTime() / 1000 : 0), 0);
+        if (maxTs > lastSyncTsRef.current) lastSyncTsRef.current = maxTs;
+      }
     } catch { /* ignore */ }
     setMsgLoading(false);
   }, [sessions, mergeMessages]);
@@ -271,7 +290,8 @@ export function WechatPanel({ onClose }: { onClose?: () => void }) {
 
       // 合并消息到当前聊天
       if (result.messages.length > 0) {
-        const maxTs = Math.max(...result.messages.map(m => m.timestamp ?? 0));
+        // ★ 使用后端返回的 ts_num（数字时间戳，秒级）来更新同步游标，避免 ISO 字符串导致 NaN
+        const maxTs = Math.max(...result.messages.map(m => (m as any).ts_num ?? 0), 0);
         if (maxTs > lastSyncTsRef.current) lastSyncTsRef.current = maxTs;
 
         const unified: UnifiedMessage[] = result.messages.map(m => ({
@@ -280,7 +300,7 @@ export function WechatPanel({ onClose }: { onClose?: () => void }) {
           content: m.content ?? "",
           source: "weixin",
           sessionId: m.session_id,
-          timestamp: m.timestamp,
+          timestamp: (m as any).ts_num ? (m as any).ts_num * 1000 : m.timestamp,  // ★ 优先用数字时间戳(ms)
           tool_calls: m.tool_calls as Array<{ name: string; arguments: string }> | undefined,
         }));
 

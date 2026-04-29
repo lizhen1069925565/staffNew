@@ -259,6 +259,15 @@ export async function fetchHermesDashboardStatus(): Promise<{ gateway_running?: 
   }
 }
 
+/** 从自建 iLink 长轮询获取微信会话列表（替代 Hermes Dashboard 的 weixin 会话） */
+export async function fetchWechatSessions(): Promise<{ sessions: HermesSession[]; weixin_connected: boolean; ilink_poll_running: boolean }> {
+  try {
+    return request("/api/wechat/sessions");
+  } catch {
+    return { sessions: [], weixin_connected: false, ilink_poll_running: false };
+  }
+}
+
 export async function deleteHermesSession(sessionId: string): Promise<{ ok?: boolean }> {
   return request(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
 }
@@ -268,14 +277,16 @@ export async function hermesModels(): Promise<{ object: string; data: HermesMode
 }
 
 /** 非流式聊天 — 返回完整响应 */
-export async function hermesChat(messages: Array<{ role: string; content: string }>, options?: { model?: string }): Promise<HermesChatResponse> {
+export async function hermesChat(messages: Array<{ role: string; content: string }>, options?: { model?: string; conversation?: string }): Promise<HermesChatResponse> {
+  const body: Record<string, unknown> = {
+    model: options?.model ?? "hermes-agent",
+    messages,
+    stream: false,
+  };
+  if (options?.conversation) body.conversation = options.conversation;
   return request("/api/hermes/chat", {
     method: "POST",
-    body: JSON.stringify({
-      model: options?.model ?? "hermes-agent",
-      messages,
-      stream: false,
-    }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -704,6 +715,7 @@ export interface WechatSyncMessage {
   tool_calls?: unknown;
   tool_name?: string;
   timestamp?: number;
+  ts_num?: number;  // 后端返回的数字时间戳（秒级），用于增量同步
   session_id: string;
   source: string;
 }

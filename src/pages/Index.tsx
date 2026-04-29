@@ -388,7 +388,7 @@ const Index = () => {
         role: "user",
         content: `请对以下内容执行「${labels[action] ?? action}」操作：\n\n${selection || activeDoc.content || ""}`,
       });
-      const result = await hermesChat(messages);
+      const result = await hermesChat(messages, { conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}` });
       const replyText = result.choices?.[0]?.message?.content ?? "";
       const before = activeDoc.content ?? "";
       const after = before + "\n\n" + replyText;
@@ -560,6 +560,21 @@ const Index = () => {
           };
           conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
+          // ★ 如果是微信会话，AI 回复完成后通过自建 iLink Bot 推送到微信
+          //    自建 iLink Bot 独占 context_token，不存在和 Hermes weixin adapter 的竞争
+          if (conv.active?.hermesSessionId) {
+            fetch("http://localhost:8000/api/wechat/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: fullText }),
+            })
+              .then((r) => r.json())
+              .then((data) => {
+                if (data.ok) toast.success("已推送到微信", { description: "AI 回复已发送到微信", duration: 2000 });
+                else toast.warning("推送微信失败", { description: data.error ?? "未知原因", duration: 3000 });
+              })
+              .catch(() => { /* iLink 不可用，静默 */ });
+          }
           // 自动推送到所有勾选了「自动出站」的 channel
           const channels = (agentConfig.channels ?? []).filter((c) => c.enabled && c.autoPush);
           if (channels.length > 0) {
@@ -590,7 +605,7 @@ const Index = () => {
           setStreamingContent(null);
           toast.error("Hermes 请求失败");
         },
-        { signal: abort.signal, conversation: `quill-${conv.activeId}` },
+        { signal: abort.signal, conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}` },
       );
     } catch (err) {
       if (abortedRef.current) {
