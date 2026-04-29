@@ -507,7 +507,7 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
                 <span className="absolute inset-0 rounded-full bg-blue-500 animate-ping opacity-60" />
                 <span className="relative w-1 h-1 rounded-full bg-blue-500" />
               </span>
-              直播
+              live
             </span>
           ) : (
             <span className="text-[10.5px] text-emerald-600 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-100 shrink-0">
