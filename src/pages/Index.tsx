@@ -406,41 +406,28 @@ const Index = () => {
       }
     }
     history.push({ role: "user", content: userContent });
-    // ★ system prompt 只传工作空间路径和 skills 路径，文件内容由后端 hermes_chat 读取并注入
-    const systemParts: string[] = [];
-    // 当前文档上下文：只传路径，内容由后端根据 doc_path 读取
-    if (activeDoc?.workspacePath) {
-      systemParts.push(`当前打开文档路径：${activeDoc.workspacePath}`);
-    }
-    // 工作区路径提示（不再读文件全文，由后端 fetchWorkspaceContext 等效逻辑读取）
-    if (tree.length > 0) {
-      systemParts.push(`当前工作区：${currentWs}（文件内容已由后端注入上下文）`);
-    }
-    // Skills 路径提示（不再读 instructions 全文，由后端从 data/skills/*/meta.json 读取）
+    // ★ system prompt 只传元数据，文件内容/skills/tools 指令由后端 hermes_chat 注入
     const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
-    if (enabledSkills.length > 0) {
-      const skillNames = enabledSkills.map((s) => `${s.name}${s.trigger ? ` (/${s.trigger})` : ""}`).join(", ");
-      systemParts.push(`已启用 Skills：${skillNames}（指令已由后端注入上下文）`);
-      // 检测用户输入是否匹配某个 trigger，匹配时主动注入 skill 指令
-      const matchedSkill = enabledSkills.find((s) => s.trigger && text.trim().startsWith(`/${s.trigger}`));
-      if (matchedSkill) {
-        const skillInstruction = matchedSkill.instructions ?? matchedSkill.prompt ?? "";
-        userContent = `【调用 Skill：${matchedSkill.name}】\n${skillInstruction}\n\n用户输入：${text}`;
-        // 更新 history 中最后一条 user message
-        history[history.length - 1] = { role: "user", content: userContent };
-      }
-    }
-    // Tools 路径提示
+    console.log("📚 [sendChat] 可用 Skills:", enabledSkills.map((s) => `${s.name}${s.trigger ? ` (/${s.trigger})` : ""}`));
     const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
     console.log("🛠️ [sendChat] 可用 Tools:", [...BUILTIN_TOOLS.filter((t) => t.enabled !== false).map((t) => t.name), ...enabledTools.map((t) => t.name)]);
-    if (enabledTools.length > 0) {
-      const toolNames = enabledTools.map((t) => t.name).join(", ");
-      systemParts.push(`已启用 Tools：${toolNames}（指令已由后端注入上下文）`);
-    }
-    if (systemParts.length > 0) {
-      const systemContent = systemParts.join("\n\n");
+    // 构建 JSON 元数据，后端根据此读取文件/注入指令
+    const meta: Record<string, unknown> = {};
+    if (activeDoc?.workspacePath) meta.docPath = activeDoc.workspacePath;
+    if (tree.length > 0) meta.workspace = currentWs;
+    if (enabledSkills.length > 0) meta.skills = enabledSkills.map((s) => s.id + ".skill");
+    if (enabledTools.length > 0) meta.tools = enabledTools.map((t) => t.name);
+    if (Object.keys(meta).length > 0) {
+      const systemContent = JSON.stringify(meta);
       console.log("📤 [sendChat] system prompt (前端部分):\n", systemContent);
       history.unshift({ role: "system", content: systemContent });
+    }
+    // 检测用户输入是否匹配某个 trigger，匹配时主动注入 skill 指令
+    const matchedSkill = enabledSkills.find((s) => s.trigger && text.trim().startsWith(`/${s.trigger}`));
+    if (matchedSkill) {
+      const skillInstruction = matchedSkill.instructions ?? matchedSkill.prompt ?? "";
+      userContent = `【调用 Skill：${matchedSkill.name}】\n${skillInstruction}\n\n用户输入：${text}`;
+      history[history.length - 1] = { role: "user", content: userContent };
     }
 
     // 创建 AbortController 以便取消
