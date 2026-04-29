@@ -240,35 +240,54 @@ function OutcomeText({ text }: { text: string }) {
 
 function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["plan"]; title?: string }) {
   if (!plan?.subtasks?.length) return null;
+  const total = plan.subtasks.length;
+  const done = plan.subtasks.filter((s) => s.state === "done").length;
   return (
-    <div className="flex items-start gap-1.5 text-[12px]">
-      <Target className="w-3 h-3 text-muted-foreground shrink-0 mt-[3px]" />
-      <div className="flex-1 min-w-0">
-        <div className="text-muted-foreground mb-0.5">{title}</div>
-        <ul className="space-y-1">
-          {plan.subtasks.map((st) => (
-            <li key={st.index} className="space-y-0.5">
+    <div className="rounded-lg border border-border/60 bg-gradient-to-br from-slate-50/80 to-white shadow-[0_1px_0_rgba(0,0,0,0.02)] overflow-hidden">
+      {/* header */}
+      <div className="flex items-center gap-2 px-2.5 py-1.5 border-b border-border/40 bg-white/60">
+        <span className="w-1 h-3.5 rounded-sm bg-gradient-to-b from-indigo-400 to-blue-500" />
+        <Target className="w-3 h-3 text-indigo-500/80 shrink-0" />
+        <span className="text-[12px] font-medium text-foreground/90 truncate flex-1 min-w-0">{title}</span>
+        <span className="text-[10px] tabular-nums text-muted-foreground shrink-0">
+          {done}<span className="text-muted-foreground/60">/{total}</span>
+        </span>
+      </div>
+      {/* subtasks */}
+      <ul className="px-2.5 py-1.5 space-y-1">
+        {plan.subtasks.map((st) => {
+          const isDone = st.state === "done";
+          const isRunning = st.state === "in_progress";
+          return (
+            <li key={st.index} className="space-y-1">
               <div className="flex items-baseline gap-1.5">
                 <span className={cn(
-                  "w-1 h-1 rounded-full shrink-0 translate-y-[-2px]",
-                  st.state === "done" ? "bg-emerald-500" :
-                  st.state === "in_progress" ? "bg-blue-500 animate-pulse" :
-                  "bg-border",
-                )} />
+                  "relative shrink-0 translate-y-[-1px] inline-flex items-center justify-center w-2.5 h-2.5",
+                )}>
+                  <span className={cn(
+                    "w-1.5 h-1.5 rounded-full",
+                    isDone && "bg-emerald-500",
+                    isRunning && "bg-blue-500",
+                    !isDone && !isRunning && "bg-muted-foreground/30",
+                  )} />
+                  {isRunning && (
+                    <span className="absolute inset-0 rounded-full ring-2 ring-blue-400/40 animate-ping" />
+                  )}
+                </span>
                 <span className={cn(
-                  "text-foreground/85 flex-1 min-w-0 leading-snug",
-                  st.state === "done" && "text-muted-foreground/80",
+                  "text-[12px] flex-1 min-w-0 leading-snug",
+                  isDone ? "text-muted-foreground/85 line-through decoration-muted-foreground/30" :
+                  isRunning ? "text-foreground font-medium" :
+                  "text-foreground/80",
                 )}>
                   {st.name}
                 </span>
               </div>
-              {st.outcome && (
-                <OutcomeText text={st.outcome} />
-              )}
+              {st.outcome && <OutcomeText text={st.outcome} />}
             </li>
-          ))}
-        </ul>
-      </div>
+          );
+        })}
+      </ul>
     </div>
   );
 }
