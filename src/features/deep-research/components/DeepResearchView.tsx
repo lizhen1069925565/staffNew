@@ -243,7 +243,7 @@ function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["p
   const total = plan.subtasks.length;
   const done = plan.subtasks.filter((s) => s.state === "done").length;
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       {/* header — inline, no card */}
       <div className="flex items-center gap-1.5 text-[12px]">
         <Target className="w-3 h-3 text-indigo-500/80 shrink-0" />
@@ -252,22 +252,25 @@ function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["p
           {done}<span className="text-muted-foreground/50">/{total}</span>
         </span>
       </div>
-      {/* subtasks */}
-      <ul className="space-y-1">
+      {/* subtasks — indented past the title with a visible connector rail */}
+      <ul className="relative ml-[5px] pl-4 space-y-1.5 border-l-[1.5px] border-indigo-200/80">
         {plan.subtasks.map((st) => {
           const isDone = st.state === "done";
           const isRunning = st.state === "in_progress";
           return (
-            <li key={st.index} className="space-y-1">
+            <li key={st.index} className="relative space-y-1">
+              {/* short horizontal tick from rail to dot */}
+              <span
+                aria-hidden
+                className="absolute -left-4 top-[7px] w-3 h-px bg-indigo-200/80"
+              />
               <div className="flex items-baseline gap-1.5">
-                <span className={cn(
-                  "relative shrink-0 translate-y-[-1px] inline-flex items-center justify-center w-2.5 h-2.5",
-                )}>
+                <span className="relative shrink-0 translate-y-[-1px] inline-flex items-center justify-center w-2.5 h-2.5">
                   <span className={cn(
-                    "w-1.5 h-1.5 rounded-full",
+                    "w-1.5 h-1.5 rounded-full ring-2 ring-[hsl(var(--surface))]",
                     isDone && "bg-emerald-500",
                     isRunning && "bg-blue-500",
-                    !isDone && !isRunning && "bg-muted-foreground/30",
+                    !isDone && !isRunning && "bg-muted-foreground/40",
                   )} />
                   {isRunning && (
                     <span className="absolute inset-0 rounded-full ring-2 ring-blue-400/40 animate-ping" />
@@ -338,7 +341,12 @@ function SearchGroup({ items, adoptedUrls }: { items: ResearchToolResult[]; adop
         })}
       </div>
       {active && (active.results?.length ?? 0) > 0 && (
-        <div className="pl-3 border-l border-border/60 space-y-0.5 animate-in fade-in slide-in-from-top-1 duration-150">
+        <div className="mt-1 rounded-lg border border-border/70 bg-gradient-to-b from-[hsl(var(--surface))] to-[hsl(var(--surface-2))]/60 shadow-soft p-2 space-y-0.5 animate-in fade-in slide-in-from-top-1 duration-150">
+          <div className="flex items-center gap-1.5 px-0.5 pb-1 mb-0.5 border-b border-border/50">
+            <Search className="w-2.5 h-2.5 text-blue-500/70 shrink-0" />
+            <span className="text-[10.5px] text-muted-foreground truncate flex-1 min-w-0">{active.query || active.tool}</span>
+            <span className="text-[10px] tabular-nums text-muted-foreground/70 shrink-0">{active.results!.length} 条</span>
+          </div>
           {active.results!.map((r, i) => {
             const dom = domainOf(r.url);
             const hue = pickHue(dom || r.title || "x");
