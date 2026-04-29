@@ -1,4 +1,4 @@
-"""Quill Backend Main App"""
+"""V-Staffl Backend Main App"""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
     wechat.stop_ilink_poll()
 
 
-app = FastAPI(title="Quill Backend", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="V-Staffl Backend", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

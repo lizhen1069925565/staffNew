@@ -1,4 +1,4 @@
-"""Quill Backend — Skills / 文件上传 / Hermes Agent 对接"""
+"""V-Staffl Backend — Skills / 文件上传 / Hermes Agent 对接"""
 from pathlib import Path
 from typing import Optional
 import os

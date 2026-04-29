@@ -483,7 +483,7 @@ function ChatBubble({
   const [expandedCite, setExpandedCite] = useState<string | null>(null);
   const [metaExpanded, setMetaExpanded] = useState(false);
   const [copied, setCopied] = useState(false);
-  const FB_KEY = `quill.feedback.${msg.id}`;
+  const FB_KEY = `V-Staffl.feedback.${msg.id}`;
   const [feedback, setFeedback] = useState<"up" | "down" | null>(() => {
     try { return (localStorage.getItem(FB_KEY) as "up" | "down" | null) ?? null; } catch { return null; }
   });

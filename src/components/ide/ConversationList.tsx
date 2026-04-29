@@ -42,7 +42,7 @@ function PlatformIcon({ platform }: { platform?: string }) {
     return <Smartphone className="w-3.5 h-3.5 mt-0.5 shrink-0 text-green-500" />;
   if (p.includes("cli") || p.includes("tui"))
     return <Terminal className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted-foreground" />;
-  if (p !== "quill" && p)
+  if (p !== "V-Staffl" && p)
     return <MessageCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-400" />;
   return <MessageCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-primary" />;
 }

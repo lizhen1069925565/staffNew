@@ -74,7 +74,7 @@ export function ChannelsSection({
     setAll([...channels, copy]);
   };
   const testPush = async (c: Channel) => {
-    const r = await dispatchToChannel(c, { title: "测试推送", content: "这是一条来自 Quill 的测试消息。", conversation: "Test" });
+    const r = await dispatchToChannel(c, { title: "测试推送", content: "这是一条来自 V-Staffl 的测试消息。", conversation: "Test" });
     if (r.skipped) toast.warning("已跳过：channel 未启用或未开启自动推送");
     else toast.success(`已推送到 ${c.name}`);
   };
@@ -261,7 +261,7 @@ function EmailFields({ draft, patch }: { draft: Channel; patch: (p: Partial<Chan
       </Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label="发件人地址"><Input value={e.fromAddress} onChange={(ev) => set({ fromAddress: ev.target.value })} className="h-8 text-sm font-mono" placeholder="ai@example.com" /></Field>
-        <Field label="发件人名称"><Input value={e.fromName ?? ""} onChange={(ev) => set({ fromName: ev.target.value })} className="h-8 text-sm" placeholder="Quill AI" /></Field>
+        <Field label="发件人名称"><Input value={e.fromName ?? ""} onChange={(ev) => set({ fromName: ev.target.value })} className="h-8 text-sm" placeholder="V-Staffl AI" /></Field>
       </div>
       <Field label="默认收件人（推送目标）">
         <Input value={e.toAddress} onChange={(ev) => set({ toAddress: ev.target.value })} className="h-8 text-sm font-mono" placeholder="me@example.com" />
@@ -486,7 +486,7 @@ function WeChatScanDialog({
     const token = `qr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
     let scanUrl = "";
     if (variant === "open-web") {
-      scanUrl = `https://open.weixin.qq.com/connect/qrconnect?appid=${channel.wechat?.appId ?? "DEMO_APPID"}&redirect_uri=${encodeURIComponent("https://quill.app/wx/cb")}&response_type=code&scope=snsapi_login&state=${token}`;
+      scanUrl = `https://open.weixin.qq.com/connect/qrconnect?appid=${channel.wechat?.appId ?? "DEMO_APPID"}&redirect_uri=${encodeURIComponent("https://V-Staffl.app/wx/cb")}&response_type=code&scope=snsapi_login&state=${token}`;
     } else {
       const base = (bridgeUrl ?? "https://bridge.openclaw.ai").replace(/\/$/, "");
       scanUrl = `${base}/ilink/bot/get_bot_qrcode?bot_type=${botType}&qrcode=${token}`;
