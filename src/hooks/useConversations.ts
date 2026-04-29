@@ -312,6 +312,43 @@ export function useConversations() {
     }
   }, []);
 
+  // ★ 批量删除会话（勾选删除）
+  const deleteConversations = useCallback(async (ids: string[]) => {
+    const allConvs = [...localConvsRef.current, ...hermesConvsRef.current];
+    // 过滤掉微信会话（不可删除）
+    const deletableIds = ids.filter((id) => {
+      const c = allConvs.find((conv) => conv.id === id);
+      return c && c.platform !== "wechat";
+    });
+    if (deletableIds.length === 0) return;
+
+    const idSet = new Set(deletableIds);
+
+    // Hermes 远程会话：尝试后端删除
+    const hermesIds = deletableIds.filter((id) => {
+      const c = allConvs.find((conv) => conv.id === id);
+      return c?.hermesSessionId;
+    });
+    await Promise.allSettled(hermesIds.map((id) => {
+      const c = allConvs.find((conv) => conv.id === id);
+      return deleteHermesSession(c!.hermesSessionId!);
+    }));
+
+    setHermesConversations((prev) => prev.filter((c) => !idSet.has(c.id)));
+    setLocalConversations((prev) => {
+      const next = prev.filter((c) => !idSet.has(c.id));
+      if (idSet.has(activeIdRef.current)) {
+        setActiveId(next[0]?.id ?? hermesConvsRef.current[0]?.id ?? "");
+      }
+      if (next.length === 0 && hermesConvsRef.current.filter((c) => !idSet.has(c.id)).length === 0) {
+        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "quill" };
+        setActiveId(fresh.id);
+        return [fresh];
+      }
+      return next;
+    });
+  }, []);
+
   const appendMessage = useCallback((msg: ChatMessage) => {
     const currentActiveId = activeIdRef.current;
     // 用 ref 判断当前活跃会话是本地还是 Hermes，避免闭包问题
@@ -395,6 +432,7 @@ export function useConversations() {
     newConversation,
     renameConversation,
     deleteConversation,
+    deleteConversations,
     appendMessage,
     appendMessageTo,
     updateMessage,

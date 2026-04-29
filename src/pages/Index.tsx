@@ -1020,6 +1020,7 @@ const Index = () => {
                   onNewConversation={conv.newConversation}
                   onRenameConversation={conv.renameConversation}
                   onDeleteConversation={conv.deleteConversation}
+                  onDeleteMultipleConversations={conv.deleteConversations}
                   citations={citations}
                   onRemoveCitation={(id) => setCitations((prev) => prev.filter((c) => c.id !== id))}
                   onClearCitations={() => setCitations([])}

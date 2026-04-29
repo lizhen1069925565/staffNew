@@ -48,6 +48,7 @@ interface Props {
   onNewConversation: () => void;
   onRenameConversation: (id: string, title: string) => void;
   onDeleteConversation: (id: string) => void;
+  onDeleteMultipleConversations?: (ids: string[]) => void;
   citations: Citation[];
   onRemoveCitation: (id: string) => void;
   onClearCitations: () => void;
@@ -231,6 +232,7 @@ export function AIPanel(props: Props) {
               onNew={() => { props.onNewConversation(); }}
               onRename={props.onRenameConversation}
               onDelete={props.onDeleteConversation}
+              onDeleteMultiple={props.onDeleteMultipleConversations}
             />
           </div>
         )}
