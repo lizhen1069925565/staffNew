@@ -219,16 +219,16 @@ function OutcomeText({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
   const long = text.length > 48;
   return (
-    <div className="ml-[3px] pl-2 pr-1 text-[11px] text-emerald-800/90 leading-snug border-l-2 border-emerald-300/70 bg-emerald-50/40 rounded-r-md py-1">
+    <div className="ml-[3px] pl-2 pr-1 text-[10.5px] text-muted-foreground leading-snug border-l border-border/70 py-0.5">
       <div className="flex items-start gap-2">
         <p className={cn("flex-1 min-w-0", !expanded && "line-clamp-2")}>
-          <span className="text-emerald-500 mr-1">↳</span>{text}
+          <span className="text-muted-foreground/50 mr-1">↳</span>{text}
         </p>
         {long && (
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="shrink-0 text-[10px] px-1.5 py-[1px] rounded text-emerald-700/80 hover:text-emerald-900 hover:bg-emerald-100/70 transition-colors"
+            className="shrink-0 text-[10px] px-1.5 py-[1px] rounded text-muted-foreground/70 hover:text-foreground hover:bg-muted/60 transition-colors"
           >
             {expanded ? "收起" : "展开"}
           </button>
