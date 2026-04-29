@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { ChatMessage, Conversation } from "@/data/mock";
-import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, type HermesSession, type HermesSessionMessage } from "@/lib/api";
+import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, type HermesSession, type HermesSessionMessage } from "@/lib/api";
 
 const KEY = "quill.conversations.v1";
 const ACTIVE_KEY = "quill.conversations.active";
@@ -25,14 +25,15 @@ function saveHermesMessageCache(cache: Record<string, ChatMessage[]>) {
 function hermesSessionToConversation(s: HermesSession): Conversation {
   const ts = s.updated_at ? new Date(s.updated_at).getTime() : Date.now();
   const createdTs = s.created_at ? new Date(s.created_at).getTime() : ts;
+  const isWechat = s.platform === "wechat";
   return {
-    id: `hermes-${s.id}`,
-    title: s.title ?? s.id,
+    id: isWechat ? `hermes-weixin-${s.id}` : `hermes-${s.id}`,
+    title: isWechat ? "微信会话" : (s.title ?? s.id),
     messages: [], // 消息懒加载
     createdAt: createdTs,
-    updatedAt: ts,
-    platform: s.platform ?? "hermes",
-    hermesSessionId: s.id,
+    updatedAt: typeof s.last_active === "number" && s.last_active > 0 ? s.last_active * 1000 : ts,
+    platform: isWechat ? "wechat" : (s.platform ?? "hermes"),
+    hermesSessionId: isWechat ? "weixin-persist" : s.id,
   };
 }
 
@@ -136,9 +137,20 @@ export function useConversations() {
   // ─── Hermes 会话同步 ───
   const syncHermesSessions = useCallback(async () => {
     try {
-      const sessions = await fetchHermesSessions();
+      // 同时拉取 Hermes 会话和微信会话
+      const [sessions, wechatData] = await Promise.all([
+        fetchHermesSessions().catch(() => []),
+        fetchWechatSessions().catch(() => ({ sessions: [], weixin_connected: false, ilink_poll_running: false })),
+      ]);
+
+      // 合并 Hermes 会话 + 微信会话
+      const allSessions: HermesSession[] = [
+        ...sessions,
+        ...wechatData.sessions,
+      ];
+
       // 过滤掉 Quill 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
-      const filtered = sessions.filter((s: HermesSession) => {
+      const filtered = allSessions.filter((s: HermesSession) => {
         const title = (s.title ?? "").toLowerCase();
         const id = (s.id ?? "").toLowerCase();
         return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("quill-") && !id.startsWith("quill-");
@@ -148,7 +160,7 @@ export function useConversations() {
       const cached = loadHermesMessageCache();
       setHermesConversations((prev) => {
         return convs.map((nc) => {
-          const existing = prev.find((oc) => oc.hermesSessionId === nc.hermesSessionId);
+          const existing = prev.find((oc) => oc.id === nc.id);
           if (existing && existing.messages.length > 0) {
             return { ...nc, messages: existing.messages };
           }
@@ -174,8 +186,38 @@ export function useConversations() {
   }, [syncHermesSessions]);
 
   // 加载 Hermes 会话的消息历史（增量合并，不覆盖前端已有消息）
+  // ★ 微信会话使用 wechatSyncMessages 替代 fetchHermesSessionMessages
   const loadHermesMessages = useCallback(async (sessionId: string): Promise<ChatMessage[]> => {
     try {
+      const isWeixin = sessionId === "weixin-persist";
+
+      if (isWeixin) {
+        // ★ 微信会话：从自建 iLink 消息存储拉取
+        const result = await wechatSyncMessages(0, 100);
+        const chatMsgs: ChatMessage[] = result.messages.map((m) => {
+          const role = m.role === "user" ? "user" as const : m.role === "assistant" ? "assistant" as const : "system" as const;
+          return {
+            id: String(m.id),
+            role,
+            content: m.content ?? "",
+            time: (m as any).ts_num
+              ? new Date((m as any).ts_num * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              : "",
+          };
+        });
+        setHermesConversations((prev) =>
+          prev.map((c) => {
+            if (c.hermesSessionId !== sessionId) return c;
+            const existingIds = new Set(c.messages.map(m => String(m.id)));
+            const toAdd = chatMsgs.filter(m => !existingIds.has(String(m.id)));
+            if (toAdd.length === 0) return c;
+            return { ...c, messages: [...c.messages, ...toAdd] };
+          })
+        );
+        return chatMsgs;
+      }
+
+      // 普通 Hermes 会话
       const msgs = await fetchHermesSessionMessages(sessionId);
       const chatMsgs = msgs.map(hermesMessageToChatMessage);
       // ★ 增量合并：只追加后端返回的新消息，不覆盖前端已有消息
@@ -204,6 +246,7 @@ export function useConversations() {
   }, [conversations, loadHermesMessages]);
 
   // 定时刷新当前活跃的 Hermes 会话消息
+  // ★ 微信会话使用 wechatSyncMessages 增量同步
   useEffect(() => {
     if (!active?.hermesSessionId) return;
     // 如果消息为空，立即加载
@@ -212,7 +255,7 @@ export function useConversations() {
     }
     const interval = setInterval(() => {
       loadHermesMessages(active.hermesSessionId!);
-    }, 10000);
+    }, active.hermesSessionId === "weixin-persist" ? 5000 : 10000); // 微信会话5秒轮询，其他10秒
     return () => clearInterval(interval);
   }, [active?.hermesSessionId, active?.messages.length, loadHermesMessages]);
 
@@ -236,8 +279,11 @@ export function useConversations() {
   }, []);
 
   const deleteConversation = useCallback(async (id: string) => {
-    // 如果是 Hermes 远程会话，调用后端删除
+    // ★ 微信会话不可删除
     const conv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === id);
+    if (conv?.platform === "wechat") return;
+
+    // 如果是 Hermes 远程会话，调用后端删除
     if (conv?.hermesSessionId) {
       try {
         await deleteHermesSession(conv.hermesSessionId);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Search, MessageCircle, Trash2, Check, X, Pencil, Smartphone, Terminal, AlertTriangle } from "lucide-react";
+import { Plus, Search, MessageCircle, Trash2, Check, X, Pencil, Smartphone, Terminal, AlertTriangle, Wifi } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "@/data/mock";
 import {
@@ -35,6 +35,8 @@ function fmtTime(ts: number) {
 /* ─── 平台图标 ─── */
 function PlatformIcon({ platform }: { platform?: string }) {
   const p = (platform ?? "").toLowerCase();
+  if (p === "wechat" || p.includes("微信"))
+    return <Smartphone className="w-3.5 h-3.5 mt-0.5 shrink-0 text-green-500" />;
   if (p.includes("wechat") || p.includes("微信") || p.includes("clawbot"))
     return <Smartphone className="w-3.5 h-3.5 mt-0.5 shrink-0 text-green-500" />;
   if (p.includes("cli") || p.includes("tui"))
@@ -52,7 +54,12 @@ export function ConversationList({ conversations, activeId, onSelect, onNew, onR
 
   const filtered = conversations
     .filter((c) => !q || c.title.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+    .sort((a, b) => {
+      // ★ 微信会话置顶
+      if (a.platform === "wechat" && b.platform !== "wechat") return -1;
+      if (a.platform !== "wechat" && b.platform === "wechat") return 1;
+      return b.updatedAt - a.updatedAt;
+    });
 
   return (
     <div className="flex flex-col h-full">
@@ -81,6 +88,7 @@ export function ConversationList({ conversations, activeId, onSelect, onNew, onR
           const active = c.id === activeId;
           const editing = editingId === c.id;
           const preview = c.messages[c.messages.length - 1]?.content?.slice(0, 40) ?? "暂无消息";
+          const isWechat = c.platform === "wechat";
           return (
             <div
               key={c.id}
@@ -111,14 +119,21 @@ export function ConversationList({ conversations, activeId, onSelect, onNew, onR
                   ) : (
                     <>
                       <div className="flex items-center justify-between gap-1">
-                        <div className="text-xs font-medium truncate">{c.title}</div>
+                        <div className="text-xs font-medium truncate flex items-center gap-1">
+                          {c.title}
+                          {isWechat && (
+                            <span className="text-[8px] px-1 py-0.5 rounded border border-green-300 text-green-600 flex items-center gap-0.5">
+                              <Wifi className="w-2 h-2" /> 同步
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[10px] text-subtle shrink-0">{fmtTime(c.updatedAt)}</span>
                       </div>
                       <div className="text-[11px] text-muted-foreground truncate mt-0.5">{preview}</div>
                     </>
                   )}
                 </div>
-                {!editing && (
+                {!editing && !isWechat && (
                   <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition-opacity">
                     <button
                       onClick={(e) => { e.stopPropagation(); setEditingId(c.id); setDraft(c.title); }}

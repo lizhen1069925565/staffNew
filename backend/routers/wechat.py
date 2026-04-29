@@ -444,23 +444,36 @@ async def wechat_qrcode_status(qrcode: str):
 
 @router.get("/api/wechat/sessions")
 async def wechat_sessions():
-    """返回自建 iLink 长轮询的微信会话列表
+    """返回自建 iLink 长轮询的微信会话列表（与 Hermes session 格式兼容）
 
     Hermes Dashboard 中 weixin 已 disconnected，前端需要从自建接口获取微信会话。
+    返回格式与 Hermes /api/hermes/dashboard/sessions 一致，便于前端统一处理。
     """
     user_id = _ilink_state.get("user_id", "")
     if not user_id:
         return {"sessions": [], "weixin_connected": False}
 
-    # 构造虚拟微信会话
+    # 计算数字时间戳
+    last_ts = _ilink_messages[-1].get("timestamp", "") if _ilink_messages else ""
+    last_active_num = 0
+    if last_ts:
+        try:
+            last_active_num = datetime.datetime.fromisoformat(last_ts).timestamp()
+        except Exception:
+            pass
+
+    # 构造与 Hermes session 格式兼容的微信会话
     session = {
         "id": user_id,
         "source": "weixin",
-        "platform": "weixin",
-        "title": "微信对话",
+        "platform": "wechat",
+        "title": "微信会话",
         "preview": _ilink_messages[-1]["content"][:40] if _ilink_messages else "",
-        "updated_at": _ilink_messages[-1]["timestamp"] if _ilink_messages else None,
-        "last_active": _ilink_messages[-1]["timestamp"] if _ilink_messages else None,
+        "message_count": len(_ilink_messages),
+        "updated_at": last_ts,
+        "last_active": last_active_num,
+        "created_at": _ilink_messages[0].get("timestamp", "") if _ilink_messages else None,
+        "is_live": True,
     }
     return {
         "sessions": [session],
@@ -606,9 +619,10 @@ async def wechat_direct_send(body: dict):
     if not text:
         return {"ok": False, "error": "text 或 message 不能为空"}
     result = await _ilink_send_message(text)
-    # ★ 存储推送的 AI 回复消息
-    if result.get("ok"):
-        _add_ilink_message("assistant", text, from_user=_ilink_state.get("user_id", ""))
+    # ★ 不再存储推送的 AI 回复到 _ilink_messages
+    #    网页端的 AI 回复已由前端本地状态管理（onDone 追加），
+    #    若再存入同步库会导致前端 sync 轮询拉回同一条消息（ID 不同，去重失败），
+    #    造成网页端 AI 回复重复显示。
     return result
 
 
