@@ -277,13 +277,15 @@ export async function hermesModels(): Promise<{ object: string; data: HermesMode
 }
 
 /** 非流式聊天 — 返回完整响应 */
-export async function hermesChat(messages: Array<{ role: string; content: string }>, options?: { model?: string; conversation?: string }): Promise<HermesChatResponse> {
+export async function hermesChat(messages: Array<{ role: string; content: string }>, options?: { model?: string; conversation?: string; workspace?: string; doc_path?: string }): Promise<HermesChatResponse> {
   const body: Record<string, unknown> = {
     model: options?.model ?? "hermes-agent",
     messages,
     stream: false,
   };
   if (options?.conversation) body.conversation = options.conversation;
+  if (options?.workspace) body.workspace = options.workspace;
+  if (options?.doc_path) body.doc_path = options.doc_path;
   return request("/api/hermes/chat", {
     method: "POST",
     body: JSON.stringify(body),
@@ -296,7 +298,7 @@ export async function hermesChatStream(
   onChunk: (text: string) => void,
   onDone: (fullText: string) => void,
   onError: (err: Error) => void,
-  options?: { model?: string; signal?: AbortSignal; conversation?: string },
+  options?: { model?: string; signal?: AbortSignal; conversation?: string; workspace?: string; doc_path?: string },
 ): Promise<void> {
   const body: Record<string, unknown> = {
       model: options?.model ?? "hermes-agent",
@@ -307,6 +309,8 @@ export async function hermesChatStream(
   if (options?.conversation) {
     body.conversation = options.conversation;
   }
+  if (options?.workspace) body.workspace = options.workspace;
+  if (options?.doc_path) body.doc_path = options.doc_path;
   const res = await fetch(`${API_BASE}/api/hermes/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

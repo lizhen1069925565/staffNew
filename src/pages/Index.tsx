@@ -23,7 +23,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, fetchWorkspaceContext, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, type Template, type QuestData } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, type Template, type QuestData } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -40,20 +40,6 @@ function findDoc(tree: DocNode[], id: string): DocNode | null {
   return null;
 }
 
-/** 将目录树扁平化为文件列表字符串，用于 AI 上下文 */
-function flattenTreeForContext(tree: DocNode[], prefix = ""): string[] {
-  const result: string[] = [];
-  for (const n of tree) {
-    const path = prefix ? `${prefix}/${n.name}` : n.name;
-    if (n.type === "folder") {
-      result.push(`📁 ${path}/`);
-      if (n.children) result.push(...flattenTreeForContext(n.children, path));
-    } else {
-      result.push(`📄 ${path}`);
-    }
-  }
-  return result;
-}
 
 function updateDoc(tree: DocNode[], id: string, content: string): DocNode[] {
   return tree.map((n) => {
@@ -347,48 +333,17 @@ const Index = () => {
     toast(`AI 正在${labels[action] ?? "处理"}…`, { description: selection ? `「${selection.slice(0, 32)}${selection.length > 32 ? "…" : ""}」` : "已附加当前文档为上下文" });
 
     try {
-      const systemParts: string[] = [];
-      // 注入已启用的 Skills：以 enabled 字段为唯一判断标准（规范：meta.json enabled=true 才注入）
-      const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
-      if (enabledSkills.length > 0) {
-        const skillTexts = enabledSkills.map((s) => {
-          const trigger = s.trigger ? ` (触发词：/${s.trigger})` : "";
-          const desc = s.description ? `\n描述：${s.description}` : "";
-          const instructions = s.instructions ?? s.prompt ?? "";
-          return `--- Skill: ${s.name}${trigger}${desc}\n${instructions}`;
-        });
-        systemParts.push(`你可以使用以下 Skills，当用户意图匹配时自动调用：\n${skillTexts.join("\n\n")}`);
-      }
-      // 注入已启用的自定义 Tools 到 system prompt
-      const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
-      console.log("🛠️ [AI操作] 可用 Tools:", [...BUILTIN_TOOLS.filter((t) => t.enabled !== false).map((t) => t.name), ...enabledTools.map((t) => t.name)]);
-      if (enabledTools.length > 0) {
-        // 原生工具（无 instructions）用 • 列表；REST MCP 工具用 bash 命令参考格式
-        const nativeTexts = enabledTools
-          .filter((t) => !t.instructions)
-          .map((t) => {
-            const desc = t.description ? `\n触发条件：${t.description}` : "";
-            return `• ${t.name}${desc}`;
-          });
-        const mcpTexts = enabledTools
-          .filter((t) => t.instructions)
-          .map((t) => `【bash 调用】${t.description || t.name}\n${t.instructions}`);
-        const allTexts = [...nativeTexts, ...mcpTexts];
-        systemParts.push(
-          `【行为规则 - 工具使用】\n` +
-          `你必须主动判断并使用以下能力，不要等待用户提示。当用户问题符合触发条件时，立即执行对应操作。\n\n` +
-          allTexts.join("\n\n")
-        );
-      }
+      // ★ system prompt（skills/tools）由后端 hermes_chat 端点自动注入
       const messages: Array<{ role: string; content: string }> = [];
-      if (systemParts.length > 0) {
-        messages.push({ role: "system", content: systemParts.join("\n\n") });
-      }
       messages.push({
         role: "user",
         content: `请对以下内容执行「${labels[action] ?? action}」操作：\n\n${selection || activeDoc.content || ""}`,
       });
-      const result = await hermesChat(messages, { conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}` });
+      const result = await hermesChat(messages, {
+        conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`,
+        workspace: currentWs,
+        doc_path: activeDoc.workspacePath,
+      });
       const replyText = result.choices?.[0]?.message?.content ?? "";
       const before = activeDoc.content ?? "";
       const after = before + "\n\n" + replyText;
@@ -451,88 +406,40 @@ const Index = () => {
       }
     }
     history.push({ role: "user", content: userContent });
-    // 构造 system prompt：文档上下文 + 工作区检索 + 已启用 skills
+    // ★ system prompt 只传工作空间路径和 skills 路径，文件内容由后端 hermes_chat 读取并注入
     const systemParts: string[] = [];
-    if (activeDoc?.content) {
-      systemParts.push(`当前文档「${activeDoc.name}」内容：\n${activeDoc.content}`);
+    // 当前文档上下文：只传路径，内容由后端根据 doc_path 读取
+    if (activeDoc?.workspacePath) {
+      systemParts.push(`当前打开文档路径：${activeDoc.workspacePath}`);
     }
-    // 工作区上下文：有工作区时默认注入完整文件内容
+    // 工作区路径提示（不再读文件全文，由后端 fetchWorkspaceContext 等效逻辑读取）
     if (tree.length > 0) {
-      const wsIntro = `【重要】用户在 Quill 工作区「${currentWs}」中管理文件，以下是工作区中所有已加载的文件内容。这些文件内容已经直接提供在你的上下文中，当用户问到工作区文件时，请直接从下方内容中查找和引用，不要尝试使用任何文件系统工具去查找或读取文件。工作区文件不在你的本地文件系统中。`;
-      try {
-        const ctxData = await fetchWorkspaceContext(currentWs);
-        if (ctxData.files.length > 0) {
-          const wsFiles = ctxData.files.map((f) => {
-            const trunc = f.truncated ? `\n... (共 ${f.totalLines} 行，已截断)` : "";
-            return `--- ${f.path} ---\n${f.content}${trunc}`;
-          }).join("\n\n");
-          systemParts.push(`${wsIntro}\n\n${wsFiles}`);
-        } else {
-          // 文件内容为空时仍告知 Agent 工作区存在
-          systemParts.push(wsIntro);
-        }
-      } catch {
-        systemParts.push(wsIntro);
-      }
-      // 工作区目录结构概览
-      const fileListing = flattenTreeForContext(tree);
-      if (fileListing.length > 0) {
-        systemParts.push(`当前工作区完整文件列表：\n${fileListing.join("\n")}`);
-      }
+      systemParts.push(`当前工作区：${currentWs}（文件内容已由后端注入上下文）`);
     }
-    // 注入已启用的 Skills：以 enabled 字段为唯一判断标准（规范：meta.json enabled=true 才注入）
-    // ── DEBUG ──────────────────────────────────────────────────────────────
-    // console.group("📚 [sendChat] Skills 状态");
-    // console.log("全部 skills:", agentConfig.skills.map((s) => ({ id: s.id, name: s.name, enabled: s.enabled, source: s.source?.kind })));
-    // console.log("activeAgent.skillIds:", activeAgent?.skillIds ?? "(无限制，已改为只看 enabled)");
-    // ───────────────────────────────────────────────────────────────────────
+    // Skills 路径提示（不再读 instructions 全文，由后端从 data/skills/*/meta.json 读取）
     const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
-    // console.log("注入的 enabledSkills:", enabledSkills.map((s) => ({ id: s.id, name: s.name })));
-    // console.groupEnd();
     if (enabledSkills.length > 0) {
-      const skillTexts = enabledSkills.map((s) => {
-        const trigger = s.trigger ? `\n触发词：/${s.trigger}` : "";
-        const desc = s.description ? `\n描述：${s.description}` : "";
-        const instructions = s.instructions ?? s.prompt ?? "";
-        return `--- Skill: ${s.name}${trigger}${desc}\n${instructions}`;
-      });
-      systemParts.push(
-        `【Skill 调用规则】\n` +
-        `1. 当用户消息包含触发词 "/xxx" 时，你必须先执行对应 Skill，再给出最终回答。\n` +
-        `2. 当用户意图明显匹配某个 Skill 的描述时，你也应该调用该 Skill。\n` +
-        `3. 调用 Skill 时，严格按照 Skill 的 instructions 步骤执行。\n\n` +
-        `可用 Skills：\n${skillTexts.join("\n\n")}`
-      );
+      const skillNames = enabledSkills.map((s) => `${s.name}${s.trigger ? ` (/${s.trigger})` : ""}`).join(", ");
+      systemParts.push(`已启用 Skills：${skillNames}（指令已由后端注入上下文）`);
       // 检测用户输入是否匹配某个 trigger，匹配时主动注入 skill 指令
       const matchedSkill = enabledSkills.find((s) => s.trigger && text.trim().startsWith(`/${s.trigger}`));
       if (matchedSkill) {
         const skillInstruction = matchedSkill.instructions ?? matchedSkill.prompt ?? "";
         userContent = `【调用 Skill：${matchedSkill.name}】\n${skillInstruction}\n\n用户输入：${text}`;
+        // 更新 history 中最后一条 user message
+        history[history.length - 1] = { role: "user", content: userContent };
       }
     }
-    // 注入已启用的自定义 Tools 到 system prompt
+    // Tools 路径提示
     const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
     console.log("🛠️ [sendChat] 可用 Tools:", [...BUILTIN_TOOLS.filter((t) => t.enabled !== false).map((t) => t.name), ...enabledTools.map((t) => t.name)]);
     if (enabledTools.length > 0) {
-      const nativeTexts = enabledTools
-        .filter((t) => !t.instructions)
-        .map((t) => {
-          const desc = t.description ? `\n触发条件：${t.description}` : "";
-          return `• ${t.name}${desc}`;
-        });
-      const mcpTexts = enabledTools
-        .filter((t) => t.instructions)
-        .map((t) => `【bash 调用】${t.description || t.name}\n${t.instructions}`);
-      const allTexts = [...nativeTexts, ...mcpTexts];
-      systemParts.push(
-        `【行为规则 - 工具使用】\n` +
-        `你必须主动判断并使用以下能力，不要等待用户提示。当用户问题符合触发条件时，立即执行对应操作。\n\n` +
-        allTexts.join("\n\n")
-      );
+      const toolNames = enabledTools.map((t) => t.name).join(", ");
+      systemParts.push(`已启用 Tools：${toolNames}（指令已由后端注入上下文）`);
     }
     if (systemParts.length > 0) {
       const systemContent = systemParts.join("\n\n");
-      console.log("📤 [sendChat] system prompt:\n", systemContent);
+      console.log("📤 [sendChat] system prompt (前端部分):\n", systemContent);
       history.unshift({ role: "system", content: systemContent });
     }
 
@@ -605,7 +512,7 @@ const Index = () => {
           setStreamingContent(null);
           toast.error("Hermes 请求失败");
         },
-        { signal: abort.signal, conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}` },
+        { signal: abort.signal, conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`, workspace: currentWs, doc_path: activeDoc?.workspacePath },
       );
     } catch (err) {
       if (abortedRef.current) {
