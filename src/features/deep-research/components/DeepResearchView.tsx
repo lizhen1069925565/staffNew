@@ -243,18 +243,17 @@ function PlanLine({ plan, title = "研究计划" }: { plan: DeepResearchState["p
   const total = plan.subtasks.length;
   const done = plan.subtasks.filter((s) => s.state === "done").length;
   return (
-    <div className="rounded-lg border border-border/60 bg-gradient-to-br from-slate-50/80 to-white shadow-[0_1px_0_rgba(0,0,0,0.02)] overflow-hidden">
-      {/* header */}
-      <div className="flex items-center gap-2 px-2.5 py-1.5 border-b border-border/40 bg-white/60">
-        <span className="w-1 h-3.5 rounded-sm bg-gradient-to-b from-indigo-400 to-blue-500" />
+    <div className="space-y-1">
+      {/* header — inline, no card */}
+      <div className="flex items-center gap-1.5 text-[12px]">
         <Target className="w-3 h-3 text-indigo-500/80 shrink-0" />
-        <span className="text-[12px] font-medium text-foreground/90 truncate flex-1 min-w-0">{title}</span>
-        <span className="text-[10px] tabular-nums text-muted-foreground shrink-0">
-          {done}<span className="text-muted-foreground/60">/{total}</span>
+        <span className="font-medium text-foreground/85 truncate">{title}</span>
+        <span className="text-[10.5px] tabular-nums text-muted-foreground">
+          {done}<span className="text-muted-foreground/50">/{total}</span>
         </span>
       </div>
       {/* subtasks */}
-      <ul className="px-2.5 py-1.5 space-y-1">
+      <ul className="space-y-1">
         {plan.subtasks.map((st) => {
           const isDone = st.state === "done";
           const isRunning = st.state === "in_progress";
@@ -302,15 +301,17 @@ function SearchGroup({ items, adoptedUrls }: { items: ResearchToolResult[]; adop
   );
   const active = items.find((t) => t.id === openId);
   return (
-    <div className="rounded-lg border border-border/60 bg-white/60 overflow-hidden">
-      <div className="flex items-center gap-2 px-2.5 py-1.5 border-b border-border/40">
+    <div className="space-y-1">
+      {/* header — inline */}
+      <div className="flex items-center gap-1.5 text-[12px]">
         <Search className="w-3 h-3 text-blue-500/80 shrink-0" />
-        <span className="text-[12px] font-medium text-foreground/85">检索 · {items.length}</span>
-        <span className="text-[10px] tabular-nums text-muted-foreground ml-auto">
-          {totalResults} 条 · 采 <span className="text-emerald-600 font-medium">{totalAdopted}</span>
+        <span className="font-medium text-foreground/85">检索</span>
+        <span className="text-[10.5px] tabular-nums text-muted-foreground">
+          {items.length} 组 · {totalResults} 条 · 采 <span className="text-emerald-600 font-medium">{totalAdopted}</span>
         </span>
       </div>
-      <div className="px-2 py-1.5 flex flex-wrap gap-1">
+      {/* query chips — flat */}
+      <div className="flex flex-wrap gap-1">
         {items.map((tc) => {
           const cnt = tc.results?.length ?? 0;
           const adopted = (tc.results ?? []).filter((r) => r.url && adoptedUrls.has(r.url)).length;
@@ -321,10 +322,10 @@ function SearchGroup({ items, adoptedUrls }: { items: ResearchToolResult[]; adop
               type="button"
               onClick={() => setOpenId(isOpen ? null : tc.id)}
               className={cn(
-                "max-w-full inline-flex items-center gap-1 px-1.5 py-[2px] rounded-md text-[11px] border transition-colors",
+                "max-w-full inline-flex items-center gap-1 px-1.5 py-[1px] rounded text-[11px] transition-colors",
                 isOpen
-                  ? "border-blue-300 bg-blue-50 text-blue-700"
-                  : "border-border/60 bg-muted/40 text-foreground/75 hover:border-blue-200 hover:bg-blue-50/60",
+                  ? "text-blue-700 bg-blue-50"
+                  : "text-foreground/70 hover:text-blue-700 hover:bg-blue-50/60",
               )}
               title={tc.query}
             >
@@ -337,7 +338,7 @@ function SearchGroup({ items, adoptedUrls }: { items: ResearchToolResult[]; adop
         })}
       </div>
       {active && (active.results?.length ?? 0) > 0 && (
-        <div className="border-t border-border/40 px-2.5 py-1.5 space-y-0.5 bg-slate-50/40 animate-in fade-in slide-in-from-top-1 duration-150">
+        <div className="pl-3 border-l border-border/60 space-y-0.5 animate-in fade-in slide-in-from-top-1 duration-150">
           {active.results!.map((r, i) => {
             const dom = domainOf(r.url);
             const hue = pickHue(dom || r.title || "x");
