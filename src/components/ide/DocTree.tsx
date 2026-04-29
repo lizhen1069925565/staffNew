@@ -280,7 +280,7 @@ function DirectoryPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-4xl w-full max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Import className="w-4 h-4" /> 导入到工作区
@@ -327,15 +327,15 @@ function DirectoryPickerDialog({
 
           {/* 选中预览 */}
           <div className="border border-border rounded-md bg-[hsl(var(--surface-2))]">
-            <div className="px-3 h-8 flex items-center justify-between border-b border-border text-xs">
-              <span className="text-muted-foreground">
+            <div className="px-3 h-8 flex items-center justify-between border-b border-border text-xs min-w-0">
+              <span className="text-muted-foreground min-w-0 truncate">
                 {picked.length === 0 ? (
                   "尚未选择"
                 ) : (
                   <>
                     已选择 <span className="text-foreground font-medium">{picked.length}</span> 项
                     <span className="text-muted-foreground"> · {formatSize(totalSize)}</span>
-                    {rootName && <> · 来自 <span className="text-foreground font-mono">{rootName}/</span></>}
+                    {rootName && <> · 来自 <span className="text-foreground font-mono truncate max-w-[120px] inline-block align-bottom">{rootName}</span>/</>}
                   </>
                 )}
               </span>
@@ -348,7 +348,7 @@ function DirectoryPickerDialog({
                 </button>
               )}
             </div>
-            <ScrollArea className="h-[200px]">
+            <div className="max-h-[40vh] overflow-y-auto overflow-x-hidden">
               {picked.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-[200px] text-[11px] text-muted-foreground gap-1">
                   <Folder className="w-5 h-5 opacity-40" />
@@ -359,7 +359,7 @@ function DirectoryPickerDialog({
                   {picked.map((it, idx) => (
                     <div
                       key={`${it.relpath}-${idx}`}
-                      className="group flex items-center gap-2 px-3 py-1 text-xs hover:bg-[hsl(var(--surface-3))]"
+                      className="group flex items-center gap-2 px-3 py-1 text-xs hover:bg-[hsl(var(--surface-3))] min-w-0"
                     >
                       <FileIcon className="w-3 h-3 text-muted-foreground shrink-0" />
                       <span className="truncate font-mono text-[11px] flex-1" title={it.relpath}>
@@ -380,11 +380,11 @@ function DirectoryPickerDialog({
                   ))}
                 </div>
               )}
-            </ScrollArea>
+            </div>
           </div>
 
           {/* 操作 */}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 shrink-0">
             <Button
               size="sm"
               variant="ghost"
@@ -401,7 +401,7 @@ function DirectoryPickerDialog({
             </Button>
           </div>
 
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-[10px] text-muted-foreground shrink-0">
             选择文件夹时会保留目录结构 · 单文件最大 100MB
           </p>
         </div>
