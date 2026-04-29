@@ -217,20 +217,23 @@ function StageSection({
 /* ─── small leaves ─────────────────────────────────────── */
 function OutcomeText({ text }: { text: string }) {
   const [expanded, setExpanded] = useState(false);
+  const long = text.length > 48;
   return (
-    <div className="ml-[3px] pl-2 text-[11px] text-emerald-700/85 leading-snug border-l border-emerald-200/70 space-y-0.5">
-      <p className={cn(!expanded && "line-clamp-2")}>
-        ↳ {text}
-      </p>
-      {text.length > 48 && (
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="text-[10.5px] text-muted-foreground hover:text-foreground/80 transition-colors"
-        >
-          {expanded ? "收起" : "展开"}
-        </button>
-      )}
+    <div className="ml-[3px] pl-2 pr-1 text-[11px] text-emerald-800/90 leading-snug border-l-2 border-emerald-300/70 bg-emerald-50/40 rounded-r-md py-1">
+      <div className="flex items-start gap-2">
+        <p className={cn("flex-1 min-w-0", !expanded && "line-clamp-2")}>
+          <span className="text-emerald-500 mr-1">↳</span>{text}
+        </p>
+        {long && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="shrink-0 text-[10px] px-1.5 py-[1px] rounded text-emerald-700/80 hover:text-emerald-900 hover:bg-emerald-100/70 transition-colors"
+          >
+            {expanded ? "收起" : "展开"}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
