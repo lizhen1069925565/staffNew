@@ -160,7 +160,22 @@ def _init_ilink_state_from_hermes():
                 sync = json.loads(r3.stdout.strip())
                 _ilink_state["get_updates_buf"] = sync.get("get_updates_buf", "")
 
-        print(f"[ilink] Initialized: bot_id={_ilink_state['bot_id']} user_id={_ilink_state['user_id']} buf_len={len(_ilink_state.get('get_updates_buf',''))}")
+        # ★ 从 WSL context-tokens.json 读取最新的 context_token（覆盖本地旧值）
+        ctx_tokens_name = bot_json_name.replace(".json", ".context-tokens.json")
+        r4 = subprocess.run(
+            ["wsl", "--", "bash", "-c", "cat $HOME/.hermes/weixin/accounts/" + ctx_tokens_name],
+            capture_output=True, text=True, timeout=5,
+        )
+        if r4.stdout.strip():
+            try:
+                ctx_tokens = json.loads(r4.stdout.strip())
+                if ctx_tokens:
+                    _ilink_state["context_tokens"] = ctx_tokens
+                    print(f"[ilink] Loaded context_tokens from WSL: {list(ctx_tokens.keys())}")
+            except Exception:
+                pass
+
+        print(f"[ilink] Initialized: bot_id={_ilink_state['bot_id']} user_id={_ilink_state['user_id']} buf_len={len(_ilink_state.get('get_updates_buf',''))} ctx_keys={list(_ilink_state.get('context_tokens',{}).keys())}")
     except Exception as e:
         print(f"[ilink init error] {e}")
 
@@ -317,12 +332,10 @@ async def _ilink_poll_loop():
                             print(f"[ilink poll #{_poll_iteration}] Hermes AI choices={len(choices)} finish_reason={choices[0].get('finish_reason') if choices else 'N/A'}")
                             ai_reply = choices[0].get("message", {}).get("content", "") if choices else ""
                             if ai_reply:
-                                # ★ 存储 AI 回复
+                                # ★ 存储 AI 回复（Hermes 已配置 Weixin 平台，会自动推送到微信，
+                                #   后端无需再手动调用 _ilink_send_message，避免重复回复）
                                 _add_ilink_message("assistant", ai_reply, from_user=from_user)
-                                # 用刚收到的 context_token 立即推回微信（只推一次！）
-                                print(f"[ilink poll #{_poll_iteration}] ★ Sending to WeChat (once): {ai_reply[:40]}")
-                                result = await _ilink_send_message(ai_reply, context_token=ctx_token, to_user_id=from_user)
-                                print(f"[ilink poll #{_poll_iteration}] Push result: {result}")
+                                print(f"[ilink poll #{_poll_iteration}] Hermes AI reply stored (Weixin outbound handled by Hermes gateway)")
                             else:
                                 print(f"[ilink poll #{_poll_iteration}] Hermes AI returned empty content")
                         else:
