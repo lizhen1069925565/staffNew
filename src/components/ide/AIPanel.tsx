@@ -282,7 +282,10 @@ export function AIPanel(props: Props) {
                 </div>
               </div>
             )}
-            {busy && (props.streamingContent === null || props.streamingContent === undefined) && (
+            {busy && (props.streamingContent === null || props.streamingContent === undefined) && !(() => {
+              const last = [...props.messages].reverse().find((m) => m.role === "assistant");
+              return last?.deepResearch && !last.deepResearch.finished;
+            })() && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
