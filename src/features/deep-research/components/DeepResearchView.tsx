@@ -801,7 +801,12 @@ function ReportBody({
   // 把行内单 \n(连续中文/正文)规范成段落分隔(\n\n),保留已有的双换行与列表/标题/代码块
   const normalized = useMemo(() => {
     if (!text) return "";
-    const lines = text.split("\n");
+    // 1) 把字面量 "\n" / "\r\n" 还原为真实换行
+    const unescaped = text
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t");
+    const lines = unescaped.split("\n");
     const out: string[] = [];
     let inCode = false;
     for (let i = 0; i < lines.length; i++) {
@@ -811,7 +816,6 @@ function ReportBody({
       if (inCode) continue;
       const next = lines[i + 1];
       if (next === undefined) continue;
-      // 仅当当前行非空、下一行非空,且都不像 markdown 块级元素时,补一个空行
       const isBlock = (s: string) =>
         !s.trim() ||
         /^(#{1,6}\s|[-*+]\s|\d+\.\s|>|\||\s{4}|\t|`{3})/.test(s);
