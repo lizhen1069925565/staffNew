@@ -457,7 +457,7 @@ const Index = () => {
           // ★ 如果是微信会话，AI 回复完成后通过自建 iLink Bot 推送到微信
           const lockedConv = conv.conversations.find(c => c.id === lockedConvId);
           if (lockedConv?.platform === "wechat") {
-            fetch("http://localhost:8000/api/wechat/send", {
+            fetch("/api/wechat/send", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ text: fullText }),

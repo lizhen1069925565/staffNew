@@ -22,7 +22,7 @@ export function TemplateList({ onPick }: { onPick: (t: Template) => void }) {
       setTemplates(data);
     } catch (e) {
       console.error("加载模板失败", e);
-      toast.error("加载模板失败", { description: "请确认后端服务已启动 (localhost:8000)" });
+      toast.error("加载模板失败", { description: "请确认后端服务已启动" });
     } finally {
       setLoading(false);
     }

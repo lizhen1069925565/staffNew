@@ -1,9 +1,10 @@
 /**
  * V-Staffl Backend API 客户端
- * 后端地址默认 http://localhost:8000
+ * 使用相对路径，由 nginx 代理 /api 到后端服务
+ * 开发环境下 Vite devServer proxy 负责转发
  */
 
-const API_BASE = "http://localhost:8000";
+const API_BASE = "";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -763,7 +764,7 @@ export function wechatChatToWeixinStream(params: {
   conversation?: string;
   channel_id?: string;
 }): Promise<Response> {
-  return fetch("http://localhost:8000/api/wechat/chat-to-weixin/stream", {
+  return fetch("/api/wechat/chat-to-weixin/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),

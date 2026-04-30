@@ -775,7 +775,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
   const testConnection = async (m: MCPServer) => {
     setTestingId(m.id);
     try {
-      const res = await fetch("http://localhost:8000/api/mcp/test", {
+      const res = await fetch("/api/mcp/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: m.url, transport: m.transport, token: m.token }),

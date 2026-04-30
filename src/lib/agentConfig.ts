@@ -292,7 +292,7 @@ export async function dispatchToChannel(ch: Channel, payload: { title?: string; 
   if (!ch.enabled || !ch.autoPush) return { ok: false, skipped: true as const };
   const formatted = formatForChannel(ch, payload);
   try {
-    const res = await fetch("http://localhost:8000/api/channel/dispatch", {
+    const res = await fetch("/api/channel/dispatch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

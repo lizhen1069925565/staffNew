@@ -435,7 +435,7 @@ function WeChatScanDialog({
   const variant = channel.wechat?.variant ?? "personal-qr";
   const bridgeUrl = channel.wechat?.bridgeUrl;
   const botType = variant === "open-web" ? "open" : "ilink";
-  const API = "http://localhost:8000";
+  const API = "";
 
   const clearTimers = () => {
     if (tickRef.current) window.clearInterval(tickRef.current);
