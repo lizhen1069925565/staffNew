@@ -107,7 +107,8 @@ export async function runDeepResearch(query: string, deps: RunDeepResearchDeps):
         if (planRaw) {
           const planHistory = ref.state.planHistory ?? {};
           const stagePlans = planHistory[stage] ?? [];
-          const existingIdx = stagePlans.findIndex((p) => p.id === planRaw.id);
+          const planKey = (p: ResearchPlan) => p.id || p.name;
+          const existingIdx = stagePlans.findIndex((p) => planKey(p) === planKey(planRaw));
           const nextStagePlans = existingIdx >= 0
             ? stagePlans.map((p, i) => (i === existingIdx ? planRaw : p))
             : [...stagePlans, planRaw];
@@ -125,7 +126,8 @@ export async function runDeepResearch(query: string, deps: RunDeepResearchDeps):
           const currentStage = ref.state.stage !== "pending" ? ref.state.stage : "research";
           const planHistory = ref.state.planHistory ?? {};
           const stagePlans = planHistory[currentStage] ?? [];
-          const existingIdx = stagePlans.findIndex((p) => p.id === plan.id);
+          const planKey = (p: ResearchPlan) => p.id || p.name;
+          const existingIdx = stagePlans.findIndex((p) => planKey(p) === planKey(plan));
           const nextStagePlans = existingIdx >= 0
             ? stagePlans.map((p, i) => (i === existingIdx ? plan : p))
             : [...stagePlans, plan];
