@@ -801,7 +801,12 @@ function ReportBody({
   // 把行内单 \n(连续中文/正文)规范成段落分隔(\n\n),保留已有的双换行与列表/标题/代码块
   const normalized = useMemo(() => {
     if (!text) return "";
-    const lines = text.split("\n");
+    // 1) 把字面量 "\n" / "\r\n" 还原为真实换行
+    const unescaped = text
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t");
+    const lines = unescaped.split("\n");
     const out: string[] = [];
     let inCode = false;
     for (let i = 0; i < lines.length; i++) {
@@ -811,7 +816,6 @@ function ReportBody({
       if (inCode) continue;
       const next = lines[i + 1];
       if (next === undefined) continue;
-      // 仅当当前行非空、下一行非空,且都不像 markdown 块级元素时,补一个空行
       const isBlock = (s: string) =>
         !s.trim() ||
         /^(#{1,6}\s|[-*+]\s|\d+\.\s|>|\||\s{4}|\t|`{3})/.test(s);
@@ -824,59 +828,63 @@ function ReportBody({
 
   const hasCitation = (n: number) => n >= 1 && n <= citations.length;
 
-  // 把 [N] 转成可点击的 span,使用 hover-card 展示详情
+  // 把 [N] / [N,M] / 紧跟在中文或字母/标点后的裸数字 转成可点击的引用角标
   const renderWithCites = (children: React.ReactNode): React.ReactNode => {
     if (typeof children === "string") {
       const parts: React.ReactNode[] = [];
-      const re = /\[(\d+)\]/g;
+      // 匹配 1) [数字(,数字)*]  2) 词尾紧跟的 1-3 位数字(前面是中文/字母/常见标点,且后面不是数字/汉字)
+      const re = /\[(\d+(?:\s*,\s*\d+)*)\]|(?<=[\u4e00-\u9fa5A-Za-z0-9。,;:!?、""'')\]])(\d{1,3})(?![\d\u4e00-\u9fa5])/g;
       let last = 0;
       let m: RegExpExecArray | null;
       let key = 0;
       while ((m = re.exec(children))) {
         if (m.index > last) parts.push(children.slice(last, m.index));
-        const n = parseInt(m[1], 10);
-        if (hasCitation(n)) {
-          const cite = citations[n - 1];
-          parts.push(
-            <HoverCard key={`c-${key++}-${m.index}`} openDelay={80} closeDelay={120}>
-              <HoverCardTrigger asChild>
-                <a
-                  href={cite.url || "#"}
-                  target={cite.url ? "_blank" : undefined}
-                  rel="noreferrer"
-                  className="inline-flex items-center justify-center align-super min-w-[16px] h-[14px] px-1 mx-[1px] rounded text-[10px] font-medium text-blue-700 bg-blue-100/80 hover:bg-blue-200 ring-1 ring-blue-200 no-underline cursor-pointer transition-colors"
-                >
-                  {n}
-                </a>
-              </HoverCardTrigger>
-              <HoverCardContent side="top" className="w-80 p-2.5 text-[11.5px]">
-                <div className="flex items-start gap-1.5 mb-1">
-                  <FileText className="w-3 h-3 text-blue-500 mt-0.5 shrink-0" />
-                  <span className="font-medium text-foreground/90 line-clamp-2">
-                    {cite.title || cite.source || cite.url || `引用 ${n}`}
-                  </span>
-                </div>
-                {cite.content && (
-                  <p className="text-muted-foreground leading-snug line-clamp-5">
-                    {cite.content}
-                  </p>
-                )}
-                {cite.url && (
-                  <a
-                    href={cite.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] text-blue-600 hover:underline"
-                  >
-                    <ExternalLink className="w-2.5 h-2.5" />
-                    {new URL(cite.url).hostname.replace(/^www\./, "")}
-                  </a>
-                )}
-              </HoverCardContent>
-            </HoverCard>,
-          );
-        } else {
+        const raw = m[1] ?? m[2];
+        const nums = raw.split(/\s*,\s*/).map((s) => parseInt(s, 10)).filter(hasCitation);
+        if (nums.length === 0) {
           parts.push(m[0]);
+        } else {
+          nums.forEach((n, i) => {
+            const cite = citations[n - 1];
+            parts.push(
+              <HoverCard key={`c-${key++}-${m!.index}-${i}`} openDelay={80} closeDelay={120}>
+                <HoverCardTrigger asChild>
+                  <a
+                    href={cite.url || "#"}
+                    target={cite.url ? "_blank" : undefined}
+                    rel="noreferrer"
+                    className="text-blue-600 hover:text-blue-700 no-underline cursor-pointer align-super text-[10px] mx-[1px] tabular-nums"
+                  >
+                    [{n}]
+                  </a>
+                </HoverCardTrigger>
+                <HoverCardContent side="top" className="w-96 p-0 text-[12px]">
+                  <div className="px-3 pt-2.5 pb-1.5 border-b border-border/60 flex items-start gap-1.5">
+                    <FileText className="w-3 h-3 text-blue-500 mt-0.5 shrink-0" />
+                    <span className="font-medium text-foreground/90 leading-snug">
+                      [{n}] {cite.title || cite.source || cite.url || `引用 ${n}`}
+                    </span>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto scrollbar-thin px-3 py-2 text-muted-foreground leading-[1.7] whitespace-pre-wrap">
+                    {cite.content || "(无引用摘要)"}
+                  </div>
+                  {cite.url && (
+                    <div className="px-3 py-1.5 border-t border-border/60 bg-[hsl(var(--surface-2))]/40">
+                      <a
+                        href={cite.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:underline"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        {(() => { try { return new URL(cite.url!).hostname.replace(/^www\./, ""); } catch { return cite.url; } })()}
+                      </a>
+                    </div>
+                  )}
+                </HoverCardContent>
+              </HoverCard>,
+            );
+          });
         }
         last = m.index + m[0].length;
       }
