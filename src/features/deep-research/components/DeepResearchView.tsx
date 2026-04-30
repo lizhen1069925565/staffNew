@@ -730,14 +730,11 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
             )}
           </div>
           <div className="px-4 pb-3 max-h-80 overflow-y-auto scrollbar-thin">
-            <div className="doc-prose !text-[12.5px]">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {state.reportContent || state.reportStream}
-              </ReactMarkdown>
-              {isRunning && state.stage === "write" && (
-                <span className="inline-block w-1 h-3 align-middle bg-blue-500 rounded-[1px] ml-0.5 animate-pulse" />
-              )}
-            </div>
+            <ReportBody
+              text={state.reportContent || state.reportStream}
+              citations={state.citations}
+              streaming={isRunning && state.stage === "write"}
+            />
           </div>
         </div>
       )}
