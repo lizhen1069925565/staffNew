@@ -282,7 +282,10 @@ export function AIPanel(props: Props) {
                 </div>
               </div>
             )}
-            {busy && (props.streamingContent === null || props.streamingContent === undefined) && (
+            {busy && (props.streamingContent === null || props.streamingContent === undefined) && !(() => {
+              const last = [...props.messages].reverse().find((m) => m.role === "assistant");
+              return last?.deepResearch && !last.deepResearch.finished;
+            })() && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
@@ -560,8 +563,8 @@ function ChatBubble({
     );
   }
 
-  return (
-    <div className={cn("group flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200", isUser ? "items-end" : "items-start")}>
+  const bubbleInner = (
+    <>
       {msg.contextDocs && msg.contextDocs.length > 0 && (
         <div className="flex gap-1 mb-1 px-1">
           {msg.contextDocs.map((d) => (
@@ -611,11 +614,11 @@ function ChatBubble({
         </div>
       )}
       <div className={cn(
-        "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
+        "rounded-lg px-3 py-2 text-sm relative",
         isUser
-          ? "bg-[hsl(var(--surface-2))] text-foreground"
+          ? "bg-[hsl(var(--surface-2))] text-foreground max-w-[92%]"
           : "bg-background border border-border shadow-soft",
-        !isUser && msg.deepResearch && "w-[92%] max-w-[92%]",
+        !isUser && msg.deepResearch ? "w-full" : "max-w-[92%]",
       )}>
         {isUser ? (
           <>
@@ -679,6 +682,25 @@ function ChatBubble({
         )}
       </div>
       <span className="text-[10px] text-subtle mt-0.5 px-1">{msg.time}</span>
+    </>
+  );
+
+  if (isUser) {
+    return (
+      <div className="group flex flex-col items-end animate-in fade-in slide-in-from-bottom-1 duration-200">
+        {bubbleInner}
+      </div>
+    );
+  }
+
+  return (
+    <div className="group flex items-start gap-2 animate-in fade-in slide-in-from-bottom-1 duration-200">
+      <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0 mt-0.5">
+        <Sparkles className="w-3.5 h-3.5" />
+      </div>
+      <div className="flex flex-col items-start min-w-0 flex-1">
+        {bubbleInner}
+      </div>
     </div>
   );
 }
