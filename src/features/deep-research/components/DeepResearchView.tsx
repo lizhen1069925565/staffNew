@@ -906,9 +906,26 @@ function ReportBody({
             <p className="mb-2 indent-[2em]">{renderWithCites(children)}</p>
           ),
           li: ({ children }) => <li>{renderWithCites(children)}</li>,
-          h1: ({ children }) => <h1 className="text-[14px] font-semibold mt-3 mb-1.5">{renderWithCites(children)}</h1>,
-          h2: ({ children }) => <h2 className="text-[13.5px] font-semibold mt-2.5 mb-1">{renderWithCites(children)}</h2>,
-          h3: ({ children }) => <h3 className="text-[13px] font-semibold mt-2 mb-1">{renderWithCites(children)}</h3>,
+          h1: ({ children }) => (
+            <h1 className="mt-4 mb-2 pb-1.5 border-b-2 border-blue-500/70 text-[16px] font-bold text-foreground tracking-tight">
+              {renderWithCites(children)}
+            </h1>
+          ),
+          h2: ({ children }) => (
+            <h2 className="mt-3.5 mb-1.5 pl-2 border-l-[3px] border-blue-500 text-[14.5px] font-semibold text-blue-700">
+              {renderWithCites(children)}
+            </h2>
+          ),
+          h3: ({ children }) => (
+            <h3 className="mt-2.5 mb-1 text-[13px] font-semibold text-foreground/85 before:content-['▍'] before:mr-1 before:text-blue-500/70">
+              {renderWithCites(children)}
+            </h3>
+          ),
+          h4: ({ children }) => (
+            <h4 className="mt-2 mb-0.5 text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wide">
+              {renderWithCites(children)}
+            </h4>
+          ),
           a: ({ href, children }) => (
             <a href={href} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
               {children}
