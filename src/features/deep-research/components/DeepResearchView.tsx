@@ -782,3 +782,137 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
     </div>
   );
 }
+
+/* ─────────────────────────────────────────────────────────────
+ *  ReportBody — 报告正文渲染
+ *   • 段落规范化:把单换行升级为段落(双换行),markdown 才能渲染 <p>
+ *   • 段落首行缩进(2 字符)
+ *   • [N] 引用标记 → 高亮可点击,Hover 弹出引用详情
+ *  ──────────────────────────────────────────────────────────── */
+function ReportBody({
+  text,
+  citations,
+  streaming,
+}: {
+  text: string;
+  citations: DeepResearchState["citations"];
+  streaming: boolean;
+}) {
+  // 把行内单 \n(连续中文/正文)规范成段落分隔(\n\n),保留已有的双换行与列表/标题/代码块
+  const normalized = useMemo(() => {
+    if (!text) return "";
+    const lines = text.split("\n");
+    const out: string[] = [];
+    let inCode = false;
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      if (/^```/.test(ln.trim())) inCode = !inCode;
+      out.push(ln);
+      if (inCode) continue;
+      const next = lines[i + 1];
+      if (next === undefined) continue;
+      // 仅当当前行非空、下一行非空,且都不像 markdown 块级元素时,补一个空行
+      const isBlock = (s: string) =>
+        !s.trim() ||
+        /^(#{1,6}\s|[-*+]\s|\d+\.\s|>|\||\s{4}|\t|`{3})/.test(s);
+      if (!isBlock(ln) && !isBlock(next)) {
+        out.push("");
+      }
+    }
+    return out.join("\n");
+  }, [text]);
+
+  const hasCitation = (n: number) => n >= 1 && n <= citations.length;
+
+  // 把 [N] 转成可点击的 span,使用 hover-card 展示详情
+  const renderWithCites = (children: React.ReactNode): React.ReactNode => {
+    if (typeof children === "string") {
+      const parts: React.ReactNode[] = [];
+      const re = /\[(\d+)\]/g;
+      let last = 0;
+      let m: RegExpExecArray | null;
+      let key = 0;
+      while ((m = re.exec(children))) {
+        if (m.index > last) parts.push(children.slice(last, m.index));
+        const n = parseInt(m[1], 10);
+        if (hasCitation(n)) {
+          const cite = citations[n - 1];
+          parts.push(
+            <HoverCard key={`c-${key++}-${m.index}`} openDelay={80} closeDelay={120}>
+              <HoverCardTrigger asChild>
+                <a
+                  href={cite.url || "#"}
+                  target={cite.url ? "_blank" : undefined}
+                  rel="noreferrer"
+                  className="inline-flex items-center justify-center align-super min-w-[16px] h-[14px] px-1 mx-[1px] rounded text-[10px] font-medium text-blue-700 bg-blue-100/80 hover:bg-blue-200 ring-1 ring-blue-200 no-underline cursor-pointer transition-colors"
+                >
+                  {n}
+                </a>
+              </HoverCardTrigger>
+              <HoverCardContent side="top" className="w-80 p-2.5 text-[11.5px]">
+                <div className="flex items-start gap-1.5 mb-1">
+                  <FileText className="w-3 h-3 text-blue-500 mt-0.5 shrink-0" />
+                  <span className="font-medium text-foreground/90 line-clamp-2">
+                    {cite.title || cite.source || cite.url || `引用 ${n}`}
+                  </span>
+                </div>
+                {cite.content && (
+                  <p className="text-muted-foreground leading-snug line-clamp-5">
+                    {cite.content}
+                  </p>
+                )}
+                {cite.url && (
+                  <a
+                    href={cite.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1.5 inline-flex items-center gap-1 text-[10.5px] text-blue-600 hover:underline"
+                  >
+                    <ExternalLink className="w-2.5 h-2.5" />
+                    {new URL(cite.url).hostname.replace(/^www\./, "")}
+                  </a>
+                )}
+              </HoverCardContent>
+            </HoverCard>,
+          );
+        } else {
+          parts.push(m[0]);
+        }
+        last = m.index + m[0].length;
+      }
+      if (last < children.length) parts.push(children.slice(last));
+      return parts.length ? parts : children;
+    }
+    if (Array.isArray(children)) {
+      return children.map((c, i) => <Fragment key={i}>{renderWithCites(c)}</Fragment>);
+    }
+    return children;
+  };
+
+  return (
+    <div className="report-body !text-[12.5px] text-foreground/90 leading-[1.75]">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          p: ({ children }) => (
+            <p className="mb-2 indent-[2em]">{renderWithCites(children)}</p>
+          ),
+          li: ({ children }) => <li>{renderWithCites(children)}</li>,
+          h1: ({ children }) => <h1 className="text-[14px] font-semibold mt-3 mb-1.5">{renderWithCites(children)}</h1>,
+          h2: ({ children }) => <h2 className="text-[13.5px] font-semibold mt-2.5 mb-1">{renderWithCites(children)}</h2>,
+          h3: ({ children }) => <h3 className="text-[13px] font-semibold mt-2 mb-1">{renderWithCites(children)}</h3>,
+          a: ({ href, children }) => (
+            <a href={href} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">
+              {children}
+            </a>
+          ),
+        }}
+      >
+        {normalized}
+      </ReactMarkdown>
+      {streaming && (
+        <span className="inline-block w-1 h-3 align-middle bg-blue-500 rounded-[1px] ml-0.5 animate-pulse" />
+      )}
+    </div>
+  );
+}
