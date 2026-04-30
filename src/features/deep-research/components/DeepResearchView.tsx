@@ -679,26 +679,7 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
               )}
 
               {phase.key === "review" && state.citations.length > 0 && (
-                <ol className="space-y-0.5">
-                  {state.citations.slice(0, 6).map((c) => (
-                    <li key={c.id} className="flex items-baseline gap-1.5 text-[11.5px] leading-snug">
-                      <span className="w-3.5 h-3.5 grid place-items-center rounded-sm bg-emerald-50 text-emerald-600 text-[9.5px] tabular-nums font-semibold shrink-0">
-                        {c.id}
-                      </span>
-                      {c.url ? (
-                        <a href={c.url} target="_blank" rel="noreferrer" className="text-foreground/80 hover:text-blue-600 inline-flex items-center gap-1 min-w-0">
-                          <span className="truncate">{c.title || c.url}</span>
-                          <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" />
-                        </a>
-                      ) : (
-                        <span className="text-foreground/80 truncate">{c.title || c.source_id}</span>
-                      )}
-                    </li>
-                  ))}
-                  {state.citations.length > 6 && (
-                    <li className="text-[10.5px] text-muted-foreground pl-5">+ 还有 {state.citations.length - 6} 条引用</li>
-                  )}
-                </ol>
+                <CitationList citations={state.citations} />
               )}
 
               {/* placeholder when nothing yet */}
@@ -780,6 +761,46 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
         <span className="ml-auto tabular-nums text-foreground/70">{elapsed}</span>
       </div>
     </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────
+ *  CitationList — 引用列表（可展开/收起）
+ *  ──────────────────────────────────────────────────────────── */
+function CitationList({ citations }: { citations: DeepResearchState["citations"] }) {
+  const [expanded, setExpanded] = useState(false);
+  const INITIAL = 6;
+  const visible = expanded ? citations : citations.slice(0, INITIAL);
+  const remaining = citations.length - INITIAL;
+  return (
+    <ol className="space-y-0.5">
+      {visible.map((c) => (
+        <li key={c.id} className="flex items-baseline gap-1.5 text-[11.5px] leading-snug">
+          <span className="w-3.5 h-3.5 grid place-items-center rounded-sm bg-emerald-50 text-emerald-600 text-[9.5px] tabular-nums font-semibold shrink-0">
+            {c.id}
+          </span>
+          {c.url ? (
+            <a href={c.url} target="_blank" rel="noreferrer" className="text-foreground/80 hover:text-blue-600 inline-flex items-center gap-1 min-w-0">
+              <span className="truncate">{c.title || c.url}</span>
+              <ExternalLink className="w-2.5 h-2.5 opacity-50 shrink-0" />
+            </a>
+          ) : (
+            <span className="text-foreground/80 truncate">{c.title || c.source_id}</span>
+          )}
+        </li>
+      ))}
+      {remaining > 0 && (
+        <li className="pl-5">
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="text-[10.5px] text-muted-foreground hover:text-blue-600 transition-colors cursor-pointer"
+          >
+            {expanded ? "收起" : `+ 还有 ${remaining} 条引用，点击展开`}
+          </button>
+        </li>
+      )}
+    </ol>
   );
 }
 
