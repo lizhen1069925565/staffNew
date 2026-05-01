@@ -54,6 +54,8 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "system" | "tool" | "thinking";
   content: string;
+  /** 思考过程（DeepSeek R1 / OpenAI o1 等模型的推理输出） */
+  reasoning?: string;
   contextDocs?: string[];
   citations?: Citation[];
   attachments?: ChatAttachment[];
