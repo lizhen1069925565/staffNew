@@ -16,14 +16,14 @@ import { AIPanel } from "@/components/ide/AIPanel";
 import { CommandPalette } from "@/components/ide/CommandPalette";
 import { QuestDrawer } from "@/components/ide/QuestDrawer";
 import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
-import { loadEffective, dispatchToChannel, type AgentConfigBundle, BUILTIN_TOOLS } from "@/lib/agentConfig";
+import { loadEffective, dispatchToChannel, type AgentConfigBundle, BUILTIN_TOOLS, DEFAULT_CUSTOM_TOOLS } from "@/lib/agentConfig";
 import { ViewSwitcher, type ViewMode } from "@/components/ide/ViewSwitcher";
 import { FilePreview, detectKind } from "@/components/ide/FilePreview";
 import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, type Template, type QuestData } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, type Template, type QuestData } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -148,6 +148,33 @@ const Index = () => {
     fetchTemplates()
       .then((data) => setTemplates(data))
       .catch((e) => console.warn("加载模板失败", e));
+  }, []);
+
+  // ★ 从后端加载 Skills 并合并到 agentConfig（解决新设备 localStorage 为空的问题）
+  useEffect(() => {
+    fetchSkills()
+      .then((remoteSkills) => {
+        if (!remoteSkills || remoteSkills.length === 0) return;
+        setAgentConfig((prev) => {
+          const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
+          const localOnly = prev.skills.filter((s) => !remoteIds.has(s.id));
+          const merged = [
+            ...remoteSkills.map((rs: any) => {
+              const localSkill = prev.skills.find((ls) => ls.id === rs.id);
+              if (localSkill) {
+                // 保留本地的 enabled 状态（用户开关优先），其余字段以后端为准
+                return { ...rs, enabled: localSkill.enabled ?? rs.enabled, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
+              }
+              return rs;
+            }),
+            ...localOnly,
+          ];
+          // 如果本地没有任何 tools，也注入默认自定义 tools
+          const tools = prev.tools.length > 0 ? prev.tools : DEFAULT_CUSTOM_TOOLS;
+          return { ...prev, skills: merged, tools };
+        });
+      })
+      .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
   }, []);
 
   // 从后端加载工作区列表和目录树
