@@ -32,10 +32,16 @@ export interface RunDeepResearchDeps {
   abortRef: { current: AbortController | null };
   /** 是否走本地 demo(默认 false) */
   demo?: boolean;
+  /** 透传给后端的会话 id */
+  session_id?: string;
+  /** 透传给后端的问题 id(每次提问唯一) */
+  question_id?: string;
+  /** 透传给后端的用户 id */
+  user_id?: string;
 }
 
 export async function runDeepResearch(query: string, deps: RunDeepResearchDeps): Promise<void> {
-  const { conv, setBusy, abortRef, demo = false } = deps;
+  const { conv, setBusy, abortRef, demo = false, session_id, question_id, user_id } = deps;
   const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   const userMsg: ChatMessage = {
@@ -292,7 +298,7 @@ export async function runDeepResearch(query: string, deps: RunDeepResearchDeps):
         handleEvent,
         handleStreamEnd,
         handleStreamError,
-        { signal: abort.signal },
+        { signal: abort.signal, session_id, question_id, user_id },
       );
     }
   } finally {

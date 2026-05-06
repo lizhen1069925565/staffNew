@@ -383,7 +383,14 @@ const Index = () => {
 
   /* ─── 深度研究入口:实际逻辑见 src/features/deep-research/runDeepResearch.ts ─── */
   const runDeepResearch = (query: string, demo = false) =>
-    runDeepResearchFeature(query, { conv, setBusy: setAgentBusy, abortRef: streamingAbortRef, demo });
+    runDeepResearchFeature(query, {
+      conv,
+      setBusy: setAgentBusy,
+      abortRef: streamingAbortRef,
+      demo,
+      session_id: conv.active?.hermesSessionId ?? conv.active?.id,
+      question_id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    });
 
   const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], opts?: { deepResearch?: boolean }) => {
     if (opts?.deepResearch && text.trim()) {
