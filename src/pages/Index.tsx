@@ -111,6 +111,7 @@ const Index = () => {
   const [agentBusy, setAgentBusy] = useState(false);
   const [hermesConnected, setHermesConnected] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
+  const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
   const streamingAbortRef = useRef<AbortController | null>(null);
   const abortedRef = useRef(false); // 标记用户是否已手动终止
   const [saveLabel, setSaveLabel] = useState("已保存");
@@ -470,17 +471,19 @@ const Index = () => {
           setStreamingContent((prev) => (prev ?? "") + delta);
         },
         // onDone: 流式完成，写入完整消息到锁定的 conversation，清空 streaming
-        (fullText) => {
+        (fullText, fullReasoning) => {
           if (abortedRef.current) return; // 用户已终止，不写入（handleStop 已处理）
           const reply: ChatMessage = {
             id: `m-${Date.now() + 1}`,
             role: "assistant",
             content: fullText,
+            reasoning: fullReasoning,
             contextDocs: activeDoc ? [activeDoc.name] : undefined,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           };
           conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
+          setStreamingReasoning(null);
           // ★ 如果是微信会话，AI 回复完成后通过自建 iLink Bot 推送到微信
           const lockedConv = conv.conversations.find(c => c.id === lockedConvId);
           if (lockedConv?.platform === "wechat") {
@@ -524,14 +527,24 @@ const Index = () => {
           };
           conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
+          setStreamingReasoning(null);
           toast.error("Hermes 请求失败");
         },
-        { signal: abort.signal, conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`, workspace: currentWs, doc_path: activeDoc?.workspacePath },
+        {
+          signal: abort.signal,
+          conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`,
+          workspace: currentWs,
+          doc_path: activeDoc?.workspacePath,
+          onReasoning: (delta) => {
+            setStreamingReasoning((prev) => (prev ?? "") + delta);
+          },
+        },
       );
     } catch (err) {
       if (abortedRef.current) {
         // 用户主动终止，handleStop 已处理，这里不再写入消息
         setStreamingContent(null);
+        setStreamingReasoning(null);
       } else {
         const reply: ChatMessage = {
           id: `m-${Date.now() + 1}`,
@@ -542,6 +555,7 @@ const Index = () => {
         };
         conv.appendMessageTo(lockedConvId, reply);
         setStreamingContent(null);
+        setStreamingReasoning(null);
         toast.error("Hermes 请求失败");
       }
     } finally {
@@ -556,11 +570,13 @@ const Index = () => {
     streamingAbortRef.current = null;
     // 保留已生成的内容为一条 assistant 消息（带"已终止"标记）
     const partial = streamingContent;
-    if (partial && partial.trim().length > 0) {
+    const partialReasoning = streamingReasoning;
+    if ((partial && partial.trim().length > 0) || (partialReasoning && partialReasoning.trim().length > 0)) {
       const reply: ChatMessage = {
         id: `m-${Date.now() + 1}`,
         role: "assistant",
-        content: `${partial}\n\n*⚠️ 用户已终止生成*`,
+        content: `${partial || ""}${partial ? "\n\n" : ""}*⚠️ 用户已终止生成*`,
+        reasoning: partialReasoning || undefined,
         contextDocs: activeDoc ? [activeDoc.name] : undefined,
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
@@ -568,7 +584,8 @@ const Index = () => {
     }
     setAgentBusy(false);
     setStreamingContent(null);
-    toast.info("已终止生成", { description: partial ? "已保留已生成内容" : undefined });
+    setStreamingReasoning(null);
+    toast.info("已终止生成", { description: partial || partialReasoning ? "已保留已生成内容" : undefined });
   };
 
   /** 重新生成：删除指定 assistant 消息，并重发对应的 user 消息 */
@@ -958,8 +975,9 @@ const Index = () => {
                   activeAgentName={activeAgent?.name}
                   hermesConnected={hermesConnected}
                   agentBusy={agentBusy}
-                  streamingContent={streamingContent}
-                  onStop={handleStop}
+              streamingContent={streamingContent}
+              streamingReasoning={streamingReasoning}
+              onStop={handleStop}
                   onRegenerate={regenerateMessage}
                   onEditUserMessage={editUserMessage}
                 />

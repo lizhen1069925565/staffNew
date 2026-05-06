@@ -179,7 +179,12 @@ export interface HermesStreamChunk {
   model: string;
   choices: Array<{
     index: number;
-    delta: { role?: string; content?: string };
+    delta: {
+      role?: string;
+      content?: string;
+      reasoning_content?: string;
+      thought?: string;
+    };
     finish_reason: string | null;
   }>;
 }
@@ -297,9 +302,16 @@ export async function hermesChat(messages: Array<{ role: string; content: string
 export async function hermesChatStream(
   messages: Array<{ role: string; content: string }>,
   onChunk: (text: string) => void,
-  onDone: (fullText: string) => void,
+  onDone: (fullText: string, fullReasoning?: string) => void,
   onError: (err: Error) => void,
-  options?: { model?: string; signal?: AbortSignal; conversation?: string; workspace?: string; doc_path?: string },
+  options?: {
+    model?: string;
+    signal?: AbortSignal;
+    conversation?: string;
+    workspace?: string;
+    doc_path?: string;
+    onReasoning?: (text: string) => void;
+  },
 ): Promise<void> {
   const body: Record<string, unknown> = {
       model: options?.model ?? "hermes-agent",
@@ -327,8 +339,10 @@ export async function hermesChatStream(
   if (!reader) { onError(new Error("No response body")); return; }
   const decoder = new TextDecoder();
   let fullText = "";
+  let fullReasoning = "";
   let buffer = "";
-  let pendingDelta = ""; // 蓄积 delta
+  let pendingDelta = ""; // 蓄积 delta (content)
+  let pendingReasoning = ""; // 蓄积 reasoning
   let rafId: number | null = null; // requestAnimationFrame id
 
   // 批量刷新：把蓄积的 delta 一次性回调
@@ -337,6 +351,10 @@ export async function hermesChatStream(
     if (pendingDelta) {
       onChunk(pendingDelta);
       pendingDelta = "";
+    }
+    if (pendingReasoning && options?.onReasoning) {
+      options.onReasoning(pendingReasoning);
+      pendingReasoning = "";
     }
   };
 
@@ -361,17 +379,29 @@ export async function hermesChatStream(
           if (rafId !== null) cancelAnimationFrame(rafId);
           // 最后一批 delta 先 flush
           if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
-          onDone(fullText);
+          if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+          onDone(fullText, fullReasoning);
           return;
         }
         if (trimmed.startsWith("data: ")) {
           try {
             const chunk: HermesStreamChunk = JSON.parse(trimmed.slice(6));
-            const delta = chunk.choices?.[0]?.delta?.content;
-            if (delta) {
-              fullText += delta;
-              pendingDelta += delta;
-              scheduleFlush(); // 蓄积到下一帧一起回调
+            const delta = chunk.choices?.[0]?.delta;
+            if (!delta) continue;
+
+            // 处理推理内容
+            const reasoning = delta.reasoning_content || delta.thought;
+            if (reasoning) {
+              fullReasoning += reasoning;
+              pendingReasoning += reasoning;
+              scheduleFlush();
+            }
+
+            // 处理普通内容
+            if (delta.content) {
+              fullText += delta.content;
+              pendingDelta += delta.content;
+              scheduleFlush();
             }
           } catch { /* 忽略解析失败的行 */ }
         }
@@ -379,11 +409,13 @@ export async function hermesChatStream(
     }
     if (rafId !== null) cancelAnimationFrame(rafId);
     if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
-    onDone(fullText);
+    if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+    onDone(fullText, fullReasoning);
   } catch (err) {
     if (rafId !== null) cancelAnimationFrame(rafId);
     if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
-    if ((err as Error).name === "AbortError") { onDone(fullText); return; }
+    if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+    if ((err as Error).name === "AbortError") { onDone(fullText, fullReasoning); return; }
     onError(err instanceof Error ? err : new Error(String(err)));
   }
 }

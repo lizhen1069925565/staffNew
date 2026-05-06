@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown } from "lucide-react";
+import { useState, useRef, useEffect, memo } from "react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -63,6 +63,8 @@ interface Props {
   agentBusy?: boolean;
   /** 流式输出内容，非 null 时表示正在流式输出 */
   streamingContent?: string | null;
+  /** 流式推理内容 */
+  streamingReasoning?: string | null;
   /** 点击终止按钮 */
   onStop?: () => void;
   /** 重新生成某条 assistant 回复 */
@@ -267,20 +269,27 @@ export function AIPanel(props: Props) {
                 }}
               />
             ))}
-            {props.streamingContent && props.streamingContent.length > 0 && (
+            {(props.streamingContent || props.streamingReasoning) && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                 </div>
                 <div className="max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 py-2 text-sm bg-background border border-border shadow-soft">
-                  <div className="doc-prose !text-sm">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{props.streamingContent}</ReactMarkdown>
-                  </div>
-                  <span className="inline-block w-1.5 h-3.5 align-middle bg-ai/70 rounded-sm ml-0.5 animate-pulse" />
+                  {props.streamingReasoning && (
+                    <ReasoningBlock content={props.streamingReasoning} streaming />
+                  )}
+                  {props.streamingContent && (
+                    <>
+                      <div className="doc-prose !text-sm">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{props.streamingContent}</ReactMarkdown>
+                      </div>
+                      <span className="inline-block w-1.5 h-3.5 align-middle bg-ai/70 rounded-sm ml-0.5 animate-pulse" />
+                    </>
+                  )}
                 </div>
               </div>
             )}
-            {busy && (props.streamingContent === null || props.streamingContent === undefined) && (
+            {busy && !props.streamingContent && !props.streamingReasoning && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
@@ -422,36 +431,65 @@ function AttachmentTag({ attachment, onPreview, onRemove }: { attachment: ChatAt
   );
 }
 
-/* ─── 附件预览弹窗 ─── */
+/* ─── 附件展示Dialog ─── */
 function AttachmentPreviewDialog({ attachment, onClose }: { attachment: ChatAttachment | null; onClose: () => void }) {
   if (!attachment) return null;
-  const isImage = attachment.mimeType?.startsWith("image/");
   return (
-    <Dialog open={!!attachment} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-sm">
-            {isImage ? <ImageIcon className="w-4 h-4" /> : <FileText className="w-4 h-4" />}
-            {attachment.name}
-            {attachment.size && <span className="text-xs text-muted-foreground font-normal">{formatFileSize(attachment.size)}</span>}
+    <Dialog open={!!attachment} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[85vh] overflow-hidden flex flex-col p-0">
+        <DialogHeader className="px-6 py-4 border-b border-border bg-background/50 backdrop-blur shrink-0">
+          <DialogTitle className="flex items-center gap-2">
+            {attachment.mimeType?.startsWith("image/") ? <ImageIcon className="w-4 h-4 text-green-500" /> : <FileText className="w-4 h-4 text-blue-500" />}
+            <span className="truncate">{attachment.name}</span>
+            {attachment.size && <span className="text-xs font-normal text-muted-foreground ml-2">{formatFileSize(attachment.size)}</span>}
           </DialogTitle>
         </DialogHeader>
-        <div className="flex-1 overflow-auto min-h-0">
-          {isImage && attachment.dataUrl ? (
-            <img src={attachment.dataUrl} alt={attachment.name} className="max-w-full rounded" />
-          ) : attachment.content ? (
-            <pre className="text-xs font-mono leading-5 whitespace-pre-wrap break-all p-3 bg-muted/30 rounded border">{attachment.content}</pre>
-          ) : attachment.dataUrl ? (
-            <div className="text-sm text-muted-foreground text-center py-8">
-              <FileText className="w-8 h-8 mx-auto mb-2 opacity-40" />
-              二进制文件，无法预览文本内容
+        <div className="flex-1 overflow-auto p-6 bg-[hsl(var(--surface))]">
+          {attachment.mimeType?.startsWith("image/") ? (
+            <div className="flex items-center justify-center min-h-[200px]">
+              <img src={attachment.dataUrl} alt={attachment.name} className="max-w-full h-auto rounded-lg shadow-lg border border-border" />
             </div>
           ) : (
-            <div className="text-sm text-muted-foreground text-center py-8">无内容</div>
+            <div className="doc-prose whitespace-pre-wrap font-mono text-sm leading-relaxed">
+              {attachment.content || "无法预览此文件内容"}
+            </div>
           )}
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/* ─── 推理过程展示组件 ─── */
+function ReasoningBlock({ content, streaming = false }: { content: string; streaming?: boolean }) {
+  const [expanded, setExpanded] = useState(true);
+
+  if (!content) return null;
+
+  return (
+    <div className="w-full mb-2">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors py-1 px-1.5 rounded-md hover:bg-[hsl(var(--surface-2))] group"
+      >
+        <Brain className={cn("w-3.5 h-3.5", streaming ? "text-ai animate-pulse" : "text-amber-500")} />
+        <span className="font-medium">思考过程</span>
+        {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+        {!expanded && (
+          <span className="truncate max-w-[200px] opacity-60 ml-1">
+            {content.slice(0, 50)}...
+          </span>
+        )}
+      </button>
+      {expanded && (
+        <div className="mx-1 mt-1 px-3 py-2 rounded-lg border border-border/60 bg-[hsl(var(--surface-2))/40] text-[12px] text-muted-foreground/80 leading-relaxed italic border-l-2 border-l-amber-200/50">
+          <div className="doc-prose !text-xs opacity-90">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+          </div>
+          {streaming && <span className="inline-block w-1 h-3 bg-ai/50 animate-pulse ml-1" />}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -465,7 +503,7 @@ function ContextChip({ label }: { label: string }) {
 }
 
 /* ─── 消息气泡 ─── */
-function ChatBubble({
+const ChatBubble = memo(({
   msg,
   onApply,
   onPreviewAttach,
@@ -477,7 +515,7 @@ function ChatBubble({
   onPreviewAttach: (a: ChatAttachment) => void;
   onRegenerate?: (id: string) => void;
   onEdit?: (id: string) => void;
-}) {
+}) => {
   const isUser = msg.role === "user";
   const isMeta = msg.role === "system" || msg.role === "tool" || msg.role === "thinking";
   const [expandedCite, setExpandedCite] = useState<string | null>(null);
@@ -583,6 +621,9 @@ function ChatBubble({
         "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
         isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : "bg-background border border-border shadow-soft",
       )}>
+        {!isUser && msg.reasoning && (
+          <ReasoningBlock content={msg.reasoning} />
+        )}
         {isUser ? (
           <>
             <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
@@ -645,4 +686,4 @@ function ChatBubble({
       <span className="text-[10px] text-subtle mt-0.5 px-1">{msg.time}</span>
     </div>
   );
-}
+});
