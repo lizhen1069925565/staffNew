@@ -649,7 +649,7 @@ export function DeepResearchView({ state }: { state: DeepResearchState }) {
                     key={`${phase.key}-${plan.id ?? planIndex}`}
                     plan={plan}
                     title={plan.name || "研究计划"}
-                    autoCollapseWhenDone={planIndex < stagePlans.length - 1}
+                    autoCollapseWhenSuperseded={planIndex < stagePlans.length - 1}
                   />
                 ));
               })()}
