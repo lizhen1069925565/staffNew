@@ -15,6 +15,7 @@ export interface DeepResearchEvent {
 export interface DeepResearchOptions {
   user_id?: string;
   session_id?: string;
+  question_id?: string;
   max_depth?: number;
   max_iters?: number;
   word_count?: number;
