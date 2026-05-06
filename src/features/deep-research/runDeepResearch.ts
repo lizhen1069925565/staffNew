@@ -298,7 +298,7 @@ export async function runDeepResearch(query: string, deps: RunDeepResearchDeps):
         handleEvent,
         handleStreamEnd,
         handleStreamError,
-        { signal: abort.signal },
+        { signal: abort.signal, session_id, question_id, user_id },
       );
     }
   } finally {
