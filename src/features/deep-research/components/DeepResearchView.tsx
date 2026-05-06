@@ -241,18 +241,18 @@ function OutcomeText({ text }: { text: string }) {
 function PlanLine({
   plan,
   title = "研究计划",
-  autoCollapseWhenDone = false,
+  autoCollapseWhenSuperseded = false,
 }: {
   plan: DeepResearchState["plan"];
   title?: string;
-  /** 当此 plan 已完成且不是该阶段最后一个时,默认折叠 */
-  autoCollapseWhenDone?: boolean;
+  /** 当存在更新的 plan 时,此 plan(无论是否完成)默认折叠 */
+  autoCollapseWhenSuperseded?: boolean;
 }) {
   if (!plan?.subtasks?.length) return null;
   const total = plan.subtasks.length;
   const done = plan.subtasks.filter((s) => s.state === "done").length;
   const isComplete = done >= total;
-  const shouldAutoCollapse = autoCollapseWhenDone && isComplete;
+  const shouldAutoCollapse = autoCollapseWhenSuperseded;
 
   // 默认展开;若需自动折叠则默认折叠。用户手动操作后以用户为准。
   const [open, setOpen] = useState(!shouldAutoCollapse);
