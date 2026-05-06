@@ -36,6 +36,7 @@ export async function deepResearchStream(
   };
   if (options?.user_id) body.user_id = options.user_id;
   if (options?.session_id) body.session_id = options.session_id;
+  if (options?.question_id) body.question_id = options.question_id;
   if (options?.max_depth != null) body.max_depth = options.max_depth;
   if (options?.max_iters != null) body.max_iters = options.max_iters;
   if (options?.word_count != null) body.word_count = options.word_count;
