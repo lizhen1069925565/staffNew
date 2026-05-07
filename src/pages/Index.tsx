@@ -390,6 +390,7 @@ const Index = () => {
       demo,
       session_id: conv.active?.hermesSessionId ?? conv.active?.id,
       question_id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      user_id: getDeepResearchUserId() || undefined,
     });
 
   const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], opts?: { deepResearch?: boolean }) => {
