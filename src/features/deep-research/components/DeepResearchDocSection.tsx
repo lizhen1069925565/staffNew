@@ -58,9 +58,9 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
   if (!wsPath && !userId && !sessionId) return null;
 
   return (
-    <div className="border-t border-border">
+    <div className="border-t border-border h-full flex flex-col min-h-0">
       <div
-        className="h-7 px-2 flex items-center gap-1 cursor-pointer hover:bg-[hsl(var(--surface-2))] text-xs uppercase tracking-wide text-muted-foreground"
+        className="h-7 px-2 flex items-center gap-1 cursor-pointer hover:bg-[hsl(var(--surface-2))] text-xs uppercase tracking-wide text-muted-foreground shrink-0"
         onClick={() => setOpen((v) => !v)}
       >
         <ChevronRight className={cn("w-3 h-3 transition-transform", open && "rotate-90")} />
@@ -77,7 +77,7 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
       </div>
 
       {open && (
-        <div className="text-xs">
+        <div className="text-xs flex-1 min-h-0 overflow-auto">
           {!ready && (
             <div className="px-3 py-2 text-muted-foreground">
               {!wsPath || !userId
@@ -116,7 +116,7 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
       {ready && (
         <Tooltip delayDuration={200}>
           <TooltipTrigger asChild>
-            <div className="px-3 py-1 text-[10px] text-muted-foreground font-mono truncate border-t border-border bg-[hsl(var(--surface-2))]/40 cursor-help">
+            <div className="mt-auto shrink-0 px-3 py-1 text-[10px] text-muted-foreground font-mono truncate border-t border-border bg-[hsl(var(--surface-2))]/40 cursor-help">
               {wsKey}
             </div>
           </TooltipTrigger>
