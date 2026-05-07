@@ -53,7 +53,7 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
       >
         <ChevronRight className={cn("w-3 h-3 transition-transform", open && "rotate-90")} />
         <Telescope className="w-3.5 h-3.5 text-primary" />
-        <span className="flex-1 truncate">深度研究产物</span>
+        <span className="flex-1 truncate">深度研究文件</span>
         {loading && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
         <button
           title="刷新"
