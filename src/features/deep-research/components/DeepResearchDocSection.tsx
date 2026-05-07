@@ -124,8 +124,9 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
 function DRNode({
   node, depth, onOpen, activeId,
 }: { node: DocNode; depth: number; onOpen: (d: DocNode) => void; activeId: string | null }) {
-  const [open, setOpen] = useState(true);
   const isFolder = node.type === "folder";
+  const isLeafFolder = isFolder && !node.children?.some((c) => c.type === "folder");
+  const [open, setOpen] = useState(!isLeafFolder);
   const isActive = node.id === activeId;
   return (
     <>
