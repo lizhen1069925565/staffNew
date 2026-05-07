@@ -12,6 +12,10 @@ const KEY_WS_PATH = "dr_workspace_path";
 const KEY_USER_ID = "dr_user_id";
 const KEY_LAST_SESSION = "dr_last_session_id";
 
+/** 环境变量(构建期注入,优先级高于 localStorage) */
+const ENV_WS_PATH = ((import.meta.env.VITE_DR_WORKSPACE_PATH as string | undefined) || "").trim().replace(/\/+$/, "");
+const ENV_USER_ID = ((import.meta.env.VITE_DR_USER_ID as string | undefined) || "").trim();
+
 const EVT_SETTINGS = "dr-settings-changed";
 const EVT_SESSION = "dr-session-changed";
 export const EVT_TREE_REFRESH = "dr-tree-refresh";
