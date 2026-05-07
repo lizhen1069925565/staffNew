@@ -53,7 +53,7 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
       >
         <ChevronRight className={cn("w-3 h-3 transition-transform", open && "rotate-90")} />
         <Telescope className="w-3.5 h-3.5 text-primary" />
-        <span className="flex-1 truncate">深度研究产物</span>
+        <span className="flex-1 truncate">深度研究文件</span>
         {loading && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
         <button
           title="刷新"
@@ -74,9 +74,19 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
             </div>
           )}
           {ready && err && (
-            <div className="px-3 py-2 flex items-start gap-1.5 text-destructive">
-              <AlertCircle className="w-3 h-3 mt-0.5 shrink-0" />
-              <span className="break-all">{err}</span>
+            <div className="px-3 py-2 space-y-1 text-destructive">
+              <div className="flex items-start gap-1.5">
+                <AlertCircle className="w-3 h-3 mt-0.5 shrink-0" />
+                <span className="font-medium">加载失败</span>
+              </div>
+              <pre className="text-[11px] whitespace-pre-wrap break-all max-h-40 overflow-auto bg-destructive/5 p-1.5 rounded">{err}</pre>
+              {/工作区名称非法|403/.test(err) && (
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  当前后端 <code>/api/workspace/tree</code> 仅接受工作区名(白名单),不支持服务器绝对路径。
+                  需在后端新增按绝对路径读目录的接口(如 <code>/api/workspace/abs-tree?path=...</code>),
+                  前端再切换到该接口才能展示 <code>{`{wsPath}/{userId}/{sessionId}`}</code> 内容。
+                </p>
+              )}
             </div>
           )}
           {ready && !err && tree.length === 0 && !loading && (
