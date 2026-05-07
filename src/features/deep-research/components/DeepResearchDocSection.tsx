@@ -9,9 +9,20 @@
 import { useEffect, useState, useCallback } from "react";
 import { ChevronRight, Telescope, RefreshCw, AlertCircle, Loader2 } from "lucide-react";
 import type { DocNode } from "@/data/mock";
-import { fetchWorkspaceTree } from "@/lib/api";
+import { getApiBase } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useDeepResearchTreeKey } from "../settings";
+
+async function fetchAbsTree(path: string): Promise<{ tree: DocNode[] }> {
+  const res = await fetch(
+    `${getApiBase()}/api/workspace/abs-tree?path=${encodeURIComponent(path)}`,
+  );
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`API ${res.status}: ${text}`);
+  }
+  return res.json();
+}
 
 interface Props {
   onOpen: (doc: DocNode) => void;
@@ -30,7 +41,7 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
     setLoading(true);
     setErr(null);
     try {
-      const data = await fetchWorkspaceTree(wsKey);
+      const data = await fetchAbsTree(wsKey);
       setTree(data.tree ?? []);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
