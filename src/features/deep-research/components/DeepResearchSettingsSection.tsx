@@ -64,9 +64,11 @@ export function DeepResearchSettingsSection() {
           onChange={(e) => setUserId(e.target.value)}
           onBlur={persistUser}
           placeholder="default-user"
+          disabled={DR_USER_ID_LOCKED}
         />
         <p className="text-xs text-muted-foreground">
           深度研究 + 对话共用,作为 user_id / 目录段使用。
+          {DR_USER_ID_LOCKED && <span className="ml-1 text-primary">(由环境变量 VITE_DR_USER_ID 锁定)</span>}
         </p>
       </div>
     </div>
