@@ -692,19 +692,22 @@ const Index = () => {
   const renderLeft = () => {
     switch (activeView) {
       case "docs": return (
-        <DocTree
-          tree={tree}
-          activeId={activeTabId}
-          ws={currentWs}
-          onOpen={openDoc}
-          onUpload={handleUploadFile}
-          onRename={handleRename}
-          onDelete={handleDelete}
-          onDownload={handleDownload}
-          onImportDirectory={handleImportDirectory}
-          onCreateFile={async () => { await refreshWorkspace(); }}
-          onCreateFolder={async () => { await refreshWorkspace(); }}
-        />
+        <>
+          <DocTree
+            tree={tree}
+            activeId={activeTabId}
+            ws={currentWs}
+            onOpen={openDoc}
+            onUpload={handleUploadFile}
+            onRename={handleRename}
+            onDelete={handleDelete}
+            onDownload={handleDownload}
+            onImportDirectory={handleImportDirectory}
+            onCreateFile={async () => { await refreshWorkspace(); }}
+            onCreateFolder={async () => { await refreshWorkspace(); }}
+          />
+          <DeepResearchDocSection onOpen={openDoc} activeId={activeTabId} />
+        </>
       );
       case "wiki": return <KnowledgeWiki tree={tree} onOpenFile={(doc) => openDoc(doc)} />;
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
