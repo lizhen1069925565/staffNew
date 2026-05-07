@@ -13,6 +13,8 @@ import {
   setDeepResearchWorkspacePath,
   getDeepResearchUserId,
   setDeepResearchUserId,
+  DR_WS_PATH_LOCKED,
+  DR_USER_ID_LOCKED,
 } from "../settings";
 
 /** 在 dialog 卸载/保存时调用即可,实际写入是即时的(blur 时) */
@@ -42,10 +44,12 @@ export function DeepResearchSettingsSection() {
           onChange={(e) => setWsPath(e.target.value)}
           onBlur={persistPath}
           placeholder="/data/research_workspaces"
+          disabled={DR_WS_PATH_LOCKED}
         />
         <p className="text-xs text-muted-foreground">
           深度研究服务器上的目录。完整路径为
           <code className="mx-1">{`{path}/{userId}/{sessionId}`}</code>
+          {DR_WS_PATH_LOCKED && <span className="ml-1 text-primary">(由环境变量 VITE_DR_WORKSPACE_PATH 锁定)</span>}
         </p>
       </div>
 
@@ -60,9 +64,11 @@ export function DeepResearchSettingsSection() {
           onChange={(e) => setUserId(e.target.value)}
           onBlur={persistUser}
           placeholder="default-user"
+          disabled={DR_USER_ID_LOCKED}
         />
         <p className="text-xs text-muted-foreground">
           深度研究 + 对话共用,作为 user_id / 目录段使用。
+          {DR_USER_ID_LOCKED && <span className="ml-1 text-primary">(由环境变量 VITE_DR_USER_ID 锁定)</span>}
         </p>
       </div>
     </div>
