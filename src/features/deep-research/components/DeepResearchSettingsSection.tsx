@@ -13,6 +13,8 @@ import {
   setDeepResearchWorkspacePath,
   getDeepResearchUserId,
   setDeepResearchUserId,
+  DR_WS_PATH_LOCKED,
+  DR_USER_ID_LOCKED,
 } from "../settings";
 
 /** 在 dialog 卸载/保存时调用即可,实际写入是即时的(blur 时) */
