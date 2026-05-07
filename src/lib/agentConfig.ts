@@ -310,9 +310,16 @@ export async function dispatchToChannel(ch: Channel, payload: { title?: string; 
   }
 }
 
+import { getCurrentUser } from "@/lib/api";
+
+function _userPrefix(): string {
+  const u = getCurrentUser();
+  return u ? `u:${u}.` : "";
+}
+
 const KEYS = {
-  user: "V-Staffl.agent-config.user",
-  workspace: (ws: string) => `V-Staffl.agent-config.ws.${ws}`,
+  user: () => `V-Staffl.${_userPrefix()}agent-config.user`,
+  workspace: (ws: string) => `V-Staffl.${_userPrefix()}agent-config.ws.${ws}`,
 };
 
 function safeParse(raw: string | null): AgentConfigBundle {
@@ -333,12 +340,12 @@ function safeParse(raw: string | null): AgentConfigBundle {
 }
 
 export function loadScope(scope: Scope, workspace: string): AgentConfigBundle {
-  const key = scope === "user" ? KEYS.user : KEYS.workspace(workspace);
+  const key = scope === "user" ? KEYS.user() : KEYS.workspace(workspace);
   return safeParse(localStorage.getItem(key));
 }
 
 export function saveScope(scope: Scope, workspace: string, data: AgentConfigBundle) {
-  const key = scope === "user" ? KEYS.user : KEYS.workspace(workspace);
+  const key = scope === "user" ? KEYS.user() : KEYS.workspace(workspace);
   localStorage.setItem(key, JSON.stringify(data));
 }
 

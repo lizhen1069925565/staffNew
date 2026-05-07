@@ -219,9 +219,14 @@ export function ConversationList({ conversations, activeId, onSelect, onNew, onR
                       <div className="flex items-center justify-between gap-1">
                         <div className="text-xs font-medium truncate flex items-center gap-1">
                           {c.title}
-                          {isWechat && (
+                          {isWechat && c.hermesSessionId !== "weixin-unbound" && (
                             <span className="text-[8px] px-1 py-0.5 rounded border border-green-300 text-green-600 flex items-center gap-0.5">
                               <Wifi className="w-2 h-2" /> 同步
+                            </span>
+                          )}
+                          {isWechat && c.hermesSessionId === "weixin-unbound" && (
+                            <span className="text-[8px] px-1 py-0.5 rounded border border-orange-300 text-orange-600 flex items-center gap-0.5">
+                              <Smartphone className="w-2 h-2" /> 未绑定
                             </span>
                           )}
                         </div>

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Request
 from fastapi.responses import JSONResponse, FileResponse, StreamingResponse
 from typing import Optional, List, Dict, Any
 import shutil
@@ -319,7 +319,7 @@ async def hermes_models():
 
 
 @router.post("/api/hermes/chat")
-async def hermes_chat(body: dict):
+async def hermes_chat(body: dict, request: Request):
     """转发聊天请求到 Hermes Agent POST /v1/chat/completions
 
     请求体 OpenAI 格式：
@@ -331,6 +331,13 @@ async def hermes_chat(body: dict):
     # 确保有 model 字段
     if "model" not in body:
         body["model"] = "hermes-agent"
+
+    # ★ 用户隔离：conversation ID 带上用户前缀
+    user_id = getattr(request.state, "user_id", "anonymous")
+    if user_id and user_id != "anonymous":
+        conv = body.get("conversation")
+        if conv and not conv.startswith(f"user-{user_id}-"):
+            body["conversation"] = f"user-{user_id}-{conv}"
 
     # 注入 system prompt（读取 workspace/skills/tools 文件内容）
     body = _inject_system_prompt(body)
@@ -519,4 +526,369 @@ async def hermes_update_config(body: dict):
     except Exception as e:
         raise HTTPException(502, f"Hermes 配置更新失败: {e}")
 
+
+# ══════════════════════════════════════════════
+#  Hermes 微信扫码设置与自动 token 获取
+# ══════════════════════════════════════════════
+
+import subprocess
+import asyncio
+import time
+from pathlib import Path
+
+# 微信账号文件监控状态
+_weixin_setup_task: asyncio.Task | None = None
+
+
+def _list_wsl_weixin_accounts() -> list[dict]:
+    """列出 WSL 中 Hermes 微信账号文件"""
+    r = subprocess.run(
+        ["wsl", "--", "bash", "-c", "ls ~/.hermes/weixin/accounts/ 2>/dev/null || echo ''"],
+        capture_output=True, text=True, timeout=10,
+    )
+    if r.returncode != 0:
+        return []
+    files = [f.strip() for f in r.stdout.split("\n") if f.strip().endswith(".json")]
+    accounts = []
+    for fname in files:
+        r2 = subprocess.run(
+            ["wsl", "--", "bash", "-c", f"cat ~/.hermes/weixin/accounts/{fname}"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if r2.returncode == 0:
+            try:
+                data = json.loads(r2.stdout)
+                accounts.append(data)
+            except Exception:
+                continue
+    return accounts
+
+
+def _cleanup_wsl_weixin_accounts() -> int:
+    """清理 WSL 中 Hermes 微信账号文件，返回清理的文件数量"""
+    try:
+        r = subprocess.run(
+            ["wsl", "--", "bash", "-c", "rm -f ~/.hermes/weixin/accounts/*.json ~/.hermes/weixin/accounts/*.sync.json ~/.hermes/weixin/accounts/*.context-tokens.json && echo 'cleaned'"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if r.returncode == 0:
+            print("[cleanup-weixin] WSL weixin accounts cleaned")
+            return 1
+        return 0
+    except Exception as e:
+        print(f"[cleanup-weixin] Error: {e}")
+        return 0
+
+
+@router.post("/api/hermes/cleanup-weixin")
+async def hermes_cleanup_weixin():
+    """清理 WSL 微信账号文件并重置当前用户的 iLink 状态"""
+    from routers import wechat
+
+    # 1. 停止 iLink 轮询
+    wechat.stop_ilink_poll()
+
+    # 2. 清理 WSL 账号文件
+    cleaned = _cleanup_wsl_weixin_accounts()
+
+    # 3. 重置当前用户的 ilink_state
+    user_id = wechat._active_user_id
+    if user_id in wechat._user_ilink_states:
+        wechat._user_ilink_states[user_id] = {
+            "bot_token": "", "user_id": "", "bot_id": "",
+            "base_url": wechat.ILINK_BASE_URL, "context_tokens": {},
+            "get_updates_buf": "", "running": False, "poll_task": None,
+        }
+    wechat._ilink_state = {
+        "bot_token": "", "user_id": "", "bot_id": "",
+        "base_url": wechat.ILINK_BASE_URL, "context_tokens": {},
+        "get_updates_buf": "", "running": False, "poll_task": None,
+    }
+
+    # 4. 删除本地持久化文件
+    state_file = wechat._state_file(user_id)
+    msgs_file = wechat._messages_file(user_id)
+    if state_file.exists():
+        state_file.unlink()
+    if msgs_file.exists():
+        msgs_file.unlink()
+
+    return {
+        "ok": True,
+        "message": f"已清理微信账号配置（{cleaned} 个文件）",
+        "user_id": user_id,
+    }
+
+
+@router.post("/api/hermes/setup-weixin")
+async def hermes_setup_weixin():
+    """触发微信扫码设置流程
+
+    不再启动 hermes gateway setup，而是由前端直接调用 /api/wechat/qrcode 获取二维码。
+    此端点仅检查是否已有微信账号。
+    """
+    # 检查是否已有账号
+    existing = _list_wsl_weixin_accounts()
+    if existing:
+        return {
+            "ok": True,
+            "message": f"已存在 {len(existing)} 个微信账号，无需重新扫码",
+            "accounts": [{"bot_id": a.get("bot_id"), "user_id": a.get("user_id")} for a in existing],
+            "has_existing": True,
+        }
+
+    return {
+        "ok": True,
+        "message": "请点击扫码按钮获取二维码",
+        "has_existing": False,
+    }
+
+
+async def _monitor_weixin_accounts():
+    """后台监控 WSL 微信账号文件变化，发现新账号后自动更新 ilink_state"""
+    from routers import wechat
+    max_wait = 600  # 最多监控 10 分钟
+    checked = 0
+    known_accounts = set()
+
+    # 先记录已知的账号
+    for a in _list_wsl_weixin_accounts():
+        known_accounts.add(a.get("bot_id", ""))
+
+    while checked < max_wait:
+        await asyncio.sleep(5)
+        checked += 5
+
+        accounts = _list_wsl_weixin_accounts()
+        new_accounts = [a for a in accounts if a.get("bot_id") and a.get("bot_id") not in known_accounts]
+
+        if new_accounts:
+            for acc in new_accounts:
+                bot_id = acc.get("bot_id")
+                user_id = acc.get("user_id")
+                context_token = acc.get("context_token")
+                print(f"[setup-weixin] 发现新微信账号: bot_id={bot_id}, user_id={user_id}")
+
+                # 更新 ilink_state
+                try:
+                    wechat._ilink_state["bot_id"] = bot_id
+                    wechat._ilink_state["user_id"] = user_id
+                    if user_id and context_token:
+                        wechat._ilink_state["context_tokens"][user_id] = context_token
+                    wechat._ilink_state["get_updates_buf"] = ""
+                    wechat._ilink_state["running"] = True
+                    wechat._save_ilink_state()
+                    print(f"[setup-weixin] 已更新 ilink_state: bot_id={bot_id}")
+                except Exception as e:
+                    print(f"[setup-weixin] 更新 ilink_state 失败: {e}")
+                    continue
+
+                # 重启 iLink 长轮询
+                try:
+                    wechat.stop_ilink_poll()
+                    await asyncio.sleep(1)
+                    wechat.start_ilink_poll()
+                    print("[setup-weixin] iLink 长轮询已重启")
+                except Exception as e:
+                    print(f"[setup-weixin] 重启 iLink 长轮询失败: {e}")
+
+                known_accounts.add(bot_id)
+
+    print("[setup-weixin] 监控超时（10分钟），停止监控")
+
+
+# ══════════════════════════════════════════════
+#  Admin 微信绑定管理
+# ══════════════════════════════════════════════
+
+@router.get("/api/admin/weixin-bindings")
+async def admin_list_weixin_bindings(request: Request):
+    """Admin 专用：列出所有用户的微信绑定状态"""
+    from routers import wechat as wc
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    if user_id != "admin":
+        raise HTTPException(403, "仅 admin 用户可访问")
+
+    # 扫描所有 ilink_state.{user}.json 文件
+    data_dir = Path(__file__).parent.parent / "data"
+    bindings = []
+    for fp in sorted(data_dir.glob("ilink_state.*.json")):
+        uid = fp.stem.replace("ilink_state.", "")
+        try:
+            d = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        bound = bool(d.get("bot_token", ""))
+        bindings.append({
+            "user_id": uid,
+            "bound": bound,
+            "bot_id": d.get("bot_id", ""),
+            "wx_user_id": d.get("user_id", ""),
+            "base_url": d.get("base_url", ""),
+            "poll_running": d.get("running", False),
+        })
+
+    # 同时检查 WSL accounts 目录
+    wsl_accounts = _list_wsl_weixin_accounts()
+    return {
+        "bindings": bindings,
+        "wsl_accounts": wsl_accounts,
+    }
+
+
+@router.post("/api/admin/cleanup-weixin/{target_user}")
+async def admin_cleanup_weixin_user(request: Request, target_user: str):
+    """Admin 专用：清理指定用户的微信绑定"""
+    from routers import wechat as wc
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    if user_id != "admin":
+        raise HTTPException(403, "仅 admin 用户可访问")
+
+    # 1. 如果目标用户是当前活跃用户，先停轮询
+    was_active = (wc._active_user_id == target_user)
+    if was_active:
+        wc.stop_ilink_poll()
+
+    # 2. 清理内存中的状态
+    if target_user in wc._user_ilink_states:
+        wc._user_ilink_states[target_user] = {
+            "bot_token": "", "user_id": "", "bot_id": "",
+            "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+            "get_updates_buf": "", "running": False, "poll_task": None,
+        }
+    # 如果是当前活跃用户，也清理全局变量
+    if was_active:
+        wc._ilink_state = {
+            "bot_token": "", "user_id": "", "bot_id": "",
+            "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+            "get_updates_buf": "", "running": False, "poll_task": None,
+        }
+
+    # 3. 删除本地持久化文件
+    state_file = wc._state_file(target_user)
+    msgs_file = wc._messages_file(target_user)
+    deleted_files = []
+    if state_file.exists():
+        state_file.unlink()
+        deleted_files.append(str(state_file.name))
+    if msgs_file.exists():
+        msgs_file.unlink()
+        deleted_files.append(str(msgs_file.name))
+
+    # 4. 清理 WSL 对应 profile 的 .env 中 WEIXIN 配置
+    profile_map = {
+        "lizhen": "lizhen",
+        "anonymous": "lizhen",
+    }
+    profile = profile_map.get(target_user, target_user)
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             f"sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d' ~/.hermes/profiles/{profile}/.env 2>/dev/null; "
+             f"rm -f ~/.hermes/weixin/accounts/*.json ~/.hermes/weixin/accounts/*.sync.json ~/.hermes/weixin/accounts/*.context-tokens.json 2>/dev/null; "
+             "echo cleaned"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as e:
+        print(f"[admin-cleanup] WSL cleanup error: {e}")
+
+    # 5. 停掉该 profile 的 Hermes gateway
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             f"tmux kill-session -t hermes_{profile} 2>/dev/null; "
+             f"pkill -f 'hermes.*--profile {profile}.*gateway' 2>/dev/null; "
+             "echo gateway_stopped"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as e:
+        print(f"[admin-cleanup] Gateway stop error: {e}")
+
+    return {
+        "ok": True,
+        "message": f"已清理用户 {target_user} 的微信绑定",
+        "user_id": target_user,
+        "deleted_files": deleted_files,
+        "profile": profile,
+    }
+
+
+@router.post("/api/admin/cleanup-weixin-all")
+async def admin_cleanup_all_weixin(request: Request):
+    """Admin 专用：清理所有用户的微信绑定 + WSL 账号文件 + 重启 gateway"""
+    from routers import wechat as wc
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    if user_id != "admin":
+        raise HTTPException(403, "仅 admin 用户可访问")
+
+    # 1. 停止当前活跃用户的轮询
+    wc.stop_ilink_poll()
+
+    # 2. 清理所有用户的绑定状态
+    data_dir = Path(__file__).parent.parent / "data"
+    cleaned_users = []
+    for fp in sorted(data_dir.glob("ilink_state.*.json")):
+        uid = fp.stem.replace("ilink_state.", "")
+        d = json.loads(fp.read_text(encoding="utf-8"))
+        if not d.get("bot_token"):
+            continue
+        # 重置状态文件
+        fp.write_text(json.dumps({
+            "bot_token": "", "user_id": "", "bot_id": "",
+            "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+            "get_updates_buf": "", "running": False, "poll_task": None,
+        }, ensure_ascii=False), encoding="utf-8")
+        # 删除消息文件
+        msgs_file = data_dir / f"ilink_messages.{uid}.json"
+        if msgs_file.exists():
+            msgs_file.unlink()
+        # 清理内存
+        if uid in wc._user_ilink_states:
+            wc._user_ilink_states[uid] = {
+                "bot_token": "", "user_id": "", "bot_id": "",
+                "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+                "get_updates_buf": "", "running": False, "poll_task": None,
+            }
+        cleaned_users.append(uid)
+
+    # 3. 重置全局状态
+    wc._ilink_state = {
+        "bot_token": "", "user_id": "", "bot_id": "",
+        "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+        "get_updates_buf": "", "running": False, "poll_task": None,
+    }
+
+    # 4. 清理所有 WSL 账号文件
+    _cleanup_wsl_weixin_accounts()
+
+    # 5. 清理所有 profile .env 中的 WEIXIN 配置
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             "for f in ~/.hermes/profiles/*/.env; do "
+             "sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d' \"$f\" 2>/dev/null; "
+             "done; echo done"],
+            capture_output=True, text=True, timeout=15,
+        )
+    except Exception as e:
+        print(f"[admin-cleanup-all] Profile .env cleanup error: {e}")
+
+    # 6. 停掉所有 hermes gateway 进程
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             "tmux kill-server 2>/dev/null; pkill -f 'hermes.*gateway' 2>/dev/null; echo gateways_stopped"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as e:
+        print(f"[admin-cleanup-all] Gateway stop error: {e}")
+
+    return {
+        "ok": True,
+        "message": f"已清理所有微信绑定（{len(cleaned_users)} 个用户）",
+        "cleaned_users": cleaned_users,
+    }
 

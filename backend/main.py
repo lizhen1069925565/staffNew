@@ -1,9 +1,10 @@
 """V-Staffl Backend Main App"""
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import asyncio
 
+from routers import auth
 from routers import channel
 from routers import hermes
 from routers import local
@@ -31,6 +32,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="V-Staffl Backend", version="0.1.0", lifespan=lifespan)
 
+# ★ 用户标识中间件：从 X-User-ID header 读取当前用户
+@app.middleware("http")
+async def user_id_middleware(request: Request, call_next):
+    request.state.user_id = request.headers.get("x-user-id", "anonymous")
+    response = await call_next(request)
+    # 暴露 X-User-ID 给前端
+    response.headers["Access-Control-Expose-Headers"] = "X-User-ID"
+    return response
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -39,6 +49,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(channel.router)
 app.include_router(hermes.router)
 app.include_router(local.router)

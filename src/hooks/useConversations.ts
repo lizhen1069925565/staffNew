@@ -1,22 +1,37 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { ChatMessage, Conversation } from "@/data/mock";
-import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, type HermesSession, type HermesSessionMessage } from "@/lib/api";
+import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, type HermesSession, type HermesSessionMessage, getCurrentUser } from "@/lib/api";
 
-const KEY = "V-Staffl.conversations.v1";
-const ACTIVE_KEY = "V-Staffl.conversations.active";
-const HERMES_MSG_KEY = "V-Staffl.hermes.messages.v1";
+/** 判断 Hermes session 是否属于当前用户
+ * 微信会话（platform=wechat）不过滤，所有用户共享同一个微信 bot */
+function _isCurrentUserSession(s: HermesSession): boolean {
+  const user = getCurrentUser();
+  if (!user) return true; // 匿名用户不过滤
+  if (s.platform === "wechat") return true; // 微信会话全局共享
+  const sid = (s.id ?? "").toLowerCase();
+  return sid.startsWith(`user-${user}-`) || sid.startsWith(`user-${user.toLowerCase()}-`);
+}
+
+function _userPrefix(): string {
+  const u = getCurrentUser();
+  return u ? `u:${u}.` : "";
+}
+
+function KEY(): string { return `V-Staffl.${_userPrefix()}conversations.v1`; }
+function ACTIVE_KEY(): string { return `V-Staffl.${_userPrefix()}conversations.active`; }
+function HERMES_MSG_KEY(): string { return `V-Staffl.${_userPrefix()}hermes.messages.v1`; }
 
 /* ─── Hermes 消息缓存读写 ─── */
 function loadHermesMessageCache(): Record<string, ChatMessage[]> {
   try {
-    const raw = localStorage.getItem(HERMES_MSG_KEY);
+    const raw = localStorage.getItem(HERMES_MSG_KEY());
     if (raw) return JSON.parse(raw);
   } catch {/* ignore */}
   return {};
 }
 function saveHermesMessageCache(cache: Record<string, ChatMessage[]>) {
   try {
-    localStorage.setItem(HERMES_MSG_KEY, JSON.stringify(cache));
+    localStorage.setItem(HERMES_MSG_KEY(), JSON.stringify(cache));
   } catch {/* ignore */}
 }
 
@@ -26,14 +41,15 @@ function hermesSessionToConversation(s: HermesSession): Conversation {
   const ts = s.updated_at ? new Date(s.updated_at).getTime() : Date.now();
   const createdTs = s.created_at ? new Date(s.created_at).getTime() : ts;
   const isWechat = s.platform === "wechat";
+  const isUnbound = s.id === "weixin-unbound";
   return {
     id: isWechat ? `hermes-weixin-${s.id}` : `hermes-${s.id}`,
-    title: isWechat ? "微信会话" : (s.title ?? s.id),
+    title: isWechat ? (isUnbound ? "微信会话（未绑定）" : "微信会话") : (s.title ?? s.id),
     messages: [], // 消息懒加载
     createdAt: createdTs,
     updatedAt: typeof s.last_active === "number" && s.last_active > 0 ? s.last_active * 1000 : ts,
     platform: isWechat ? "wechat" : (s.platform ?? "hermes"),
-    hermesSessionId: isWechat ? "weixin-persist" : s.id,
+    hermesSessionId: isWechat ? (isUnbound ? "weixin-unbound" : "weixin-persist") : s.id,
   };
 }
 
@@ -78,7 +94,7 @@ function hermesMessageToChatMessage(m: HermesSessionMessage): ChatMessage {
 
 function load(): Conversation[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY());
     if (raw) return JSON.parse(raw) as Conversation[];
   } catch {/* ignore */}
   const seed: Conversation = {
@@ -95,7 +111,7 @@ export function useConversations() {
   const [localConversations, setLocalConversations] = useState<Conversation[]>(() => load());
   const [hermesConversations, setHermesConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string>(() => {
-    const saved = localStorage.getItem(ACTIVE_KEY);
+    const saved = localStorage.getItem(ACTIVE_KEY());
     if (saved) return saved;
     const list = load();
     return list[0]?.id ?? "";
@@ -112,10 +128,10 @@ export function useConversations() {
   const conversations = [...localConversations, ...hermesConversations];
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(localConversations));
+    localStorage.setItem(KEY(), JSON.stringify(localConversations));
   }, [localConversations]);
   useEffect(() => {
-    localStorage.setItem(ACTIVE_KEY, activeId);
+    localStorage.setItem(ACTIVE_KEY(), activeId);
   }, [activeId]);
   // Hermes 会话消息持久化到 localStorage（增量合并，不用空列表覆盖）
   useEffect(() => {
@@ -150,11 +166,30 @@ export function useConversations() {
       ];
 
       // 过滤掉 V-Staffl 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
+      // ★ 同时只保留当前用户的会话（按 user-{username}- 前缀过滤）
       const filtered = allSessions.filter((s: HermesSession) => {
         const title = (s.title ?? "").toLowerCase();
         const id = (s.id ?? "").toLowerCase();
-        return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-");
+        return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-") && _isCurrentUserSession(s);
       });
+
+      // ★ 如果没有微信会话，添加一个未绑定的占位项，方便用户点击后扫码
+      const hasWechat = filtered.some((s) => s.platform === "wechat");
+      if (!hasWechat && getCurrentUser()) {
+        filtered.push({
+          id: "weixin-unbound",
+          source: "weixin",
+          platform: "wechat",
+          title: "微信会话（未绑定）",
+          preview: "点击扫码绑定微信",
+          message_count: 0,
+          updated_at: new Date().toISOString(),
+          last_active: Date.now() / 1000,
+          created_at: new Date().toISOString(),
+          is_live: false,
+        } as HermesSession);
+      }
+
       const convs: Conversation[] = filtered.map((s: HermesSession) => hermesSessionToConversation(s));
       // 保留已加载过消息的会话（含 localStorage 缓存）
       const cached = loadHermesMessageCache();
@@ -190,6 +225,12 @@ export function useConversations() {
   const loadHermesMessages = useCallback(async (sessionId: string): Promise<ChatMessage[]> => {
     try {
       const isWeixin = sessionId === "weixin-persist";
+      const isUnbound = sessionId === "weixin-unbound";
+
+      // 未绑定的微信会话不拉取消息
+      if (isUnbound) {
+        return [];
+      }
 
       if (isWeixin) {
         // ★ 微信会话：从自建 iLink 消息存储拉取

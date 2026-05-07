@@ -1,6 +1,7 @@
-import { useState, useRef, useEffect, memo } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain } from "lucide-react";
+import { useState, useRef, useEffect, memo, useCallback } from "react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { setupWeixin, cleanupWeixin, getCurrentUser } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -71,6 +72,8 @@ interface Props {
   onRegenerate?: (assistantMsgId: string) => void;
   /** 编辑某条 user 消息：返回原文本，调用方负责删除该消息及之后内容 */
   onEditUserMessage?: (userMsgId: string) => string | null;
+  /** 微信绑定成功后回调 */
+  onWechatBound?: () => void;
 }
 
 export function AIPanel(props: Props) {
@@ -89,6 +92,161 @@ export function AIPanel(props: Props) {
   // P9：智能跟随滚动
   const [autoFollow, setAutoFollow] = useState(true);
   const [showJumpBtn, setShowJumpBtn] = useState(false);
+  // ★ 微信扫码状态
+  const [wechatScanLoading, setWechatScanLoading] = useState(false);
+  const [wechatHasExisting, setWechatHasExisting] = useState(false);
+
+  // ★ hermes gateway setup 终端状态
+  const [setupLines, setSetupLines] = useState<string[]>([]);
+  const [setupRunning, setSetupRunning] = useState(false);
+  const [setupExited, setSetupExited] = useState(false);
+  const [setupExitCode, setSetupExitCode] = useState<string>("");
+  const [setupQrUrls, setSetupQrUrls] = useState<string[]>([]);
+  // ★ 后端转换好的 base64 二维码图片 {url, src}
+  const [setupQrImages, setSetupQrImages] = useState<{ url: string; src: string }[]>([]);
+  const [setupInput, setSetupInput] = useState("");
+  const wsRef = useRef<WebSocket | null>(null);
+  const terminalRef = useRef<HTMLPreElement>(null);
+
+  const activeConv = props.conversations.find((c) => c.id === props.activeConversationId);
+  const isUnboundWechat = activeConv?.hermesSessionId === "weixin-unbound";
+
+  // ★ 启动 hermes gateway setup（WebSocket 实时终端）
+  const startHermesSetup = useCallback(() => {
+    setSetupLines([]);
+    setSetupRunning(true);
+    setSetupExited(false);
+    setSetupExitCode("");
+    setSetupQrUrls([]);
+    setSetupQrImages([]);
+    setSetupInput("");
+
+    const wsUser = getCurrentUser() || "anonymous";
+    const ws = new WebSocket(
+      `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws/hermes/setup?user=${encodeURIComponent(wsUser)}`
+    );
+    wsRef.current = ws;
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "output") {
+          setSetupLines((prev) => [...prev, msg.data]);
+          // 检测 URL（用于终端内高亮）
+          const urlMatches = msg.data.match(/https?:\/\/[^\s"']+/g);
+          if (urlMatches) {
+            setSetupQrUrls((prev) => [...prev, ...urlMatches]);
+          }
+        } else if (msg.type === "qrcode_img") {
+          // ★ 后端已抓取并转 base64 的二维码图片
+          setSetupQrImages((prev) => {
+            if (prev.some((q) => q.url === msg.url)) return prev; // 去重
+            return [...prev, { url: msg.url, src: msg.src }];
+          });
+        } else if (msg.type === "exit") {
+          setSetupExited(true);
+          setSetupExitCode(msg.data);
+          setSetupRunning(false);
+          // ★ setup 成功完成 → 通知父组件刷新会话
+          if (msg.data === "0" && msg.setup_result?.connected) {
+            toast({ title: "微信绑定成功", description: "微信会话已就绪" });
+            props.onWechatBound?.();
+          }
+        } else if (msg.type === "error") {
+          setSetupLines((prev) => [...prev, `[错误] ${msg.data}`]);
+          setSetupRunning(false);
+        }
+      } catch {
+        // 非 JSON，直接作为输出
+        setSetupLines((prev) => [...prev, event.data]);
+      }
+    };
+
+    ws.onclose = () => {
+      setSetupRunning(false);
+      wsRef.current = null;
+    };
+
+    ws.onerror = () => {
+      setSetupLines((prev) => [...prev, "[WebSocket 连接失败]"]);
+      setSetupRunning(false);
+    };
+  }, []);
+
+  // ★ 发送输入到 hermes gateway setup
+  const sendSetupInput = useCallback((text: string) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(text);
+      setSetupInput("");
+    }
+  }, []);
+
+  // ★ 停止 setup
+  const stopHermesSetup = useCallback(() => {
+    const ws = wsRef.current;
+    if (ws) {
+      ws.close();
+      wsRef.current = null;
+    }
+    setSetupRunning(false);
+  }, []);
+
+  // 自动滚动终端
+  useEffect(() => {
+    if (terminalRef.current) {
+      terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+    }
+  }, [setupLines]);
+
+  // ★ 绑定微信按钮（启动 hermes gateway setup）
+  const handleWechatScan = async () => {
+    setWechatScanLoading(true);
+    try {
+      const checkResult = await setupWeixin();
+      if (checkResult.has_existing) {
+        setWechatHasExisting(true);
+        toast({
+          title: "检测到已有微信账号",
+          description: checkResult.message,
+        });
+        setWechatScanLoading(false);
+        return;
+      }
+      // 启动 hermes gateway setup 终端
+      startHermesSetup();
+    } catch (err: any) {
+      toast({
+        title: "启动失败",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setWechatScanLoading(false);
+    }
+  };
+
+  const handleWechatCleanup = async () => {
+    setWechatScanLoading(true);
+    try {
+      const result = await cleanupWeixin();
+      toast({
+        title: "已清理微信账号",
+        description: result.message,
+      });
+      setWechatHasExisting(false);
+      // 清理后自动启动 setup
+      startHermesSetup();
+    } catch (err: any) {
+      toast({
+        title: "清理失败",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setWechatScanLoading(false);
+    }
+  };
 
   // P1：busy 期间计时
   useEffect(() => {
@@ -241,15 +399,231 @@ export function AIPanel(props: Props) {
         <div className="flex-1 flex flex-col min-w-0 relative">
           <div ref={scrollRef} className="flex-1 overflow-y-auto scrollbar-thin px-3 py-3 space-y-3">
             {props.messages.length === 0 && (
-              <div className="text-center py-12">
-                <div className="w-10 h-10 rounded-xl ai-gradient mx-auto grid place-items-center text-white shadow-soft">
-                  <Sparkles className="w-5 h-5" />
+              isUnboundWechat ? (
+                <div className="text-center py-8">
+                  {/* ── 未启动时：显示入口按钮 ── */}
+                  {!setupRunning && !setupExited && setupLines.length === 0 && (
+                    <>
+                      <div className="w-12 h-12 rounded-xl bg-green-500/10 mx-auto grid place-items-center text-green-500 border border-green-500/20">
+                        <Smartphone className="w-6 h-6" />
+                      </div>
+                      <div className="mt-3 text-sm font-medium">微信会话未绑定</div>
+                      <div className="mt-1 text-xs text-muted-foreground max-w-[260px] mx-auto">
+                        点击下方按钮启动 Hermes 微信绑定，终端交互将实时显示
+                      </div>
+                    </>
+                  )}
+
+                  {/* ── 已有账号提示 ── */}
+                  {!setupRunning && !setupExited && setupLines.length === 0 && wechatHasExisting ? (
+                    <div className="mt-4 space-y-2">
+                      <div className="text-[11px] text-orange-500 max-w-[260px] mx-auto">
+                        检测到已有微信账号，一个用户只能绑定一个微信。请先清理旧账号。
+                      </div>
+                      <button
+                        onClick={handleWechatCleanup}
+                        disabled={wechatScanLoading}
+                        className="h-9 px-4 rounded-md bg-orange-500 text-white text-xs font-medium flex items-center gap-1.5 mx-auto hover:bg-orange-600 transition disabled:opacity-60"
+                      >
+                        {wechatScanLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                        {wechatScanLoading ? "正在清理…" : "清理账号并重新绑定"}
+                      </button>
+                    </div>
+                  ) : !setupRunning && !setupExited && setupLines.length === 0 ? (
+                    <button
+                      onClick={handleWechatScan}
+                      disabled={wechatScanLoading}
+                      className="mt-4 h-9 px-4 rounded-md bg-green-500 text-white text-xs font-medium flex items-center gap-1.5 mx-auto hover:bg-green-600 transition disabled:opacity-60"
+                    >
+                      {wechatScanLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <TerminalIcon className="w-3.5 h-3.5" />}
+                      {wechatScanLoading ? "正在启动…" : "启动微信绑定"}
+                    </button>
+                  ) : null}
+
+                  {/* ── 终端输出区域 ── */}
+                  {(setupRunning || setupExited || setupLines.length > 0) && (
+                    <div className="space-y-3 max-w-[480px] mx-auto">
+                      {/* 终端标题栏 */}
+                      <div className="flex items-center gap-2">
+                        <TerminalIcon className="w-4 h-4 text-green-500" />
+                        <span className="text-sm font-medium">Hermes Gateway Setup</span>
+                        {setupRunning && <Loader2 className="w-3.5 h-3.5 animate-spin text-green-500" />}
+                        {setupExited && (
+                          <span className={"text-[11px] font-medium " + (setupExitCode === "0" ? "text-green-500" : "text-red-500")}>
+                            {setupExitCode === "0" ? "✓ 完成" : `✗ 退出 (${setupExitCode})`}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* 终端内容 */}
+                      <pre
+                        ref={terminalRef}
+                        className="w-full max-h-[280px] overflow-y-auto rounded-md border border-border bg-zinc-950 text-green-400 text-[12px] font-mono leading-relaxed p-3 text-left whitespace-pre-wrap break-words scrollbar-thin"
+                      >
+                        {setupLines.map((line, i) => (
+                          <span key={i}>
+                            {/* 检测 URL 并高亮 */}
+                            {line.split(/(https?:\/\/[^\s"']+)/g).map((part, j) =>
+                              /^https?:\/\//.test(part) ? (
+                                <a
+                                  key={j}
+                                  href={part}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-cyan-400 underline hover:text-cyan-300"
+                                >
+                                  {part}
+                                </a>
+                              ) : (
+                                <span key={j}>{part}</span>
+                              )
+                            )}
+                            {"\n"}
+                          </span>
+                        ))}
+                        {setupRunning && <span className="animate-pulse">▌</span>}
+                      </pre>
+
+                      {/* QR 二维码展示 */}
+                      {setupQrUrls.length > 0 && (
+                        <div className="space-y-3">
+                          <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 justify-center">
+                            <QrCode className="w-3.5 h-3.5 text-green-500" />
+                            检测到二维码，请用微信扫描
+                          </div>
+
+                          {/* 后端推送的 base64 图片（最快） */}
+                          {setupQrImages.map((qr, i) => (
+                            <div key={`qr-b64-${i}`} className="w-44 h-44 mx-auto rounded-lg border border-border bg-white p-1.5">
+                              <img src={qr.src} alt="微信扫码" className="w-full h-full object-contain" />
+                            </div>
+                          ))}
+
+                          {/* 代理渲染：对没有 base64 的 URL 用代理端点 */}
+                          {setupQrUrls
+                            .filter((url) => !setupQrImages.some((qr) => qr.url === url))
+                            .map((url, i) => (
+                            <div key={`qr-proxy-${i}`} className="w-44 h-44 mx-auto rounded-lg border border-border bg-white p-1.5">
+                              <img
+                                src={`/api/wechat/qrcode-image?url=${encodeURIComponent(url)}`}
+                                alt="微信扫码"
+                                className="w-full h-full object-contain"
+                                onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                              />
+                            </div>
+                          ))}
+
+                          {/* URL 链接始终可见 */}
+                          <div className="text-center space-y-1">
+                            <div className="text-[11px] text-muted-foreground">
+                              {setupQrImages.length > 0
+                                ? "也可点击链接在新页面打开："
+                                : "若图片未显示，点击链接在新页面扫码："}
+                            </div>
+                            {setupQrUrls.map((url, i) => (
+                              <a
+                                key={i}
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-block text-xs text-cyan-400 underline hover:text-cyan-300 break-all max-w-full"
+                              >
+                                {url}
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 交互控制区：方向键 + 输入 + 回车 */}
+                      {setupRunning && (
+                        <div className="space-y-2">
+                          {/* 方向键 + 回车 快捷按钮 */}
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              onClick={() => sendSetupInput("\x1b[A")}
+                              className="h-8 w-8 rounded border border-border bg-background grid place-items-center text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition"
+                              title="上 (↑)"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              onClick={() => sendSetupInput("\x1b[B")}
+                              className="h-8 w-8 rounded border border-border bg-background grid place-items-center text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition"
+                              title="下 (↓)"
+                            >
+                              ↓
+                            </button>
+                            <button
+                              onClick={() => sendSetupInput("\r")}
+                              className="h-8 px-3 rounded border border-green-500/40 bg-green-500/10 text-green-500 text-xs font-medium hover:bg-green-500/20 transition"
+                              title="确认 (Enter)"
+                            >
+                              ↵ Enter
+                            </button>
+                            <div className="flex-1" />
+                            <button
+                              onClick={stopHermesSetup}
+                              className="h-7 px-2 rounded bg-red-600/80 text-white text-[11px] font-medium hover:bg-red-700"
+                              title="终止"
+                            >
+                              终止
+                            </button>
+                          </div>
+                          {/* 文本输入（用于输入数字或 y/n） */}
+                          <div className="flex items-center gap-2">
+                            <span className="text-green-500 text-xs font-mono">$</span>
+                            <input
+                              type="text"
+                              value={setupInput}
+                              onChange={(e) => setSetupInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  sendSetupInput(setupInput + "\n");
+                                } else if (e.key === "ArrowUp") {
+                                  e.preventDefault();
+                                  sendSetupInput("\x1b[A");
+                                } else if (e.key === "ArrowDown") {
+                                  e.preventDefault();
+                                  sendSetupInput("\x1b[B");
+                                }
+                              }}
+                              className="flex-1 bg-transparent border border-border rounded px-2 py-1 text-xs font-mono text-foreground focus:outline-none focus:border-green-500/50"
+                              placeholder="↑↓选择 / 数字 / y/n + 回车确认…"
+                              autoFocus
+                            />
+                            <button
+                              onClick={() => sendSetupInput(setupInput + "\n")}
+                              className="h-7 px-2 rounded bg-green-600 text-white text-[11px] font-medium hover:bg-green-700"
+                            >
+                              发送
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 完成后提示 */}
+                      {setupExited && setupExitCode === "0" && (
+                        <div className="flex items-center gap-2 text-green-500 text-sm font-medium justify-center">
+                          <Check className="w-4 h-4" />
+                          微信绑定完成，Hermes 网关已启动
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <div className="mt-3 text-sm font-medium">开始新对话</div>
-                <div className="mt-1 text-xs text-muted-foreground">
-                  {hermesConnected ? "Agent 已就绪，可上传附件让 AI 阅读" : "Agent 未连接，请检查后端服务"}
+              ) : (
+                <div className="text-center py-12">
+                  <div className="w-10 h-10 rounded-xl ai-gradient mx-auto grid place-items-center text-white shadow-soft">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <div className="mt-3 text-sm font-medium">开始新对话</div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {hermesConnected ? "Agent 已就绪，可上传附件让 AI 阅读" : "Agent 未连接，请检查后端服务"}
+                  </div>
                 </div>
-              </div>
+              )
             )}
             {props.messages
               .filter((m) => m.role === "user" || m.role === "assistant")
@@ -340,6 +714,7 @@ export function AIPanel(props: Props) {
               <ChevronDown className="w-4 h-4 text-muted-foreground" />
             </button>
           )}
+          {!isUnboundWechat && (
           <div className="border-t border-border p-2.5 space-y-2">
             <CitationStack citations={props.citations} onRemove={props.onRemoveCitation} onClear={props.onClearCitations} onNavigate={props.onNavigateCitation} />
             {attachments.length > 0 && (
@@ -404,6 +779,7 @@ export function AIPanel(props: Props) {
               </div>
             </div>
           </div>
+          )}
         </div>
       </div>
 

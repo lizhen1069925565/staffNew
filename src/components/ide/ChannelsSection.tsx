@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
+import { setupWeixin } from "@/lib/api";
 
 const TYPE_ICONS: Record<ChannelType, typeof Mail> = {
   email: Mail,
@@ -323,8 +324,36 @@ function WeChatFields({ draft, patch, onScan }: { draft: Channel; patch: (p: Par
   const w = draft.wechat!;
   const set = (p: Partial<typeof w>) => patch({ wechat: { ...w, ...p } });
   const meta = WECHAT_VARIANT_META[w.variant];
+  const [hermesSetupLoading, setHermesSetupLoading] = useState(false);
+
+  const handleHermesSetup = async () => {
+    setHermesSetupLoading(true);
+    try {
+      const result = await setupWeixin();
+      toast.success(result.message);
+      if (result.accounts) {
+        patch({ status: "connected", wechat: { ...w, nickname: result.accounts[0]?.bot_id } });
+      }
+    } catch (err: any) {
+      toast.error("Hermes 微信设置失败", { description: err.message });
+    } finally {
+      setHermesSetupLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-3 pt-1">
+      {/* ★ Hermes 微信扫码设置 */}
+      <div className="flex items-center gap-2 p-3 rounded-md border border-border bg-background">
+        <div className="flex-1">
+          <div className="text-xs font-medium">Hermes 微信设置</div>
+          <div className="text-[11px] text-subtle mt-0.5">通过 Hermes gateway setup 触发微信扫码</div>
+        </div>
+        <Button size="sm" variant="outline" onClick={handleHermesSetup} disabled={hermesSetupLoading} className="gap-1 h-8">
+          {hermesSetupLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+          触发扫码
+        </Button>
+      </div>
       <Field label="微信形态">
         <Select value={w.variant} onValueChange={(v) => set({ variant: v as WeChatVariant })}>
           <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>

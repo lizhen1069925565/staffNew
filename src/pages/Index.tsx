@@ -8,6 +8,7 @@ import { KnowledgeWiki } from "@/components/ide/KnowledgeWiki";
 import { QuestList } from "@/components/ide/QuestList";
 import { TemplateList } from "@/components/ide/TemplateList";
 import { SearchPanel } from "@/components/ide/SearchPanel";
+import { WechatPanel } from "@/components/ide/WechatPanel";
 import { Editor } from "@/components/ide/Editor";
 import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 import { DiffView } from "@/components/ide/DiffView";
@@ -23,7 +24,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, type Template, type QuestData } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -73,7 +74,7 @@ function setFileData(tree: DocNode[], id: string, dataUrl: string): DocNode[] {
   });
 }
 
-const Index = () => {
+const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () => void }) => {
   const [tree, setTree] = useState<DocNode[]>([]);
   const [currentWs, setCurrentWs] = useState<string>(() => localStorage.getItem("quill-ws") || "default");
   const [wsList, setWsList] = useState<string[]>(["default"]);
@@ -484,18 +485,27 @@ const Index = () => {
           conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
           setStreamingReasoning(null);
-          // ★ 如果是微信会话，AI 回复完成后通过自建 iLink Bot 推送到微信
+          // ★ 如果是微信会话，AI 回复完成后尝试推送到微信
+          //    未绑定微信时静默跳过（用户需先扫码绑定）
           const lockedConv = conv.conversations.find(c => c.id === lockedConvId);
           if (lockedConv?.platform === "wechat") {
             fetch("/api/wechat/send", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                ...(getCurrentUser() ? { "X-User-ID": getCurrentUser()! } : {}),
+              },
               body: JSON.stringify({ text: fullText }),
             })
               .then((r) => r.json())
               .then((data) => {
                 if (data.ok) toast.success("已推送到微信", { description: "AI 回复已发送到微信", duration: 2000 });
-                else toast.warning("推送微信失败", { description: data.error ?? "未知原因", duration: 3000 });
+                else if (data.error?.includes("未登录") || data.error?.includes("context_token 缺失")) {
+                  // 微信未绑定，静默跳过（用户需先扫码绑定）
+                  console.log("[wechat] Push skipped: WeChat not bound");
+                } else {
+                  toast.warning("推送微信失败", { description: data.error ?? "未知原因", duration: 3000 });
+                }
               })
               .catch(() => { /* iLink 不可用，静默 */ });
           }
@@ -721,7 +731,7 @@ const Index = () => {
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
       case "templates": return <TemplateList onPick={insertTemplate} />;
       case "search": return <SearchPanel ws={currentWs} onOpenFile={(path) => { const doc = findDoc(tree, path); if (doc) openDoc(doc); }} />;
-      default: return <div className="p-6 text-sm text-muted-foreground">设置面板（演示版省略）</div>;
+      default: return <WechatPanel currentUser={currentUser} />;
     }
   };
 
@@ -803,6 +813,8 @@ const Index = () => {
         }}
         onOpenCommand={() => setPaletteOpen(true)}
         questBadge={runningQuests}
+        currentUser={currentUser}
+        onLogout={onLogout}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -980,6 +992,14 @@ const Index = () => {
               onStop={handleStop}
                   onRegenerate={regenerateMessage}
                   onEditUserMessage={editUserMessage}
+                  onWechatBound={async () => {
+                    await conv.syncHermesSessions();
+                    // 刷新后切换到微信会话
+                    setTimeout(() => {
+                      const wxConv = conv.conversations.find(c => c.platform === "wechat" && c.hermesSessionId === "weixin-persist");
+                      if (wxConv) conv.setActiveId(wxConv.id);
+                    }, 500);
+                  }}
                 />
               </ResizablePanel>
             </>

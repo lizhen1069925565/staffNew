@@ -6,11 +6,30 @@
 
 const API_BASE = "";
 
+/** 获取当前登录用户名 */
+export function getCurrentUser(): string | null {
+  return localStorage.getItem("v-staff-user");
+}
+
+/** 设置当前登录用户 */
+export function setCurrentUser(username: string | null) {
+  if (username) localStorage.setItem("v-staff-user", username);
+  else localStorage.removeItem("v-staff-user");
+}
+
+/** 构建带用户标识的请求 headers */
+function withUserHeaders(init?: RequestInit, defaultContentType = true): RequestInit {
+  const user = getCurrentUser();
+  const existing = (init?.headers || {}) as Record<string, string>;
+  const headers: Record<string, string> = defaultContentType && !existing["Content-Type"]
+    ? { "Content-Type": "application/json", ...existing }
+    : { ...existing };
+  if (user) headers["X-User-ID"] = user;
+  return { ...init, headers };
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...init?.headers },
-    ...init,
-  });
+  const res = await fetch(`${API_BASE}${path}`, withUserHeaders(init));
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
     throw new Error(`API ${res.status}: ${text}`);
@@ -43,7 +62,7 @@ export async function createTemplate(data: {
   form.append("emoji", data.emoji ?? "📄");
   form.append("description", data.description ?? "");
   form.append("body", data.body);
-  const res = await fetch(`${API_BASE}/api/templates`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/templates`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("创建模板失败");
   return res.json();
 }
@@ -51,7 +70,7 @@ export async function createTemplate(data: {
 export async function uploadTemplateFile(file: File): Promise<{ ok: boolean; filename: string }> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/templates/upload`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/templates/upload`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传模板文件失败");
   return res.json();
 }
@@ -117,7 +136,7 @@ export async function deleteSkill(skillId: string): Promise<{ ok: boolean }> {
 export async function uploadSkillZip(file: File): Promise<Skill> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/skills/upload`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/skills/upload`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传 Skill 失败");
   return res.json();
 }
@@ -138,7 +157,7 @@ export interface UploadedFile {
 export async function uploadFile(file: File): Promise<UploadedFile> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${API_BASE}/api/uploads`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/uploads`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传文件失败");
   return res.json();
 }
@@ -324,12 +343,12 @@ export async function hermesChatStream(
   }
   if (options?.workspace) body.workspace = options.workspace;
   if (options?.doc_path) body.doc_path = options.doc_path;
-  const res = await fetch(`${API_BASE}/api/hermes/chat`, {
+  const res = await fetch(`${API_BASE}/api/hermes/chat`, withUserHeaders({
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: options?.signal,
-  });
+  }));
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
     onError(new Error(`API ${res.status}: ${text}`));
@@ -536,7 +555,7 @@ export async function uploadToWorkspace(
   form.append("file", file);
   form.append("ws", ws);
   if (relpath) form.append("relpath", relpath);
-  const res = await fetch(`${API_BASE}/api/workspace/upload`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/workspace/upload`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传文件到工作区失败");
   return res.json();
 }
@@ -796,9 +815,82 @@ export function wechatChatToWeixinStream(params: {
   conversation?: string;
   channel_id?: string;
 }): Promise<Response> {
-  return fetch("/api/wechat/chat-to-weixin/stream", {
+  return fetch("/api/wechat/chat-to-weixin/stream", withUserHeaders({
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
-  });
+  }));
+}
+
+/* ─── 用户认证 ─── */
+
+export async function login(username: string): Promise<{ ok: boolean; username: string; profile_created: boolean }> {
+  const res = await fetch("/api/auth/login", withUserHeaders({
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username }),
+  }, false));
+  if (!res.ok) throw new Error("登录失败");
+  return res.json();
+}
+
+export async function me(): Promise<{ username: string; hermes_profile: string }> {
+  return request("/api/auth/me");
+}
+
+export async function setupWeixin(): Promise<{ ok: boolean; message: string; qr_url?: string; accounts?: { bot_id: string; user_id: string }[]; has_existing?: boolean }> {
+  const res = await fetch("/api/hermes/setup-weixin", withUserHeaders({ method: "POST" }, false));
+  if (!res.ok) throw new Error("启动微信扫码失败");
+  return res.json();
+}
+
+export async function cleanupWeixin(): Promise<{ ok: boolean; message: string; user_id: string }> {
+  const res = await fetch("/api/hermes/cleanup-weixin", withUserHeaders({ method: "POST" }, false));
+  if (!res.ok) throw new Error("清理微信账号失败");
+  return res.json();
+}
+
+/** 获取微信登录二维码（直接调用微信 iLink API） */
+export async function fetchWechatQrcode(): Promise<{ qrcode?: string; qrcode_img_content?: string; error?: string }> {
+  const res = await fetch("/api/wechat/qrcode", withUserHeaders({ method: "POST" }, false));
+  if (!res.ok) throw new Error("获取二维码失败");
+  return res.json();
+}
+
+/** 轮询微信扫码状态 */
+export async function fetchQrcodeStatus(qrcode: string): Promise<{ status?: string; error?: string }> {
+  const res = await fetch(`/api/wechat/qrcode-status?qrcode=${encodeURIComponent(qrcode)}`, withUserHeaders());
+  if (!res.ok) throw new Error("查询扫码状态失败");
+  return res.json();
+}
+
+// ══════════════════════════════════════════════
+//  Admin 微信绑定管理
+// ══════════════════════════════════════════════
+
+export interface WeixinBinding {
+  user_id: string;
+  bound: boolean;
+  bot_id: string;
+  wx_user_id: string;
+  base_url: string;
+  poll_running: boolean;
+}
+
+export async function adminListWeixinBindings(): Promise<{ bindings: WeixinBinding[]; wsl_accounts: any[] }> {
+  const res = await fetch("/api/admin/weixin-bindings", withUserHeaders());
+  if (!res.ok) throw new Error("获取微信绑定列表失败");
+  return res.json();
+}
+
+export async function adminCleanupWeixinUser(targetUser: string): Promise<{ ok: boolean; message: string; user_id: string; deleted_files: string[]; profile: string }> {
+  const res = await fetch(`/api/admin/cleanup-weixin/${encodeURIComponent(targetUser)}`, withUserHeaders({ method: "POST" }));
+  if (!res.ok) throw new Error("清理用户微信绑定失败");
+  return res.json();
+}
+
+export async function adminCleanupAllWeixin(): Promise<{ ok: boolean; message: string; cleaned_users: string[] }> {
+  const res = await fetch("/api/admin/cleanup-weixin-all", withUserHeaders({ method: "POST" }));
+  if (!res.ok) throw new Error("清理所有微信绑定失败");
+  return res.json();
 }
