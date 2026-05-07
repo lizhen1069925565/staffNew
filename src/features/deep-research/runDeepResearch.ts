@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import type { ChatMessage } from "@/data/mock";
 import { deepResearchStream } from "./sse";
 import { playDeepResearchDemo } from "./demo";
-import { setActiveDeepResearchSessionId } from "./settings";
+import { setActiveDeepResearchSessionId, requestDeepResearchTreeRefresh } from "./settings";
 import type {
   DeepResearchState, ResearchStage, ResearchPlan, ResearchOutlineNode,
   ResearchCitation, ResearchToolResult, ResearchStats, ResearchTimelineEntry,
@@ -208,6 +208,7 @@ export async function runDeepResearch(query: string, deps: RunDeepResearchDeps):
             currentChapter: undefined,
           };
           tlPush({ type: "chapter_done", label: `完成 ${ch.index}/${ch.total}`, detail: ch.title });
+          requestDeepResearchTreeRefresh();
         }
         break;
       }
@@ -251,6 +252,7 @@ export async function runDeepResearch(query: string, deps: RunDeepResearchDeps):
           ...(stats ? { stats: { ...(ref.state.stats ?? {}), ...stats } } : {}),
         };
         tlPush({ type: "finished", label: "深度研究完成" });
+        requestDeepResearchTreeRefresh();
         break;
       }
       case "error": {

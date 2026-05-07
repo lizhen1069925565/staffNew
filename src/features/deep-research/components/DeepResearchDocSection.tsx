@@ -12,7 +12,7 @@ import type { DocNode } from "@/data/mock";
 import { getApiBase } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useDeepResearchTreeKey } from "../settings";
+import { useDeepResearchTreeKey, EVT_TREE_REFRESH } from "../settings";
 
 async function fetchAbsTree(path: string): Promise<{ tree: DocNode[] }> {
   const res = await fetch(
@@ -53,6 +53,20 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
   }, [ready, wsKey]);
 
   useEffect(() => { load(); }, [load]);
+
+  // 监听外部刷新事件(研究进行中 chapter_done / finished 等)
+  useEffect(() => {
+    const on = () => load();
+    window.addEventListener(EVT_TREE_REFRESH, on);
+    return () => window.removeEventListener(EVT_TREE_REFRESH, on);
+  }, [load]);
+
+  // 研究进行中(ready 且未出错)轮询刷新
+  useEffect(() => {
+    if (!ready) return;
+    const t = setInterval(() => load(), 8000);
+    return () => clearInterval(t);
+  }, [ready, load]);
 
   // 完全没配置:不显示分组,避免污染
   if (!wsPath && !userId && !sessionId) return null;

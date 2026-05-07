@@ -14,6 +14,14 @@ const KEY_LAST_SESSION = "dr_last_session_id";
 
 const EVT_SETTINGS = "dr-settings-changed";
 const EVT_SESSION = "dr-session-changed";
+export const EVT_TREE_REFRESH = "dr-tree-refresh";
+
+/** 通知左侧深度研究文件区刷新目录(研究进行中产生新文件时调用) */
+export function requestDeepResearchTreeRefresh() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(EVT_TREE_REFRESH));
+  }
+}
 
 export function getDeepResearchWorkspacePath(): string {
   if (typeof window === "undefined") return "";
