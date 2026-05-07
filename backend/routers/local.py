@@ -83,11 +83,11 @@ def _dir_to_tree(dir_path: Path, max_depth: int = 5) -> list:
             elif file_kind:
                 node["kind"] = "file"
                 node["fileKind"] = file_kind
-                node["dataUrl"] = f"http://localhost:8000/api/local/file?path={url_quote(str(item), safe='')}"
+                node["dataUrl"] = f"/api/local/file?path={url_quote(str(item), safe='')}"
             else:
                 node["kind"] = "file"
                 node["fileKind"] = "file"
-                node["dataUrl"] = f"http://localhost:8000/api/local/file?path={url_quote(str(item), safe='')}"
+                node["dataUrl"] = f"/api/local/file?path={url_quote(str(item), safe='')}"
             nodes.append(node)
     return nodes
 

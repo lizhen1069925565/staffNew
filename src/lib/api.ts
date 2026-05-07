@@ -894,3 +894,10 @@ export async function adminCleanupAllWeixin(): Promise<{ ok: boolean; message: s
   if (!res.ok) throw new Error("清理所有微信绑定失败");
   return res.json();
 }
+
+/** 强制停止残留的 hermes gateway setup 进程 */
+export async function forceStopWechatSetup(): Promise<{ ok: boolean; killed: boolean; message: string }> {
+  const res = await fetch("/api/wechat/setup/force-stop", withUserHeaders({ method: "POST" }));
+  if (!res.ok) throw new Error("强制停止 setup 进程失败");
+  return res.json();
+}

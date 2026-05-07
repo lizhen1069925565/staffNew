@@ -43,7 +43,7 @@ function hermesSessionToConversation(s: HermesSession): Conversation {
   const isWechat = s.platform === "wechat";
   const isUnbound = s.id === "weixin-unbound";
   return {
-    id: isWechat ? `hermes-weixin-${s.id}` : `hermes-${s.id}`,
+    id: isWechat ? (isUnbound ? "hermes-weixin-unbound" : "hermes-weixin-persist") : `hermes-${s.id}`,
     title: isWechat ? (isUnbound ? "微信会话（未绑定）" : "微信会话") : (s.title ?? s.id),
     messages: [], // 消息懒加载
     createdAt: createdTs,

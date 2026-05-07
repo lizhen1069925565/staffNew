@@ -25,14 +25,32 @@ def _wsl_hermes(cmd: str, timeout: int = 15) -> subprocess.CompletedProcess:
 
 
 def _get_hermes_profile() -> str:
-    """根据当前活跃用户获取 Hermes profile 名称"""
-    # ★ 用户 ID → Hermes profile 映射
-    # lizhen 用户使用 lizhen profile，其他用户暂用 default
+    """根据当前活跃用户获取 Hermes profile 名称
+    
+    策略：
+    1. 优先按用户 ID 映射（lizhen → lizhen）
+    2. 如果用户不在映射中，回退到 ~/.hermes/active_profile 文件
+    3. 最后回退到用户 ID 本身
+    """
     profile_map = {
         "lizhen": "lizhen",
-        "anonymous": "lizhen",  # 匿名用户默认用 lizhen
+        "anonymous": "lizhen",
     }
-    return profile_map.get(_active_user_id, _active_user_id)
+    mapped = profile_map.get(_active_user_id)
+    if mapped:
+        return mapped
+    # 用户不在映射中（如 lixin），尝试读取 active_profile
+    try:
+        r = subprocess.run(
+            ["wsl", "--", "bash", "-c", "cat $HOME/.hermes/active_profile 2>/dev/null || echo ''"],
+            capture_output=True, text=True, timeout=5,
+        )
+        profile = r.stdout.strip()
+        if profile:
+            return profile
+    except Exception:
+        pass
+    return _active_user_id
 
 
 def _save_weixin_account_to_wsl(bot_id: str, token: str, base_url: str, user_id: str):
@@ -102,12 +120,14 @@ def _restart_hermes_gateway(profile: str = None):
     if not profile:
         profile = _get_hermes_profile()
 
-    # 1. 杀掉该 profile 的 gateway 进程
+    # 1. 杀掉所有 hermes gateway 进程（切换用户时需要停掉旧的）
     try:
         subprocess.run(
             ["wsl", "--", "bash", "-c",
-             f"tmux kill-session -t hermes_{profile} 2>/dev/null; "
-             f"pkill -f 'hermes.*--profile {profile}.*gateway' 2>/dev/null; "
+             "tmux kill-session -t hermes_lizhen 2>/dev/null; "
+             "tmux kill-session -t hermes_lixin 2>/dev/null; "
+             "tmux kill-session -t hermes_default 2>/dev/null; "
+             "pkill -f 'hermes.*gateway run' 2>/dev/null; "
              "sleep 1; echo 'killed'"],
             capture_output=True, text=True, timeout=15,
         )
@@ -315,8 +335,24 @@ def switch_user(user_id: str):
     _load_user_messages(user_id)
     _sync_user_to_globals(user_id)
     
-    # 如果新用户有配置，启动轮询
+    # 如果新用户有配置，切换 gateway + 启动轮询
     if _ilink_state.get("bot_token"):
+        profile = _get_hermes_profile()
+        # 更新 active_profile
+        try:
+            subprocess.run(
+                ["wsl", "--", "bash", "-c",
+                 f"mkdir -p $HOME/.hermes && echo '{profile}' > $HOME/.hermes/active_profile"],
+                capture_output=True, timeout=5,
+            )
+        except Exception:
+            pass
+        # 重启 gateway 为当前用户的 profile
+        try:
+            _restart_hermes_gateway(profile)
+            print(f"[ilink] Restarted gateway for profile={profile}")
+        except Exception as e:
+            print(f"[ilink] Gateway restart failed: {e}")
         start_ilink_poll()
         print(f"[ilink] Started poll for user={user_id}")
     else:
@@ -361,20 +397,6 @@ def _add_ilink_message(role: str, content: str, from_user: str = "", session_id:
         _save_ilink_messages()
     except Exception:
         pass
-
-def _get_hermes_profile() -> str:
-    """读取 WSL 中当前活跃的 Hermes profile 名"""
-    try:
-        r = subprocess.run(
-            ["wsl", "--", "bash", "-c", "cat $HOME/.hermes/active_profile 2>/dev/null || echo ''"],
-            capture_output=True, text=True, timeout=5,
-        )
-        profile = r.stdout.strip()
-        if profile:
-            return profile
-    except Exception:
-        pass
-    return ""
 
 
 def _get_wsl_accounts_dir() -> str:
@@ -951,6 +973,30 @@ async def ilink_status(request: Request):
     }
 
 
+@router.post("/api/wechat/setup/force-stop")
+async def wechat_setup_force_stop(request: Request):
+    """强制停止残留的 hermes gateway setup 进程
+    
+    当 WebSocket 异常断开导致「已有 setup 进程在运行」时，调用此接口强制清理。
+    """
+    global _hermes_setup_process
+    killed = False
+    if _hermes_setup_process:
+        if _hermes_setup_process.poll() is None:
+            try:
+                _hermes_setup_process.terminate()
+                _hermes_setup_process.wait(timeout=3)
+                killed = True
+            except Exception:
+                try:
+                    _hermes_setup_process.kill()
+                    killed = True
+                except Exception:
+                    pass
+        _hermes_setup_process = None
+    return {"ok": True, "killed": killed, "message": "已清理" if killed else "无需清理"}
+
+
 # ══════════════════════════════════════════════
 #  Hermes Gateway Setup — WebSocket 实时终端
 # ══════════════════════════════════════════════
@@ -994,10 +1040,27 @@ async def hermes_setup_ws(websocket: WebSocket):
     await websocket.accept()
 
     # 同时只允许一个 setup 进程
-    if _hermes_setup_process and _hermes_setup_process.poll() is None:
-        await websocket.send_json({"type": "error", "data": "已有 setup 进程在运行"})
-        await websocket.close()
-        return
+    # ★ 先杀掉所有旧的 setup 进程（包括 WebSocket 异常断开导致的孤儿进程）
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             "kill -9 $(pgrep -f 'hermes gateway setup') 2>/dev/null; kill -9 $(pgrep -f 'script -qf /dev/null') 2>/dev/null; echo 'cleaned'"],
+            capture_output=True, timeout=5
+        )
+    except Exception:
+        pass
+    
+    if _hermes_setup_process:
+        if _hermes_setup_process.poll() is None:
+            try:
+                _hermes_setup_process.terminate()
+                _hermes_setup_process.wait(timeout=3)
+            except Exception:
+                try:
+                    _hermes_setup_process.kill()
+                except Exception:
+                    pass
+        _hermes_setup_process = None
 
     # ── 启动 hermes gateway setup ──
     try:
@@ -1192,9 +1255,20 @@ async def hermes_setup_ws(websocket: WebSocket):
             _save_ilink_state()
             _sync_globals_to_user(user_id)
 
-            # 4. 重启 Hermes gateway
+            # 4. 更新 active_profile + 重启 Hermes gateway（使用当前用户的 profile）
+            profile = _get_hermes_profile()
             try:
-                await asyncio.to_thread(_restart_hermes_gateway)
+                subprocess.run(
+                    ["wsl", "--", "bash", "-c",
+                     f"mkdir -p $HOME/.hermes && echo '{profile}' > $HOME/.hermes/active_profile"],
+                    capture_output=True, timeout=5,
+                )
+                print(f"[setup] Updated active_profile to {profile}")
+            except Exception as e:
+                print(f"[setup] Update active_profile failed: {e}")
+
+            try:
+                await asyncio.to_thread(_restart_hermes_gateway, profile)
             except Exception as e:
                 print(f"[setup] Gateway restart failed: {e}")
 

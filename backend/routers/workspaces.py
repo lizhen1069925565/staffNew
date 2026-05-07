@@ -664,11 +664,11 @@ def _workspace_to_tree(dir_path: Path, ws: str = DEFAULT_WS, max_depth: int = 5)
             elif file_kind:
                 node["kind"] = "file"
                 node["fileKind"] = file_kind
-                node["dataUrl"] = f"http://localhost:8000/api/workspace/file?path={url_quote(rel_path, safe='')}&ws={url_quote(ws, safe='')}"
+                node["dataUrl"] = f"/api/workspace/file?path={url_quote(rel_path, safe='')}&ws={url_quote(ws, safe='')}"
             else:
                 node["kind"] = "file"
                 node["fileKind"] = "file"
-                node["dataUrl"] = f"http://localhost:8000/api/workspace/file?path={url_quote(rel_path, safe='')}&ws={url_quote(ws, safe='')}"
+                node["dataUrl"] = f"/api/workspace/file?path={url_quote(rel_path, safe='')}&ws={url_quote(ws, safe='')}"
             nodes.append(node)
     return nodes
 

@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, memo, useCallback } from "react";
 import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { setupWeixin, cleanupWeixin, getCurrentUser } from "@/lib/api";
+import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -155,6 +155,18 @@ export function AIPanel(props: Props) {
         } else if (msg.type === "error") {
           setSetupLines((prev) => [...prev, `[错误] ${msg.data}`]);
           setSetupRunning(false);
+          // ★ 如果是"已有 setup 进程"错误，自动 force-stop 并重试
+          if (msg.data?.includes("已有 setup 进程")) {
+            (async () => {
+              try {
+                const result = await forceStopWechatSetup();
+                if (result.killed) {
+                  toast({ title: "已清理残留进程", description: "正在重新启动…" });
+                  setTimeout(() => startHermesSetup(), 500);
+                }
+              } catch { /* ignore */ }
+            })();
+          }
         }
       } catch {
         // 非 JSON，直接作为输出
