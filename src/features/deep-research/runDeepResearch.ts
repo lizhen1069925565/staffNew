@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import type { ChatMessage } from "@/data/mock";
 import { deepResearchStream } from "./sse";
 import { playDeepResearchDemo } from "./demo";
+import { setActiveDeepResearchSessionId } from "./settings";
 import type {
   DeepResearchState, ResearchStage, ResearchPlan, ResearchOutlineNode,
   ResearchCitation, ResearchToolResult, ResearchStats, ResearchTimelineEntry,
@@ -42,6 +43,7 @@ export interface RunDeepResearchDeps {
 
 export async function runDeepResearch(query: string, deps: RunDeepResearchDeps): Promise<void> {
   const { conv, setBusy, abortRef, demo = false, session_id, question_id, user_id } = deps;
+  if (session_id) setActiveDeepResearchSessionId(session_id);
   const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   const userMsg: ChatMessage = {
