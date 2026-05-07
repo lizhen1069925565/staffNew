@@ -44,10 +44,12 @@ export function DeepResearchSettingsSection() {
           onChange={(e) => setWsPath(e.target.value)}
           onBlur={persistPath}
           placeholder="/data/research_workspaces"
+          disabled={DR_WS_PATH_LOCKED}
         />
         <p className="text-xs text-muted-foreground">
           深度研究服务器上的目录。完整路径为
           <code className="mx-1">{`{path}/{userId}/{sessionId}`}</code>
+          {DR_WS_PATH_LOCKED && <span className="ml-1 text-primary">(由环境变量 VITE_DR_WORKSPACE_PATH 锁定)</span>}
         </p>
       </div>
 
