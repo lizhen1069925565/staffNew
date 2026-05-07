@@ -693,26 +693,31 @@ const Index = () => {
   const renderLeft = () => {
     switch (activeView) {
       case "docs": return (
-        <div className="h-full flex flex-col min-h-0">
-          <div className="flex-1 min-h-0 overflow-hidden">
-            <DocTree
-              tree={tree}
-              activeId={activeTabId}
-              ws={currentWs}
-              onOpen={openDoc}
-              onUpload={handleUploadFile}
-              onRename={handleRename}
-              onDelete={handleDelete}
-              onDownload={handleDownload}
-              onImportDirectory={handleImportDirectory}
-              onCreateFile={async () => { await refreshWorkspace(); }}
-              onCreateFolder={async () => { await refreshWorkspace(); }}
-            />
-          </div>
-          <div className="shrink-0 max-h-[50%] overflow-auto">
-            <DeepResearchDocSection onOpen={openDoc} activeId={activeTabId} />
-          </div>
-        </div>
+        <ResizablePanelGroup direction="vertical" className="h-full">
+          <ResizablePanel defaultSize={65} minSize={20}>
+            <div className="h-full overflow-hidden">
+              <DocTree
+                tree={tree}
+                activeId={activeTabId}
+                ws={currentWs}
+                onOpen={openDoc}
+                onUpload={handleUploadFile}
+                onRename={handleRename}
+                onDelete={handleDelete}
+                onDownload={handleDownload}
+                onImportDirectory={handleImportDirectory}
+                onCreateFile={async () => { await refreshWorkspace(); }}
+                onCreateFolder={async () => { await refreshWorkspace(); }}
+              />
+            </div>
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel defaultSize={35} minSize={10}>
+            <div className="h-full overflow-auto">
+              <DeepResearchDocSection onOpen={openDoc} activeId={activeTabId} />
+            </div>
+          </ResizablePanel>
+        </ResizablePanelGroup>
       );
       case "wiki": return <KnowledgeWiki tree={tree} onOpenFile={(doc) => openDoc(doc)} />;
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
