@@ -1,0 +1,132 @@
+/**
+ * 左侧文档区追加的「深度研究产物」分组。
+ * 在 Index.tsx docs 视图里:
+ *   <DocTree ... />
+ *   <DeepResearchDocSection onOpen={openDoc} />
+ *
+ * 只在已配置 wsPath + userId 且已有 last sessionId 时拉取并展示。
+ */
+import { useEffect, useState, useCallback } from "react";
+import { ChevronRight, Telescope, RefreshCw, AlertCircle, Loader2 } from "lucide-react";
+import type { DocNode } from "@/data/mock";
+import { fetchWorkspaceTree } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { useDeepResearchTreeKey } from "../settings";
+
+interface Props {
+  onOpen: (doc: DocNode) => void;
+  activeId?: string | null;
+}
+
+export function DeepResearchDocSection({ onOpen, activeId }: Props) {
+  const { wsKey, sessionId, ready, wsPath, userId } = useDeepResearchTreeKey();
+  const [tree, setTree] = useState<DocNode[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(true);
+
+  const load = useCallback(async () => {
+    if (!ready) return;
+    setLoading(true);
+    setErr(null);
+    try {
+      const data = await fetchWorkspaceTree(wsKey);
+      setTree(data.tree ?? []);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setTree([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [ready, wsKey]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // 完全没配置:不显示分组,避免污染
+  if (!wsPath && !userId && !sessionId) return null;
+
+  return (
+    <div className="border-t border-border">
+      <div
+        className="h-7 px-2 flex items-center gap-1 cursor-pointer hover:bg-[hsl(var(--surface-2))] text-xs uppercase tracking-wide text-muted-foreground"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <ChevronRight className={cn("w-3 h-3 transition-transform", open && "rotate-90")} />
+        <Telescope className="w-3.5 h-3.5 text-primary" />
+        <span className="flex-1 truncate">深度研究产物</span>
+        {loading && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
+        <button
+          title="刷新"
+          onClick={(e) => { e.stopPropagation(); load(); }}
+          className="p-0.5 rounded hover:bg-background"
+        >
+          <RefreshCw className="w-3 h-3" />
+        </button>
+      </div>
+
+      {open && (
+        <div className="text-xs">
+          {!ready && (
+            <div className="px-3 py-2 text-muted-foreground">
+              {!wsPath || !userId
+                ? "请在「后端 API 设置」中配置工作区路径与用户 ID。"
+                : "尚未发起深度研究,完成后会自动加载目录。"}
+            </div>
+          )}
+          {ready && err && (
+            <div className="px-3 py-2 flex items-start gap-1.5 text-destructive">
+              <AlertCircle className="w-3 h-3 mt-0.5 shrink-0" />
+              <span className="break-all">{err}</span>
+            </div>
+          )}
+          {ready && !err && tree.length === 0 && !loading && (
+            <div className="px-3 py-2 text-muted-foreground">目录为空</div>
+          )}
+          {ready && tree.length > 0 && (
+            <div className="py-0.5">
+              {tree.map((n) => (
+                <DRNode key={n.id} node={n} depth={0} onOpen={onOpen} activeId={activeId ?? null} />
+              ))}
+            </div>
+          )}
+          {ready && (
+            <div className="px-3 py-1 text-[10px] text-muted-foreground font-mono truncate" title={wsKey}>
+              {wsKey}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DRNode({
+  node, depth, onOpen, activeId,
+}: { node: DocNode; depth: number; onOpen: (d: DocNode) => void; activeId: string | null }) {
+  const [open, setOpen] = useState(true);
+  const isFolder = node.type === "folder";
+  const isActive = node.id === activeId;
+  return (
+    <>
+      <div
+        onClick={() => (isFolder ? setOpen((v) => !v) : onOpen(node))}
+        style={{ paddingLeft: 8 + depth * 12 }}
+        className={cn(
+          "flex items-center gap-1.5 h-6 pr-2 cursor-pointer text-xs",
+          isActive ? "bg-[hsl(var(--accent))] text-foreground" : "hover:bg-[hsl(var(--surface-2))] text-foreground",
+        )}
+      >
+        {isFolder ? (
+          <ChevronRight className={cn("w-3 h-3 text-subtle transition-transform shrink-0", open && "rotate-90")} />
+        ) : (
+          <span className="w-3 shrink-0" />
+        )}
+        <span className="text-sm leading-none shrink-0">{node.emoji ?? (isFolder ? "📁" : "📄")}</span>
+        <span className="truncate">{node.name}</span>
+      </div>
+      {isFolder && open && node.children?.map((c) => (
+        <DRNode key={c.id} node={c} depth={depth + 1} onOpen={onOpen} activeId={activeId} />
+      ))}
+    </>
+  );
+}

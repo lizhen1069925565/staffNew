@@ -26,3 +26,12 @@ export { playDeepResearchDemo } from "./demo";
 export { DeepResearchView } from "./components/DeepResearchView";
 export { runDeepResearch } from "./runDeepResearch";
 export type { RunDeepResearchDeps } from "./runDeepResearch";
+
+export { DeepResearchSettingsSection } from "./components/DeepResearchSettingsSection";
+export { DeepResearchDocSection } from "./components/DeepResearchDocSection";
+export {
+  getDeepResearchUserId,
+  getDeepResearchWorkspacePath,
+  getActiveDeepResearchSessionId,
+  setActiveDeepResearchSessionId,
+} from "./settings";

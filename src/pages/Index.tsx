@@ -24,7 +24,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest } from "@/data/mock";
 import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, fetchWorkspaceContext, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, type Template, type QuestData } from "@/lib/api";
-import { runDeepResearch as runDeepResearchFeature } from "@/features/deep-research";
+import { runDeepResearch as runDeepResearchFeature, DeepResearchDocSection, getDeepResearchUserId } from "@/features/deep-research";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -390,6 +390,7 @@ const Index = () => {
       demo,
       session_id: conv.active?.hermesSessionId ?? conv.active?.id,
       question_id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      user_id: getDeepResearchUserId() || undefined,
     });
 
   const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], opts?: { deepResearch?: boolean }) => {
@@ -692,19 +693,22 @@ const Index = () => {
   const renderLeft = () => {
     switch (activeView) {
       case "docs": return (
-        <DocTree
-          tree={tree}
-          activeId={activeTabId}
-          ws={currentWs}
-          onOpen={openDoc}
-          onUpload={handleUploadFile}
-          onRename={handleRename}
-          onDelete={handleDelete}
-          onDownload={handleDownload}
-          onImportDirectory={handleImportDirectory}
-          onCreateFile={async () => { await refreshWorkspace(); }}
-          onCreateFolder={async () => { await refreshWorkspace(); }}
-        />
+        <>
+          <DocTree
+            tree={tree}
+            activeId={activeTabId}
+            ws={currentWs}
+            onOpen={openDoc}
+            onUpload={handleUploadFile}
+            onRename={handleRename}
+            onDelete={handleDelete}
+            onDownload={handleDownload}
+            onImportDirectory={handleImportDirectory}
+            onCreateFile={async () => { await refreshWorkspace(); }}
+            onCreateFolder={async () => { await refreshWorkspace(); }}
+          />
+          <DeepResearchDocSection onOpen={openDoc} activeId={activeTabId} />
+        </>
       );
       case "wiki": return <KnowledgeWiki tree={tree} onOpenFile={(doc) => openDoc(doc)} />;
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
