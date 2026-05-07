@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import type { ChatMessage } from "@/data/mock";
 import { deepResearchStream } from "./sse";
 import { playDeepResearchDemo } from "./demo";
-import { setActiveDeepResearchSessionId } from "./settings";
+import { setActiveDeepResearchSessionId, requestDeepResearchTreeRefresh } from "./settings";
 import type {
   DeepResearchState, ResearchStage, ResearchPlan, ResearchOutlineNode,
   ResearchCitation, ResearchToolResult, ResearchStats, ResearchTimelineEntry,
