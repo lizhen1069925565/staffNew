@@ -41,7 +41,7 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
     setLoading(true);
     setErr(null);
     try {
-      const data = await fetchWorkspaceTree(wsKey);
+      const data = await fetchAbsTree(wsKey);
       setTree(data.tree ?? []);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
