@@ -110,12 +110,19 @@ export function DeepResearchDocSection({ onOpen, activeId }: Props) {
               ))}
             </div>
           )}
-          {ready && (
-            <div className="px-3 py-1 text-[10px] text-muted-foreground font-mono truncate" title={wsKey}>
+        </div>
+      )}
+      {ready && (
+        <Tooltip delayDuration={200}>
+          <TooltipTrigger asChild>
+            <div className="px-3 py-1 text-[10px] text-muted-foreground font-mono truncate border-t border-border bg-[hsl(var(--surface-2))]/40 cursor-help">
               {wsKey}
             </div>
-          )}
-        </div>
+          </TooltipTrigger>
+          <TooltipContent side="top" align="start" className="max-w-[480px] break-all font-mono text-[11px]">
+            {wsKey}
+          </TooltipContent>
+        </Tooltip>
       )}
     </div>
   );
