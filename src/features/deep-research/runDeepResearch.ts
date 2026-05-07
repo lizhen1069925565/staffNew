@@ -252,6 +252,7 @@ export async function runDeepResearch(query: string, deps: RunDeepResearchDeps):
           ...(stats ? { stats: { ...(ref.state.stats ?? {}), ...stats } } : {}),
         };
         tlPush({ type: "finished", label: "深度研究完成" });
+        requestDeepResearchTreeRefresh();
         break;
       }
       case "error": {
