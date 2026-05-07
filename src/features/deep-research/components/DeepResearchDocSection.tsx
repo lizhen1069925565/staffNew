@@ -12,7 +12,7 @@ import type { DocNode } from "@/data/mock";
 import { getApiBase } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useDeepResearchTreeKey } from "../settings";
+import { useDeepResearchTreeKey, EVT_TREE_REFRESH } from "../settings";
 
 async function fetchAbsTree(path: string): Promise<{ tree: DocNode[] }> {
   const res = await fetch(
