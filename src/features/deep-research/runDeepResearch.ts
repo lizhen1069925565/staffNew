@@ -208,6 +208,7 @@ export async function runDeepResearch(query: string, deps: RunDeepResearchDeps):
             currentChapter: undefined,
           };
           tlPush({ type: "chapter_done", label: `完成 ${ch.index}/${ch.total}`, detail: ch.title });
+          requestDeepResearchTreeRefresh();
         }
         break;
       }
