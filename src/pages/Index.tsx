@@ -713,7 +713,7 @@ const Index = () => {
           </ResizablePanel>
           <ResizableHandle withHandle />
           <ResizablePanel defaultSize={35} minSize={10}>
-            <div className="h-full overflow-auto">
+            <div className="h-full overflow-hidden">
               <DeepResearchDocSection onOpen={openDoc} activeId={activeTabId} />
             </div>
           </ResizablePanel>
