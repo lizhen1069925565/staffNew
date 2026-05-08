@@ -1,23 +1,35 @@
 /**
- * Quill Backend API 客户端
- *
- * 后端地址配置已抽离到 src/lib/apiBase.ts —— 此处仅为兼容性 re-export。
+ * V-Staffl Backend API 客户端
+ * 使用相对路径，由 nginx 代理 /api 到后端服务
+ * 开发环境下 Vite devServer proxy 负责转发
  */
 
-export {
-  getApiBase,
-  setApiBase,
-  getResearchApiBase,
-  setResearchApiBase,
-  API_BASE,
-} from "./apiBase";
-import { getApiBase, getResearchApiBase } from "./apiBase";
+const API_BASE = "";
+
+/** 获取当前登录用户名 */
+export function getCurrentUser(): string | null {
+  return localStorage.getItem("v-staff-user");
+}
+
+/** 设置当前登录用户 */
+export function setCurrentUser(username: string | null) {
+  if (username) localStorage.setItem("v-staff-user", username);
+  else localStorage.removeItem("v-staff-user");
+}
+
+/** 构建带用户标识的请求 headers */
+function withUserHeaders(init?: RequestInit, defaultContentType = true): RequestInit {
+  const user = getCurrentUser();
+  const existing = (init?.headers || {}) as Record<string, string>;
+  const headers: Record<string, string> = defaultContentType && !existing["Content-Type"]
+    ? { "Content-Type": "application/json", ...existing }
+    : { ...existing };
+  if (user) headers["X-User-ID"] = user;
+  return { ...init, headers };
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${getApiBase()}${path}`, {
-    headers: { "Content-Type": "application/json", ...init?.headers },
-    ...init,
-  });
+  const res = await fetch(`${API_BASE}${path}`, withUserHeaders(init));
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
     throw new Error(`API ${res.status}: ${text}`);
@@ -50,7 +62,7 @@ export async function createTemplate(data: {
   form.append("emoji", data.emoji ?? "📄");
   form.append("description", data.description ?? "");
   form.append("body", data.body);
-  const res = await fetch(`${getApiBase()}/api/templates`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/templates`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("创建模板失败");
   return res.json();
 }
@@ -58,7 +70,7 @@ export async function createTemplate(data: {
 export async function uploadTemplateFile(file: File): Promise<{ ok: boolean; filename: string }> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${getApiBase()}/api/templates/upload`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/templates/upload`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传模板文件失败");
   return res.json();
 }
@@ -124,7 +136,7 @@ export async function deleteSkill(skillId: string): Promise<{ ok: boolean }> {
 export async function uploadSkillZip(file: File): Promise<Skill> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${getApiBase()}/api/skills/upload`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/skills/upload`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传 Skill 失败");
   return res.json();
 }
@@ -145,7 +157,7 @@ export interface UploadedFile {
 export async function uploadFile(file: File): Promise<UploadedFile> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${getApiBase()}/api/uploads`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/uploads`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传文件失败");
   return res.json();
 }
@@ -186,7 +198,12 @@ export interface HermesStreamChunk {
   model: string;
   choices: Array<{
     index: number;
-    delta: { role?: string; content?: string };
+    delta: {
+      role?: string;
+      content?: string;
+      reasoning_content?: string;
+      thought?: string;
+    };
     finish_reason: string | null;
   }>;
 }
@@ -195,17 +212,44 @@ export async function checkHermesHealth(): Promise<{ connected: boolean; health?
   return request("/api/hermes/health");
 }
 
+export interface HermesConfig {
+  toolsets: string[];
+  model: string;
+  agent: Record<string, unknown>;
+  terminal: Record<string, unknown>;
+  browser: Record<string, unknown>;
+  memory: Record<string, unknown>;
+}
+
+export async function fetchHermesConfig(): Promise<HermesConfig | null> {
+  try {
+    return await request<HermesConfig>("/api/hermes/config");
+  } catch {
+    return null;
+  }
+}
+
+/** 将 toolsets 配置推送到 Hermes Agent（通过后端代理） */
+export async function pushHermesToolsets(toolsets: string[]): Promise<{ ok: boolean }> {
+  return request("/api/hermes/config", {
+    method: "PUT",
+    body: JSON.stringify({ toolsets }),
+  });
+}
+
 /* ─── Hermes Dashboard API (会话同步) ─── */
 
 export interface HermesSession {
   id: string;
   title?: string;
   platform?: string;
+  source?: string;
   model?: string;
   message_count?: number;
   tool_call_count?: number;
   created_at?: string;
   updated_at?: string;
+  last_active?: number;
   preview?: string;
   is_live?: boolean;
 }
@@ -240,6 +284,15 @@ export async function fetchHermesDashboardStatus(): Promise<{ gateway_running?: 
   }
 }
 
+/** 从自建 iLink 长轮询获取微信会话列表（替代 Hermes Dashboard 的 weixin 会话） */
+export async function fetchWechatSessions(): Promise<{ sessions: HermesSession[]; weixin_connected: boolean; ilink_poll_running: boolean }> {
+  try {
+    return request("/api/wechat/sessions");
+  } catch {
+    return { sessions: [], weixin_connected: false, ilink_poll_running: false };
+  }
+}
+
 export async function deleteHermesSession(sessionId: string): Promise<{ ok?: boolean }> {
   return request(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
 }
@@ -249,14 +302,18 @@ export async function hermesModels(): Promise<{ object: string; data: HermesMode
 }
 
 /** 非流式聊天 — 返回完整响应 */
-export async function hermesChat(messages: Array<{ role: string; content: string }>, options?: { model?: string }): Promise<HermesChatResponse> {
+export async function hermesChat(messages: Array<{ role: string; content: string }>, options?: { model?: string; conversation?: string; workspace?: string; doc_path?: string }): Promise<HermesChatResponse> {
+  const body: Record<string, unknown> = {
+    model: options?.model ?? "hermes-agent",
+    messages,
+    stream: false,
+  };
+  if (options?.conversation) body.conversation = options.conversation;
+  if (options?.workspace) body.workspace = options.workspace;
+  if (options?.doc_path) body.doc_path = options.doc_path;
   return request("/api/hermes/chat", {
     method: "POST",
-    body: JSON.stringify({
-      model: options?.model ?? "hermes-agent",
-      messages,
-      stream: false,
-    }),
+    body: JSON.stringify(body),
   });
 }
 
@@ -264,25 +321,34 @@ export async function hermesChat(messages: Array<{ role: string; content: string
 export async function hermesChatStream(
   messages: Array<{ role: string; content: string }>,
   onChunk: (text: string) => void,
-  onDone: (fullText: string) => void,
+  onDone: (fullText: string, fullReasoning?: string) => void,
   onError: (err: Error) => void,
-  options?: { model?: string; signal?: AbortSignal; conversation?: string },
+  options?: {
+    model?: string;
+    signal?: AbortSignal;
+    conversation?: string;
+    workspace?: string;
+    doc_path?: string;
+    onReasoning?: (text: string) => void;
+  },
 ): Promise<void> {
   const body: Record<string, unknown> = {
       model: options?.model ?? "hermes-agent",
       messages,
       stream: true,
     };
-  // 传 conversation 参数，Quill 发起的加 quill- 前缀，便于同步时过滤
+  // 传 conversation 参数，V-Staffl 发起的加 V-Staffl- 前缀，便于同步时过滤
   if (options?.conversation) {
     body.conversation = options.conversation;
   }
-  const res = await fetch(`${getApiBase()}/api/hermes/chat`, {
+  if (options?.workspace) body.workspace = options.workspace;
+  if (options?.doc_path) body.doc_path = options.doc_path;
+  const res = await fetch(`${API_BASE}/api/hermes/chat`, withUserHeaders({
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: options?.signal,
-  });
+  }));
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
     onError(new Error(`API ${res.status}: ${text}`));
@@ -292,8 +358,10 @@ export async function hermesChatStream(
   if (!reader) { onError(new Error("No response body")); return; }
   const decoder = new TextDecoder();
   let fullText = "";
+  let fullReasoning = "";
   let buffer = "";
-  let pendingDelta = ""; // 蓄积 delta
+  let pendingDelta = ""; // 蓄积 delta (content)
+  let pendingReasoning = ""; // 蓄积 reasoning
   let rafId: number | null = null; // requestAnimationFrame id
 
   // 批量刷新：把蓄积的 delta 一次性回调
@@ -302,6 +370,10 @@ export async function hermesChatStream(
     if (pendingDelta) {
       onChunk(pendingDelta);
       pendingDelta = "";
+    }
+    if (pendingReasoning && options?.onReasoning) {
+      options.onReasoning(pendingReasoning);
+      pendingReasoning = "";
     }
   };
 
@@ -326,17 +398,29 @@ export async function hermesChatStream(
           if (rafId !== null) cancelAnimationFrame(rafId);
           // 最后一批 delta 先 flush
           if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
-          onDone(fullText);
+          if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+          onDone(fullText, fullReasoning);
           return;
         }
         if (trimmed.startsWith("data: ")) {
           try {
             const chunk: HermesStreamChunk = JSON.parse(trimmed.slice(6));
-            const delta = chunk.choices?.[0]?.delta?.content;
-            if (delta) {
-              fullText += delta;
-              pendingDelta += delta;
-              scheduleFlush(); // 蓄积到下一帧一起回调
+            const delta = chunk.choices?.[0]?.delta;
+            if (!delta) continue;
+
+            // 处理推理内容
+            const reasoning = delta.reasoning_content || delta.thought;
+            if (reasoning) {
+              fullReasoning += reasoning;
+              pendingReasoning += reasoning;
+              scheduleFlush();
+            }
+
+            // 处理普通内容
+            if (delta.content) {
+              fullText += delta.content;
+              pendingDelta += delta.content;
+              scheduleFlush();
             }
           } catch { /* 忽略解析失败的行 */ }
         }
@@ -344,18 +428,16 @@ export async function hermesChatStream(
     }
     if (rafId !== null) cancelAnimationFrame(rafId);
     if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
-    onDone(fullText);
+    if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+    onDone(fullText, fullReasoning);
   } catch (err) {
     if (rafId !== null) cancelAnimationFrame(rafId);
     if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
-    if ((err as Error).name === "AbortError") { onDone(fullText); return; }
+    if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+    if ((err as Error).name === "AbortError") { onDone(fullText, fullReasoning); return; }
     onError(err instanceof Error ? err : new Error(String(err)));
   }
 }
-
-/* ─── 深度研究 SSE 流已抽离到 src/features/deep-research/sse.ts ─── */
-export { deepResearchStream } from "@/features/deep-research/sse";
-export type { DeepResearchEvent, DeepResearchOptions } from "@/features/deep-research/sse";
 
 /* ─── Local Directory (browser, 仍保留目录浏览功能) ─── */
 
@@ -422,7 +504,7 @@ export async function renameWorkspace(name: string, newName: string): Promise<{ 
 }
 
 export function workspaceDownloadUrl(name: string): string {
-  return `${getApiBase()}/api/workspaces/${encodeURIComponent(name)}/download`;
+  return `${API_BASE}/api/workspaces/${encodeURIComponent(name)}/download`;
 }
 
 /* ─── Workspace 文件操作 ─── */
@@ -473,7 +555,7 @@ export async function uploadToWorkspace(
   form.append("file", file);
   form.append("ws", ws);
   if (relpath) form.append("relpath", relpath);
-  const res = await fetch(`${getApiBase()}/api/workspace/upload`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/api/workspace/upload`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传文件到工作区失败");
   return res.json();
 }
@@ -496,7 +578,7 @@ export function uploadToWorkspaceWithProgress(
     form.append("ws", ws);
     if (relpath) form.append("relpath", relpath);
 
-    xhr.open("POST", `${getApiBase()}/api/workspace/upload`);
+    xhr.open("POST", `${API_BASE}/api/workspace/upload`);
 
     if (opts.onProgress) {
       xhr.upload.onprogress = (e) => {
@@ -678,4 +760,144 @@ export async function fetchOnlyOfficeConfig(
   return request<OnlyOfficeConfig>(
     `/api/onlyoffice/config?path=${encodeURIComponent(path)}&ws=${encodeURIComponent(ws)}&mode=${mode}`,
   );
+}
+
+/* ─── 微信消息同步 API ─── */
+
+export interface WechatSyncMessage {
+  id: string | number;
+  role: string;
+  content: string;
+  tool_calls?: unknown;
+  tool_name?: string;
+  timestamp?: number;
+  ts_num?: number;  // 后端返回的数字时间戳（秒级），用于增量同步
+  session_id: string;
+  source: string;
+}
+
+export interface WechatSyncResult {
+  sessions: HermesSession[];
+  messages: WechatSyncMessage[];
+  weixin_connected: boolean;
+  has_more: boolean;
+}
+
+/** 从 Hermes Dashboard 拉取 weixin 会话的最新消息 */
+export async function wechatSyncMessages(since = 0, limit = 50): Promise<WechatSyncResult> {
+  try {
+    const params = new URLSearchParams();
+    if (since > 0) params.set("since", String(since));
+    params.set("limit", String(limit));
+    return request(`/api/wechat/sync-messages?${params}`);
+  } catch {
+    return { sessions: [], messages: [], weixin_connected: false, has_more: false };
+  }
+}
+
+/** 通过 Hermes Agent 发送聊天消息（非流式），AI 回复推送到微信 */
+export async function wechatChatToWeixin(params: {
+  message: string;
+  session_id?: string;
+  conversation?: string;
+  channel_id?: string;
+}): Promise<{ ok: boolean; reply: string; session_id: string; pushed_to_weixin: boolean; push_note: string; error?: string }> {
+  return request("/api/wechat/chat-to-weixin", {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
+}
+
+/** 通过 Hermes Agent 发送聊天消息（流式），返回 SSE Response */
+export function wechatChatToWeixinStream(params: {
+  message: string;
+  session_id?: string;
+  conversation?: string;
+  channel_id?: string;
+}): Promise<Response> {
+  return fetch("/api/wechat/chat-to-weixin/stream", withUserHeaders({
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  }));
+}
+
+/* ─── 用户认证 ─── */
+
+export async function login(username: string): Promise<{ ok: boolean; username: string; profile_created: boolean }> {
+  const res = await fetch("/api/auth/login", withUserHeaders({
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username }),
+  }, false));
+  if (!res.ok) throw new Error("登录失败");
+  return res.json();
+}
+
+export async function me(): Promise<{ username: string; hermes_profile: string }> {
+  return request("/api/auth/me");
+}
+
+export async function setupWeixin(): Promise<{ ok: boolean; message: string; qr_url?: string; accounts?: { bot_id: string; user_id: string }[]; has_existing?: boolean }> {
+  const res = await fetch("/api/hermes/setup-weixin", withUserHeaders({ method: "POST" }, false));
+  if (!res.ok) throw new Error("启动微信扫码失败");
+  return res.json();
+}
+
+export async function cleanupWeixin(): Promise<{ ok: boolean; message: string; user_id: string }> {
+  const res = await fetch("/api/hermes/cleanup-weixin", withUserHeaders({ method: "POST" }, false));
+  if (!res.ok) throw new Error("清理微信账号失败");
+  return res.json();
+}
+
+/** 获取微信登录二维码（直接调用微信 iLink API） */
+export async function fetchWechatQrcode(): Promise<{ qrcode?: string; qrcode_img_content?: string; error?: string }> {
+  const res = await fetch("/api/wechat/qrcode", withUserHeaders({ method: "POST" }, false));
+  if (!res.ok) throw new Error("获取二维码失败");
+  return res.json();
+}
+
+/** 轮询微信扫码状态 */
+export async function fetchQrcodeStatus(qrcode: string): Promise<{ status?: string; error?: string }> {
+  const res = await fetch(`/api/wechat/qrcode-status?qrcode=${encodeURIComponent(qrcode)}`, withUserHeaders());
+  if (!res.ok) throw new Error("查询扫码状态失败");
+  return res.json();
+}
+
+// ══════════════════════════════════════════════
+//  Admin 微信绑定管理
+// ══════════════════════════════════════════════
+
+export interface WeixinBinding {
+  user_id: string;
+  bound: boolean;
+  bot_id: string;
+  wx_user_id: string;
+  base_url: string;
+  poll_running: boolean;
+}
+
+export async function adminListWeixinBindings(): Promise<{ bindings: WeixinBinding[]; wsl_accounts: any[] }> {
+  const res = await fetch("/api/admin/weixin-bindings", withUserHeaders());
+  if (!res.ok) throw new Error("获取微信绑定列表失败");
+  return res.json();
+}
+
+export async function adminCleanupWeixinUser(targetUser: string): Promise<{ ok: boolean; message: string; user_id: string; deleted_files: string[]; profile: string }> {
+  const res = await fetch(`/api/admin/cleanup-weixin/${encodeURIComponent(targetUser)}`, withUserHeaders({ method: "POST" }));
+  if (!res.ok) throw new Error("清理用户微信绑定失败");
+  return res.json();
+}
+
+export async function adminCleanupAllWeixin(): Promise<{ ok: boolean; message: string; cleaned_users: string[] }> {
+  const res = await fetch("/api/admin/cleanup-weixin-all", withUserHeaders({ method: "POST" }));
+  if (!res.ok) throw new Error("清理所有微信绑定失败");
+  return res.json();
+}
+
+/** 强制停止残留的 hermes gateway setup 进程 */
+export async function forceStopWechatSetup(): Promise<{ ok: boolean; killed: boolean; message: string }> {
+  const res = await fetch("/api/wechat/setup/force-stop", withUserHeaders({ method: "POST" }));
+  if (!res.ok) throw new Error("强制停止 setup 进程失败");
+  return res.json();
 }

@@ -51,6 +51,8 @@ export interface AgentTool {
   id: string;
   name: string;
   description?: string;
+  /** 告知 Hermes 如何调用此 tool（注入 system prompt） */
+  instructions?: string;
   /** 来源：内置工具 ID 或挂接的 MCP server id */
   source: "builtin" | string;
   enabled: boolean;
@@ -209,7 +211,7 @@ export const CHANNEL_TEMPLATES: Array<{
       email: {
         protocol: "lovable-cloud",
         fromAddress: "ai@example.com",
-        fromName: "Quill AI",
+        fromName: "V-Staffl AI",
         toAddress: "",
       },
     }),
@@ -275,7 +277,7 @@ export function formatForChannel(ch: Channel, payload: { title?: string; content
   const head = payload.title ? `【${payload.title}】\n` : "";
   switch (ch.type) {
     case "email": {
-      const subject = payload.title ?? `AI 回复 · ${payload.conversation ?? "Quill"}`;
+      const subject = payload.title ?? `AI 回复 · ${payload.conversation ?? "V-Staffl"}`;
       return { subject, body: payload.content };
     }
     case "wechat":
@@ -290,7 +292,7 @@ export async function dispatchToChannel(ch: Channel, payload: { title?: string; 
   if (!ch.enabled || !ch.autoPush) return { ok: false, skipped: true as const };
   const formatted = formatForChannel(ch, payload);
   try {
-    const res = await fetch("http://localhost:8000/api/channel/dispatch", {
+    const res = await fetch("/api/channel/dispatch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -308,9 +310,16 @@ export async function dispatchToChannel(ch: Channel, payload: { title?: string; 
   }
 }
 
+import { getCurrentUser } from "@/lib/api";
+
+function _userPrefix(): string {
+  const u = getCurrentUser();
+  return u ? `u:${u}.` : "";
+}
+
 const KEYS = {
-  user: "quill.agent-config.user",
-  workspace: (ws: string) => `quill.agent-config.ws.${ws}`,
+  user: () => `V-Staffl.${_userPrefix()}agent-config.user`,
+  workspace: (ws: string) => `V-Staffl.${_userPrefix()}agent-config.ws.${ws}`,
 };
 
 function safeParse(raw: string | null): AgentConfigBundle {
@@ -331,12 +340,12 @@ function safeParse(raw: string | null): AgentConfigBundle {
 }
 
 export function loadScope(scope: Scope, workspace: string): AgentConfigBundle {
-  const key = scope === "user" ? KEYS.user : KEYS.workspace(workspace);
+  const key = scope === "user" ? KEYS.user() : KEYS.workspace(workspace);
   return safeParse(localStorage.getItem(key));
 }
 
 export function saveScope(scope: Scope, workspace: string, data: AgentConfigBundle) {
-  const key = scope === "user" ? KEYS.user : KEYS.workspace(workspace);
+  const key = scope === "user" ? KEYS.user() : KEYS.workspace(workspace);
   localStorage.setItem(key, JSON.stringify(data));
 }
 
@@ -373,11 +382,31 @@ export const BUILTIN_TOOLS: AgentTool[] = [
   { id: "tool-web-search", name: "联网搜索", source: "builtin", enabled: false, description: "调用搜索引擎获取实时信息" },
 ];
 
+/** 默认预置的两个公共 MCP Server，首次打开时自动填充 */
+export const DEFAULT_MCPS: MCPServer[] = [
+  {
+    id: "mcp-hermes-public",
+    name: "Hermes Public MCP",
+    url: "https://public-mcp.hermes.run",
+    transport: "sse",
+    enabled: true,
+    description: "Hermes 官方公共 MCP，提供联网搜索、代码执行等能力",
+  },
+  {
+    id: "mcp-openclaw-demo",
+    name: "OpenClaw Demo MCP",
+    url: "https://mcp-demo.openclaw.ai",
+    transport: "sse",
+    enabled: true,
+    description: "OpenClaw 演示 MCP，可用于测试 MCP 协议连通性",
+  },
+];
+
 export const DEFAULT_AGENT: AgentProfile = {
   id: "agent-default",
   name: "Hermes Agent",
   model: "Hermes",
-  systemPrompt: "你是 Quill 文档助手，帮助用户撰写、改写、润色与摘要。",
+  systemPrompt: "你是 V-Staffl 文档助手，帮助用户撰写、改写、润色与摘要。",
   temperature: 0.4,
   skillIds: [],
   toolIds: ["tool-search-docs", "tool-read-doc"],
@@ -416,11 +445,32 @@ export const SKILL_TEMPLATES: Omit<Skill, "id">[] = [
   },
 ];
 
-export const TOOL_TEMPLATES: Omit<AgentTool, "id">[] = [
-  { name: "GitHub 仓库查询", source: "builtin", enabled: true, description: "通过 MCP 查询 GitHub issue / PR / 代码" },
-  { name: "Jira 工单", source: "builtin", enabled: true, description: "读取 / 创建 Jira 工单" },
-  { name: "Notion 页面", source: "builtin", enabled: true, description: "读取或写入 Notion 页面" },
-  { name: "数据库查询", source: "builtin", enabled: false, description: "执行只读 SQL 查询" },
+export const TOOL_TEMPLATES: Omit<AgentTool, "id">[] = [];
+
+/** 初次使用时默认创建的两个真实自定义 Tool */
+export const DEFAULT_CUSTOM_TOOLS: AgentTool[] = [
+  {
+    id: "tool-web-search-custom",
+    name: "联网搜索",
+    description: "当用户提问涉及最新资讯、实时数据或本地文档未覆盖的知识时使用",
+    instructions:
+      "使用 Hermes 的联网搜索能力（hermes-cli web_search）。\n" +
+      "调用时机：用户询问新闻、时事、最新版本、价格等实时信息。\n" +
+      "执行步骤：1. 提取用户问题的核心关键词；2. 执行搜索；3. 综合搜索结果作答并注明来源。",
+    source: "builtin",
+    enabled: true,
+  },
+  {
+    id: "tool-bash-exec-custom",
+    name: "执行代码",
+    description: "当用户要求运行脚本、执行命令或演示代码效果时使用",
+    instructions:
+      "使用 Hermes 的终端执行能力（hermes-cli bash）。\n" +
+      "调用时机：用户请求运行 Python/Shell/Node 脚本，或需要通过命令行验证结果。\n" +
+      "执行步骤：1. 确认代码安全可执行；2. 调用 bash 工具运行；3. 将输出结果格式化后返回给用户。",
+    source: "builtin",
+    enabled: true,
+  },
 ];
 
 export const SKILL_VARIABLES = [

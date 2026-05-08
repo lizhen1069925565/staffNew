@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronRight, FilePlus, FolderPlus, MoreHorizontal, Sparkles, Upload,
   Pencil, Trash2, Download, Check, X, FolderOpen, Folder, Import, FileIcon,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DocNode } from "@/data/mock";
@@ -25,6 +26,8 @@ interface Props {
   onImportDirectory?: (nodes: DocNode[], rootName: string) => void;
   onCreateFile?: (parentNode?: DocNode) => void;
   onCreateFolder?: (parentNode?: DocNode) => void;
+  /** 引用文件到对话 */
+  onAddToChat?: (doc: DocNode) => void;
 }
 
 interface RowProps {
@@ -39,6 +42,7 @@ interface RowProps {
   onDownload?: (node: DocNode) => void;
   onCreateFile?: (parentNode?: DocNode) => void;
   onCreateFolder?: (parentNode?: DocNode) => void;
+  onAddToChat?: (doc: DocNode) => void;
   menuOpenId: string | null;
   setMenuOpenId: (id: string | null) => void;
   editingId: string | null;
@@ -47,7 +51,7 @@ interface RowProps {
 }
 
 function NodeRow(props: RowProps) {
-  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds } = props;
+  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, onAddToChat, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds } = props;
   const open = expanded;
   const [draft, setDraft] = useState(node.name);
   const isFolder = node.type === "folder";
@@ -77,6 +81,7 @@ function NodeRow(props: RowProps) {
     }
   };
   const handleDownload = () => { setMenuOpenId(null); onDownload?.(node); };
+  const handleAddToChat = () => { setMenuOpenId(null); onAddToChat?.(node); };
   const handleContext = (e: React.MouseEvent) => {
     e.preventDefault();
     setMenuOpenId(node.id);
@@ -161,6 +166,11 @@ function NodeRow(props: RowProps) {
                 <Download className="w-3 h-3" /> {isFolder ? "下载为 zip" : "下载"}
               </button>
             )}
+            {!isFolder && onAddToChat && (
+              <button onClick={handleAddToChat} className="w-full px-2.5 py-1.5 flex items-center gap-2 hover:bg-[hsl(var(--surface-2))] text-foreground">
+                <MessageSquare className="w-3 h-3" /> 引用到对话
+              </button>
+            )}
             {onDelete && (
               <>
                 <div className="my-1 h-px bg-border" />
@@ -180,6 +190,7 @@ function NodeRow(props: RowProps) {
           onToggleExpand={onToggleExpand}
           onRename={onRename} onDelete={onDelete} onDownload={onDownload}
           onCreateFile={onCreateFile} onCreateFolder={onCreateFolder}
+          onAddToChat={onAddToChat}
           menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
           editingId={editingId} setEditingId={setEditingId}
           expandedIds={expandedIds}
@@ -280,7 +291,7 @@ function DirectoryPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-4xl w-full max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Import className="w-4 h-4" /> 导入到工作区
@@ -327,15 +338,15 @@ function DirectoryPickerDialog({
 
           {/* 选中预览 */}
           <div className="border border-border rounded-md bg-[hsl(var(--surface-2))]">
-            <div className="px-3 h-8 flex items-center justify-between border-b border-border text-xs">
-              <span className="text-muted-foreground">
+            <div className="px-3 h-8 flex items-center justify-between border-b border-border text-xs min-w-0">
+              <span className="text-muted-foreground min-w-0 truncate">
                 {picked.length === 0 ? (
                   "尚未选择"
                 ) : (
                   <>
                     已选择 <span className="text-foreground font-medium">{picked.length}</span> 项
                     <span className="text-muted-foreground"> · {formatSize(totalSize)}</span>
-                    {rootName && <> · 来自 <span className="text-foreground font-mono">{rootName}/</span></>}
+                    {rootName && <> · 来自 <span className="text-foreground font-mono truncate max-w-[120px] inline-block align-bottom">{rootName}</span>/</>}
                   </>
                 )}
               </span>
@@ -348,7 +359,7 @@ function DirectoryPickerDialog({
                 </button>
               )}
             </div>
-            <ScrollArea className="h-[200px]">
+            <div className="max-h-[40vh] overflow-y-auto overflow-x-hidden">
               {picked.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-[200px] text-[11px] text-muted-foreground gap-1">
                   <Folder className="w-5 h-5 opacity-40" />
@@ -359,7 +370,7 @@ function DirectoryPickerDialog({
                   {picked.map((it, idx) => (
                     <div
                       key={`${it.relpath}-${idx}`}
-                      className="group flex items-center gap-2 px-3 py-1 text-xs hover:bg-[hsl(var(--surface-3))]"
+                      className="group flex items-center gap-2 px-3 py-1 text-xs hover:bg-[hsl(var(--surface-3))] min-w-0"
                     >
                       <FileIcon className="w-3 h-3 text-muted-foreground shrink-0" />
                       <span className="truncate font-mono text-[11px] flex-1" title={it.relpath}>
@@ -380,11 +391,11 @@ function DirectoryPickerDialog({
                   ))}
                 </div>
               )}
-            </ScrollArea>
+            </div>
           </div>
 
           {/* 操作 */}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 shrink-0">
             <Button
               size="sm"
               variant="ghost"
@@ -401,7 +412,7 @@ function DirectoryPickerDialog({
             </Button>
           </div>
 
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-[10px] text-muted-foreground shrink-0">
             选择文件夹时会保留目录结构 · 单文件最大 100MB
           </p>
         </div>
@@ -422,7 +433,7 @@ function collectFolderIds(nodes: DocNode[]): string[] {
   return ids;
 }
 
-export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder }: Props) {
+export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder, onAddToChat }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -836,6 +847,7 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
             onToggleExpand={toggleExpand}
             onRename={onRename} onDelete={onDelete} onDownload={onDownload}
             onCreateFile={openCreateFileDialog} onCreateFolder={openCreateFolderDialog}
+            onAddToChat={onAddToChat}
             menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
             editingId={editingId} setEditingId={setEditingId}
             expandedIds={expandedIds}

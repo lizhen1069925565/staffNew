@@ -1,1 +1,4 @@
-project_id = "mzzzajjwskalwhmhkckh"
+project_id = "mcfujrslnvaqmsdsmkhu"
+
+[functions.polish-text]
+verify_jwt = false

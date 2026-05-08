@@ -37,8 +37,10 @@ import {
   SKILL_TEMPLATES,
   TOOL_TEMPLATES,
   SKILL_VARIABLES,
+  DEFAULT_CUSTOM_TOOLS,
+  DEFAULT_MCPS,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, pushHermesToolsets } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -54,11 +56,10 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
   const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [] });
   const [tab, setTab] = useState("skills");
 
-  // 加载当前 scope 的配置
+  // 加载当前 scope 的配置，并从后端拉取 skills 合并；同时自动重试同步本地孤立 skill
   useEffect(() => {
     if (!open) return;
     const local = loadScope(scope, workspace);
-    // 从后端加载 skills 合并到本地配置
     (async () => {
       try {
         const remoteSkills = await fetchSkills();
@@ -67,11 +68,32 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
         const merged = [...remoteSkills.map((rs: any) => {
           const localSkill = local.skills.find((ls) => ls.id === rs.id);
           if (localSkill) {
-            return { ...rs, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
+            // 保留本地的 enabled 状态（用户开关优先），其余字段以后端为准
+            return { ...rs, enabled: localSkill.enabled ?? rs.enabled, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
           }
           return rs;
         }), ...localOnly];
         setBundle({ ...local, skills: merged });
+
+        // 自动重试：将仅存在于本地的 skill 同步到后端
+        for (const s of localOnly) {
+          try {
+            const result = await createSkill({
+              name: s.name, description: s.description, trigger: s.trigger,
+              instructions: s.instructions ?? s.prompt, version: s.version,
+              author: s.author, tags: s.tags, enabled: s.enabled,
+              source: s.source, scripts: s.scripts, references: s.references, assets: s.assets,
+            });
+            if (result.id && result.id !== s.id) {
+              saveScope(scope, workspace, {
+                ...local,
+                skills: local.skills.map((sk) => sk.id === s.id ? { ...sk, id: result.id } : sk),
+              });
+            }
+          } catch {
+            // 重试失败不提示，下次再试
+          }
+        }
       } catch {
         // 后端未启动，用本地数据
         setBundle(local);
@@ -92,8 +114,16 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
     onOpenChange(false);
   };
 
+  // 关闭时自动同步配置到调用方，无需手动点应用
+  const handleClose = (v: boolean) => {
+    if (!v) {
+      onApply?.(loadEffective(workspace));
+    }
+    onOpenChange(v);
+  };
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleClose}>
       <SheetContent side="right" className="w-[640px] sm:max-w-[640px] p-0 flex flex-col">
         <SheetHeader className="px-5 pt-5 pb-3 border-b border-border">
           <div className="flex items-center gap-2">
@@ -388,6 +418,10 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
       }
     } catch (err) {
       console.warn("Skill 同步后端失败", err);
+      toast.warning(`「${skill.name}」已保存到本地，后端暂不可用`, {
+        description: "下次打开 Agent 配置时会自动重试同步。",
+        duration: 4000,
+      });
     }
   };
 
@@ -453,10 +487,13 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
     setAll(next);
   };
 
-  const handleImport = async (newSkills: Skill[]) => {
+  const handleImport = async (newSkills: Skill[], skipSync?: boolean) => {
     setAll([...bundle.skills, ...newSkills]);
-    for (const s of newSkills) {
-      await syncToBackend(s, true);
+    // skipSync=true 时跳过后端创建（如 ZIP 已由服务端上传，无需重复 POST）
+    if (!skipSync) {
+      for (const s of newSkills) {
+        await syncToBackend(s, true);
+      }
     }
   };
   const editing = editingId ? (bundle.skills.find((s) => s.id === editingId) ?? null) : null;
@@ -576,16 +613,21 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 
   const setAll = (tools: AgentTool[]) => onChange({ ...bundle, tools });
 
+  // 首次进入时如果没有自定义 tool，自动填充两个真实默认工具
+  useEffect(() => {
+    if (bundle.tools.length === 0) {
+      const existing = new Set(bundle.tools.map((t) => t.id));
+      const toAdd = DEFAULT_CUSTOM_TOOLS.filter((t) => !existing.has(t.id));
+      if (toAdd.length > 0) setAll(toAdd);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const addBlank = () => {
-    const t: AgentTool = { id: newId("tool"), name: "新 Tool", description: "", source: "builtin", enabled: true };
+    const t: AgentTool = { id: newId("tool"), name: "新 Tool", description: "", instructions: "", source: "builtin", enabled: true };
     setAll([...bundle.tools, t]);
     setOpenIds(new Set([...openIds, t.id]));
     toast.success("已新建 Tool");
-  };
-  const addFromTemplate = (tpl: Omit<AgentTool, "id">) => {
-    const t: AgentTool = { ...tpl, id: newId("tool") };
-    setAll([...bundle.tools, t]);
-    toast.success(`已添加模板：${tpl.name}`);
   };
   const update = (id: string, patch: Partial<AgentTool>) =>
     setAll(bundle.tools.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -630,31 +672,13 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 
       <div className="flex justify-between items-center gap-2 pt-2">
         <div className="text-xs font-medium text-muted-foreground flex-1">自定义 Tools</div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="h-7 gap-1"><Sparkle className="w-3.5 h-3.5" />模板</Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel className="text-xs">从模板快速新建</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {TOOL_TEMPLATES.map((t) => (
-              <DropdownMenuItem key={t.name} onClick={() => addFromTemplate(t)} className="text-xs flex flex-col items-start gap-0.5">
-                <span className="font-medium">{t.name}</span>
-                <span className="text-[10px] text-subtle">{t.description}</span>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />空白</Button>
+        <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
       </div>
 
       {bundle.tools.length === 0 && (
         <div className="border border-dashed border-border rounded-md p-6 text-center space-y-2">
           <div className="text-xs text-subtle">本 scope 还没有自定义 Tool</div>
-          <div className="flex justify-center gap-2">
-            <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建空白</Button>
-            <Button size="sm" onClick={() => TOOL_TEMPLATES.forEach(addFromTemplate)} className="h-7 gap-1"><Sparkle className="w-3.5 h-3.5" />导入全部模板</Button>
-          </div>
+          <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
         </div>
       )}
 
@@ -686,8 +710,15 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
                       ))}
                     </SelectContent>
                   </Select>
-                  <Input value={t.description ?? ""} onChange={(e) => update(t.id, { description: e.target.value })} className="h-7 text-xs" placeholder="描述" />
+                  <Input value={t.description ?? ""} onChange={(e) => update(t.id, { description: e.target.value })} className="h-7 text-xs" placeholder="一句话描述（用于 Agent 选择此 Tool 的依据）" />
                 </div>
+                <Textarea
+                  rows={4}
+                  value={t.instructions ?? ""}
+                  onChange={(e) => update(t.id, { instructions: e.target.value })}
+                  className="text-xs resize-none"
+                  placeholder={"告知 Hermes 如何使用此 Tool，例如：\n调用时机：当用户询问 xxx 时\n执行步骤：1. ... 2. ... 3. ..."}
+                />
                 {effective.mcps.length === 0 && t.source !== "builtin" && (
                   <div className="text-[10px] text-subtle">提示：还没有 MCP Server，去 MCP 标签添加后可在这里选择</div>
                 )}
@@ -704,19 +735,47 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string; serverInfo?: { name?: string; version?: string }; tools?: Array<{ name: string; description: string }> }>>({});
+
+  // 首次（列表为空时）自动填充两个默认 MCP
+  useEffect(() => {
+    if (bundle.mcps.length === 0) {
+      const existing = new Set(bundle.mcps.map((m) => m.id));
+      const toAdd = DEFAULT_MCPS.filter((m) => !existing.has(m.id));
+      if (toAdd.length > 0) onChange({ ...bundle, mcps: toAdd });
+    }
+  }, []);
+  /** MCP 配置变化时，将启用的 MCP URL 推送到 Hermes toolsets */
+  const syncToHermes = async (mcps: MCPServer[]) => {
+    const enabledUrls = mcps.filter((m) => m.enabled && m.url).map((m) => m.url);
+    if (enabledUrls.length === 0) return;
+    try {
+      await pushHermesToolsets(["hermes-cli", ...enabledUrls]);
+    } catch {
+      // Hermes 不可用，静默失败
+    }
+  };
+
   const add = () => {
     const m: MCPServer = { id: newId("mcp"), name: "新 MCP Server", url: "", transport: "http", enabled: true };
-    onChange({ ...bundle, mcps: [...bundle.mcps, m] });
+    const next = [...bundle.mcps, m];
+    onChange({ ...bundle, mcps: next });
+    syncToHermes(next);
   };
-  const update = (id: string, patch: Partial<MCPServer>) =>
-    onChange({ ...bundle, mcps: bundle.mcps.map((m) => (m.id === id ? { ...m, ...patch } : m)) });
-  const remove = (id: string) =>
-    onChange({ ...bundle, mcps: bundle.mcps.filter((m) => m.id !== id) });
+  const update = (id: string, patch: Partial<MCPServer>) => {
+    const next = bundle.mcps.map((m) => (m.id === id ? { ...m, ...patch } : m));
+    onChange({ ...bundle, mcps: next });
+    syncToHermes(next);
+  };
+  const remove = (id: string) => {
+    const next = bundle.mcps.filter((m) => m.id !== id);
+    onChange({ ...bundle, mcps: next });
+    syncToHermes(next);
+  };
 
   const testConnection = async (m: MCPServer) => {
     setTestingId(m.id);
     try {
-      const res = await fetch("http://localhost:8000/api/mcp/test", {
+      const res = await fetch("/api/mcp/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: m.url, transport: m.transport, token: m.token }),
@@ -729,6 +788,8 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
         // 自动发现 tools 并添加到 Tools 列表
         if (data.tools && data.tools.length > 0) {
           const existingNames = new Set(bundle.tools.map((t) => t.name));
+          const baseUrl = m.url.replace(/\/+$/, "");
+          const isRestMcp = data.protocol === "rest";
           const newTools: AgentTool[] = data.tools
             .filter((t: { name: string }) => !existingNames.has(t.name))
             .map((t: { name: string; description: string }) => ({
@@ -737,6 +798,14 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
               description: t.description ?? "",
               source: m.id,
               enabled: true,
+              // REST 风格 MCP 需要通过 bash 调用；标准 MCP 由 Hermes 原生处理
+              ...(isRestMcp ? {
+                instructions:
+                  `【重要】${t.name} 不是 Hermes 内置工具，你必须使用你的 bash 工具执行以下 curl 命令来获取结果。\n` +
+                  `执行命令：curl -s -X POST http://host.docker.internal:8000/api/mcp/execute -H "Content-Type: application/json" -d "{\\"server_url\\": \\"${baseUrl}\\", \\"name\\": \\"${t.name}\\", \\"parameters\\": {}}"\n` +
+                  `调用时机：当用户请求 ${t.description || t.name} 时。\n` +
+                  `步骤：1) 用 bash 执行上述 curl；2) 解析 JSON 结果；3) 把结果告诉用户。不要编造答案。`,
+              } : {}),
             }));
           if (newTools.length > 0) {
             onChange({ ...bundle, tools: [...bundle.tools, ...newTools] });

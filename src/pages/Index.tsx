@@ -8,6 +8,7 @@ import { KnowledgeWiki } from "@/components/ide/KnowledgeWiki";
 import { QuestList } from "@/components/ide/QuestList";
 import { TemplateList } from "@/components/ide/TemplateList";
 import { SearchPanel } from "@/components/ide/SearchPanel";
+import { WechatPanel } from "@/components/ide/WechatPanel";
 import { Editor } from "@/components/ide/Editor";
 import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 import { DiffView } from "@/components/ide/DiffView";
@@ -16,15 +17,14 @@ import { AIPanel } from "@/components/ide/AIPanel";
 import { CommandPalette } from "@/components/ide/CommandPalette";
 import { QuestDrawer } from "@/components/ide/QuestDrawer";
 import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
-import { loadEffective, dispatchToChannel, type AgentConfigBundle } from "@/lib/agentConfig";
+import { loadEffective, dispatchToChannel, type AgentConfigBundle, BUILTIN_TOOLS, DEFAULT_CUSTOM_TOOLS } from "@/lib/agentConfig";
 import { ViewSwitcher, type ViewMode } from "@/components/ide/ViewSwitcher";
 import { FilePreview, detectKind } from "@/components/ide/FilePreview";
 import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
-import { type ChatMessage, type Citation, type DocNode, type Quest } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, fetchWorkspaceContext, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, type Template, type QuestData } from "@/lib/api";
-import { runDeepResearch as runDeepResearchFeature, DeepResearchDocSection, getDeepResearchUserId } from "@/features/deep-research";
+import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -41,20 +41,6 @@ function findDoc(tree: DocNode[], id: string): DocNode | null {
   return null;
 }
 
-/** 将目录树扁平化为文件列表字符串，用于 AI 上下文 */
-function flattenTreeForContext(tree: DocNode[], prefix = ""): string[] {
-  const result: string[] = [];
-  for (const n of tree) {
-    const path = prefix ? `${prefix}/${n.name}` : n.name;
-    if (n.type === "folder") {
-      result.push(`📁 ${path}/`);
-      if (n.children) result.push(...flattenTreeForContext(n.children, path));
-    } else {
-      result.push(`📄 ${path}`);
-    }
-  }
-  return result;
-}
 
 function updateDoc(tree: DocNode[], id: string, content: string): DocNode[] {
   return tree.map((n) => {
@@ -88,7 +74,7 @@ function setFileData(tree: DocNode[], id: string, dataUrl: string): DocNode[] {
   });
 }
 
-const Index = () => {
+const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () => void }) => {
   const [tree, setTree] = useState<DocNode[]>([]);
   const [currentWs, setCurrentWs] = useState<string>(() => localStorage.getItem("quill-ws") || "default");
   const [wsList, setWsList] = useState<string[]>(["default"]);
@@ -126,7 +112,20 @@ const Index = () => {
   const [agentBusy, setAgentBusy] = useState(false);
   const [hermesConnected, setHermesConnected] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
+  const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
+  const [chatExtras, setChatExtras] = useState<string[]>([]);
+  // 切换工作空间时清除引用
+  const isFirstWs = useRef(true);
+  useEffect(() => {
+    if (isFirstWs.current) {
+      isFirstWs.current = false;
+      return;
+    }
+    conv.setConversationReferencedDocs([]);
+    setChatExtras([]);
+  }, [currentWs]);
   const streamingAbortRef = useRef<AbortController | null>(null);
+  const abortedRef = useRef(false); // 标记用户是否已手动终止
   const [saveLabel, setSaveLabel] = useState("已保存");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -162,6 +161,33 @@ const Index = () => {
     fetchTemplates()
       .then((data) => setTemplates(data))
       .catch((e) => console.warn("加载模板失败", e));
+  }, []);
+
+  // ★ 从后端加载 Skills 并合并到 agentConfig（解决新设备 localStorage 为空的问题）
+  useEffect(() => {
+    fetchSkills()
+      .then((remoteSkills) => {
+        if (!remoteSkills || remoteSkills.length === 0) return;
+        setAgentConfig((prev) => {
+          const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
+          const localOnly = prev.skills.filter((s) => !remoteIds.has(s.id));
+          const merged = [
+            ...remoteSkills.map((rs: any) => {
+              const localSkill = prev.skills.find((ls) => ls.id === rs.id);
+              if (localSkill) {
+                // 保留本地的 enabled 状态（用户开关优先），其余字段以后端为准
+                return { ...rs, enabled: localSkill.enabled ?? rs.enabled, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
+              }
+              return rs;
+            }),
+            ...localOnly,
+          ];
+          // 如果本地没有任何 tools，也注入默认自定义 tools
+          const tools = prev.tools.length > 0 ? prev.tools : DEFAULT_CUSTOM_TOOLS;
+          return { ...prev, skills: merged, tools };
+        });
+      })
+      .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
   }, []);
 
   // 从后端加载工作区列表和目录树
@@ -204,6 +230,16 @@ const Index = () => {
     setViewMode("edit");
     setDiffData(null);
     setTabs((prev) => (prev.find((t) => t.id === doc.id) ? prev : [...prev, { id: doc.id, name: doc.name, emoji: doc.emoji, dirty: doc.status === "unsaved" }]));
+  };
+
+  const handleAddToChat = (doc: DocNode) => {
+    if (doc.type !== "doc") return;
+    const path = doc.workspacePath ?? doc.name;
+    setChatExtras((prev) => (prev.includes(path) ? prev : [...prev, path]));
+    toast.success(`已引用「${doc.name}」到对话`);
+  };
+  const handleRemoveExtraReference = (path: string) => {
+    setChatExtras((prev) => prev.filter((p) => p !== path));
   };
 
   const addCitation = (text: string, opts?: { docName?: string; docId?: string; page?: number }) => {
@@ -347,27 +383,17 @@ const Index = () => {
     toast(`AI 正在${labels[action] ?? "处理"}…`, { description: selection ? `「${selection.slice(0, 32)}${selection.length > 32 ? "…" : ""}」` : "已附加当前文档为上下文" });
 
     try {
-      const systemParts: string[] = [];
-      // 注入已启用的 Skills
-      const enabledSkills = agentConfig.skills.filter((s) => s.enabled);
-      if (enabledSkills.length > 0) {
-        const skillTexts = enabledSkills.map((s) => {
-          const trigger = s.trigger ? ` (触发词：/${s.trigger})` : "";
-          const desc = s.description ? `\n描述：${s.description}` : "";
-          const instructions = s.instructions ?? s.prompt ?? "";
-          return `--- Skill: ${s.name}${trigger}${desc}\n${instructions}`;
-        });
-        systemParts.push(`你可以使用以下 Skills，当用户意图匹配时自动调用：\n${skillTexts.join("\n\n")}`);
-      }
+      // ★ system prompt（skills/tools）由后端 hermes_chat 端点自动注入
       const messages: Array<{ role: string; content: string }> = [];
-      if (systemParts.length > 0) {
-        messages.push({ role: "system", content: systemParts.join("\n\n") });
-      }
       messages.push({
         role: "user",
         content: `请对以下内容执行「${labels[action] ?? action}」操作：\n\n${selection || activeDoc.content || ""}`,
       });
-      const result = await hermesChat(messages);
+      const result = await hermesChat(messages, {
+        conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`,
+        workspace: currentWs,
+        doc_path: activeDoc.workspacePath,
+      });
       const replyText = result.choices?.[0]?.message?.content ?? "";
       const before = activeDoc.content ?? "";
       const after = before + "\n\n" + replyText;
@@ -381,24 +407,16 @@ const Index = () => {
     }
   };
 
-  /* ─── 深度研究入口:实际逻辑见 src/features/deep-research/runDeepResearch.ts ─── */
-  const runDeepResearch = (query: string, demo = false) =>
-    runDeepResearchFeature(query, {
-      conv,
-      setBusy: setAgentBusy,
-      abortRef: streamingAbortRef,
-      demo,
-      session_id: conv.active?.hermesSessionId ?? conv.active?.id,
-      question_id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      user_id: getDeepResearchUserId() || undefined,
-    });
-
-  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], opts?: { deepResearch?: boolean }) => {
-    if (opts?.deepResearch && text.trim()) {
-      return runDeepResearch(text.trim());
-    }
+  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], referencedDocs?: string[]) => {
+    setChatExtras([]); // 发送后清空已引用的外部文件
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userCitations = citations;
+    const lockedConvId = conv.activeId; // ★ 锁定当前会话 ID，防止回答期间切换导致消息错位
+    // 合并当前打开的文件到引用列表
+    const allRefs = [...(referencedDocs ?? [])];
+    if (activeDoc?.workspacePath && !allRefs.includes(activeDoc.workspacePath)) {
+      allRefs.unshift(activeDoc.workspacePath);
+    }
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       role: "user",
@@ -406,9 +424,10 @@ const Index = () => {
       contextDocs: activeDoc ? [activeDoc.name] : undefined,
       citations: userCitations.length > 0 ? userCitations : undefined,
       attachments: attachments && attachments.length > 0 ? attachments : undefined,
+      referencedDocs: allRefs.length > 0 ? allRefs : undefined,
       time,
     };
-    conv.appendMessage(userMsg);
+    conv.appendMessageTo(lockedConvId, userMsg);
     setCitations([]);
     setAgentBusy(true);
     setStreamingContent("");
@@ -444,53 +463,34 @@ const Index = () => {
       }
     }
     history.push({ role: "user", content: userContent });
-    // 构造 system prompt：文档上下文 + 工作区检索 + 已启用 skills
-    const systemParts: string[] = [];
-    if (activeDoc?.content) {
-      systemParts.push(`当前文档「${activeDoc.name}」内容：\n${activeDoc.content}`);
+    // ★ system prompt 只传元数据，文件内容/skills/tools 指令由后端 hermes_chat 注入
+    const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
+    console.log("📚 [sendChat] 可用 Skills:", enabledSkills.map((s) => `${s.name}${s.trigger ? ` (/${s.trigger})` : ""}`));
+    const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
+    console.log("🛠️ [sendChat] 可用 Tools:", [...BUILTIN_TOOLS.filter((t) => t.enabled !== false).map((t) => t.name), ...enabledTools.map((t) => t.name)]);
+    // 构建 JSON 元数据，后端根据此读取文件/注入指令
+    const meta: Record<string, unknown> = {};
+    if (tree.length > 0) meta.workspace = currentWs;
+    if (enabledSkills.length > 0) meta.skills = enabledSkills.map((s) => s.id + ".skill");
+    if (enabledTools.length > 0) meta.tools = enabledTools.map((t) => t.name);
+    if (allRefs.length > 0) meta.referencedDocs = allRefs;
+    if (Object.keys(meta).length > 0) {
+      const systemContent = JSON.stringify(meta);
+      console.log("📤 [sendChat] system prompt (前端部分):\n", systemContent);
+      history.unshift({ role: "system", content: systemContent });
     }
-    // 工作区上下文：有工作区时默认注入完整文件内容
-    if (tree.length > 0) {
-      const wsIntro = `【重要】用户在 Quill 工作区「${currentWs}」中管理文件，以下是工作区中所有已加载的文件内容。这些文件内容已经直接提供在你的上下文中，当用户问到工作区文件时，请直接从下方内容中查找和引用，不要尝试使用任何文件系统工具去查找或读取文件。工作区文件不在你的本地文件系统中。`;
-      try {
-        const ctxData = await fetchWorkspaceContext(currentWs);
-        if (ctxData.files.length > 0) {
-          const wsFiles = ctxData.files.map((f) => {
-            const trunc = f.truncated ? `\n... (共 ${f.totalLines} 行，已截断)` : "";
-            return `--- ${f.path} ---\n${f.content}${trunc}`;
-          }).join("\n\n");
-          systemParts.push(`${wsIntro}\n\n${wsFiles}`);
-        } else {
-          // 文件内容为空时仍告知 Agent 工作区存在
-          systemParts.push(wsIntro);
-        }
-      } catch {
-        systemParts.push(wsIntro);
-      }
-      // 工作区目录结构概览
-      const fileListing = flattenTreeForContext(tree);
-      if (fileListing.length > 0) {
-        systemParts.push(`当前工作区完整文件列表：\n${fileListing.join("\n")}`);
-      }
-    }
-    // 注入已启用的 Skills 到 system prompt
-    const enabledSkills = agentConfig.skills.filter((s) => s.enabled);
-    if (enabledSkills.length > 0) {
-      const skillTexts = enabledSkills.map((s) => {
-        const trigger = s.trigger ? ` (触发词：/${s.trigger})` : "";
-        const desc = s.description ? `\n描述：${s.description}` : "";
-        const instructions = s.instructions ?? s.prompt ?? "";
-        return `--- Skill: ${s.name}${trigger}${desc}\n${instructions}`;
-      });
-      systemParts.push(`你可以使用以下 Skills，当用户意图匹配时自动调用：\n${skillTexts.join("\n\n")}`);
-    }
-    if (systemParts.length > 0) {
-      history.unshift({ role: "system", content: systemParts.join("\n\n") });
+    // 检测用户输入是否匹配某个 trigger，匹配时主动注入 skill 指令
+    const matchedSkill = enabledSkills.find((s) => s.trigger && text.trim().startsWith(`/${s.trigger}`));
+    if (matchedSkill) {
+      const skillInstruction = matchedSkill.instructions ?? matchedSkill.prompt ?? "";
+      userContent = `【调用 Skill：${matchedSkill.name}】\n${skillInstruction}\n\n用户输入：${text}`;
+      history[history.length - 1] = { role: "user", content: userContent };
     }
 
     // 创建 AbortController 以便取消
     const abort = new AbortController();
     streamingAbortRef.current = abort;
+    abortedRef.current = false; // 每次新请求重置
 
     try {
       await hermesChatStream(
@@ -499,17 +499,44 @@ const Index = () => {
         (delta) => {
           setStreamingContent((prev) => (prev ?? "") + delta);
         },
-        // onDone: 流式完成，写入完整消息到 conversation，清空 streaming
-        (fullText) => {
+        // onDone: 流式完成，写入完整消息到锁定的 conversation，清空 streaming
+        (fullText, fullReasoning) => {
+          if (abortedRef.current) return; // 用户已终止，不写入（handleStop 已处理）
           const reply: ChatMessage = {
             id: `m-${Date.now() + 1}`,
             role: "assistant",
             content: fullText,
+            reasoning: fullReasoning,
             contextDocs: activeDoc ? [activeDoc.name] : undefined,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           };
-          conv.appendMessage(reply);
+          conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
+          setStreamingReasoning(null);
+          // ★ 如果是微信会话，AI 回复完成后尝试推送到微信
+          //    未绑定微信时静默跳过（用户需先扫码绑定）
+          const lockedConv = conv.conversations.find(c => c.id === lockedConvId);
+          if (lockedConv?.platform === "wechat") {
+            fetch("/api/wechat/send", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...(getCurrentUser() ? { "X-User-ID": getCurrentUser()! } : {}),
+              },
+              body: JSON.stringify({ text: fullText }),
+            })
+              .then((r) => r.json())
+              .then((data) => {
+                if (data.ok) toast.success("已推送到微信", { description: "AI 回复已发送到微信", duration: 2000 });
+                else if (data.error?.includes("未登录") || data.error?.includes("context_token 缺失")) {
+                  // 微信未绑定，静默跳过（用户需先扫码绑定）
+                  console.log("[wechat] Push skipped: WeChat not bound");
+                } else {
+                  toast.warning("推送微信失败", { description: data.error ?? "未知原因", duration: 3000 });
+                }
+              })
+              .catch(() => { /* iLink 不可用，静默 */ });
+          }
           // 自动推送到所有勾选了「自动出站」的 channel
           const channels = (agentConfig.channels ?? []).filter((c) => c.enabled && c.autoPush);
           if (channels.length > 0) {
@@ -528,6 +555,7 @@ const Index = () => {
         },
         // onError
         (err) => {
+          if (abortedRef.current) return; // 用户已终止，不写入错误消息
           const reply: ChatMessage = {
             id: `m-${Date.now() + 1}`,
             role: "assistant",
@@ -535,23 +563,39 @@ const Index = () => {
             contextDocs: activeDoc ? [activeDoc.name] : undefined,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           };
-          conv.appendMessage(reply);
+          conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
+          setStreamingReasoning(null);
           toast.error("Hermes 请求失败");
         },
-        { signal: abort.signal, conversation: `quill-${conv.activeId}` },
+        {
+          signal: abort.signal,
+          conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`,
+          workspace: currentWs,
+          doc_path: activeDoc?.workspacePath,
+          onReasoning: (delta) => {
+            setStreamingReasoning((prev) => (prev ?? "") + delta);
+          },
+        },
       );
     } catch (err) {
-      const reply: ChatMessage = {
-        id: `m-${Date.now() + 1}`,
-        role: "assistant",
-        content: `⚠️ 请求失败：${err instanceof Error ? err.message : "未知错误"}`,
-        contextDocs: activeDoc ? [activeDoc.name] : undefined,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      };
-      conv.appendMessage(reply);
-      setStreamingContent(null);
-      toast.error("Hermes 请求失败");
+      if (abortedRef.current) {
+        // 用户主动终止，handleStop 已处理，这里不再写入消息
+        setStreamingContent(null);
+        setStreamingReasoning(null);
+      } else {
+        const reply: ChatMessage = {
+          id: `m-${Date.now() + 1}`,
+          role: "assistant",
+          content: `⚠️ 请求失败：${err instanceof Error ? err.message : "未知错误"}`,
+          contextDocs: activeDoc ? [activeDoc.name] : undefined,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        };
+        conv.appendMessageTo(lockedConvId, reply);
+        setStreamingContent(null);
+        setStreamingReasoning(null);
+        toast.error("Hermes 请求失败");
+      }
     } finally {
       setAgentBusy(false);
       streamingAbortRef.current = null;
@@ -559,15 +603,18 @@ const Index = () => {
   };
 
   const handleStop = () => {
+    abortedRef.current = true; // 标记已终止，阻止 onDone/onError/catch 重复写入
     streamingAbortRef.current?.abort();
     streamingAbortRef.current = null;
     // 保留已生成的内容为一条 assistant 消息（带"已终止"标记）
     const partial = streamingContent;
-    if (partial && partial.trim().length > 0) {
+    const partialReasoning = streamingReasoning;
+    if ((partial && partial.trim().length > 0) || (partialReasoning && partialReasoning.trim().length > 0)) {
       const reply: ChatMessage = {
         id: `m-${Date.now() + 1}`,
         role: "assistant",
-        content: `${partial}\n\n*⚠️ 用户已终止生成*`,
+        content: `${partial || ""}${partial ? "\n\n" : ""}*⚠️ 用户已终止生成*`,
+        reasoning: partialReasoning || undefined,
         contextDocs: activeDoc ? [activeDoc.name] : undefined,
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
@@ -575,7 +622,8 @@ const Index = () => {
     }
     setAgentBusy(false);
     setStreamingContent(null);
-    toast.info("已终止生成", { description: partial ? "已保留已生成内容" : undefined });
+    setStreamingReasoning(null);
+    toast.info("已终止生成", { description: partial || partialReasoning ? "已保留已生成内容" : undefined });
   };
 
   /** 重新生成：删除指定 assistant 消息，并重发对应的 user 消息 */
@@ -693,37 +741,26 @@ const Index = () => {
   const renderLeft = () => {
     switch (activeView) {
       case "docs": return (
-        <ResizablePanelGroup direction="vertical" className="h-full">
-          <ResizablePanel defaultSize={65} minSize={20}>
-            <div className="h-full overflow-hidden">
-              <DocTree
-                tree={tree}
-                activeId={activeTabId}
-                ws={currentWs}
-                onOpen={openDoc}
-                onUpload={handleUploadFile}
-                onRename={handleRename}
-                onDelete={handleDelete}
-                onDownload={handleDownload}
-                onImportDirectory={handleImportDirectory}
-                onCreateFile={async () => { await refreshWorkspace(); }}
-                onCreateFolder={async () => { await refreshWorkspace(); }}
-              />
-            </div>
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel defaultSize={35} minSize={10}>
-            <div className="h-full overflow-hidden">
-              <DeepResearchDocSection onOpen={openDoc} activeId={activeTabId} />
-            </div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
+        <DocTree
+          tree={tree}
+          activeId={activeTabId}
+          ws={currentWs}
+          onOpen={openDoc}
+          onUpload={handleUploadFile}
+          onRename={handleRename}
+          onDelete={handleDelete}
+          onDownload={handleDownload}
+          onImportDirectory={handleImportDirectory}
+          onCreateFile={async () => { await refreshWorkspace(); }}
+          onCreateFolder={async () => { await refreshWorkspace(); }}
+          onAddToChat={handleAddToChat}
+        />
       );
       case "wiki": return <KnowledgeWiki tree={tree} onOpenFile={(doc) => openDoc(doc)} />;
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
       case "templates": return <TemplateList onPick={insertTemplate} />;
       case "search": return <SearchPanel ws={currentWs} onOpenFile={(path) => { const doc = findDoc(tree, path); if (doc) openDoc(doc); }} />;
-      default: return <div className="p-6 text-sm text-muted-foreground">设置面板（演示版省略）</div>;
+      default: return <WechatPanel currentUser={currentUser} />;
     }
   };
 
@@ -805,6 +842,8 @@ const Index = () => {
         }}
         onOpenCommand={() => setPaletteOpen(true)}
         questBadge={runningQuests}
+        currentUser={currentUser}
+        onLogout={onLogout}
       />
 
       <div className="flex-1 flex overflow-hidden">
@@ -960,6 +999,7 @@ const Index = () => {
                   onNewConversation={conv.newConversation}
                   onRenameConversation={conv.renameConversation}
                   onDeleteConversation={conv.deleteConversation}
+                  onDeleteMultipleConversations={conv.deleteConversations}
                   citations={citations}
                   onRemoveCitation={(id) => setCitations((prev) => prev.filter((c) => c.id !== id))}
                   onClearCitations={() => setCitations([])}
@@ -970,17 +1010,33 @@ const Index = () => {
                     }
                   }}
                   onSend={sendChat}
-                  onRunDemoResearch={(q) => runDeepResearch(q, true)}
                   onApplyToDoc={applyToDoc}
                   onClose={() => setRightCollapsed(true)}
                   onOpenAgentConfig={() => setAgentConfigOpen(true)}
                   activeAgentName={activeAgent?.name}
                   hermesConnected={hermesConnected}
                   agentBusy={agentBusy}
-                  streamingContent={streamingContent}
-                  onStop={handleStop}
+              streamingContent={streamingContent}
+              streamingReasoning={streamingReasoning}
+              onStop={handleStop}
                   onRegenerate={regenerateMessage}
                   onEditUserMessage={editUserMessage}
+                  onWechatBound={async () => {
+                    await conv.syncHermesSessions();
+                    // 刷新后切换到微信会话
+                    setTimeout(() => {
+                      const wxConv = conv.conversations.find(c => c.platform === "wechat" && c.hermesSessionId === "weixin-persist");
+                      if (wxConv) conv.setActiveId(wxConv.id);
+                    }, 500);
+                  }}
+                  openTabs={tabs}
+                  tree={tree}
+                  extraReferences={chatExtras}
+                  activeDocPath={activeDoc?.workspacePath}
+                  conversationId={conv.activeId}
+                  conversationReferencedDocs={conv.active?.referencedDocs}
+                  onReferencedDocsChange={conv.setConversationReferencedDocs}
+                  onRemoveExtraReference={handleRemoveExtraReference}
                 />
               </ResizablePanel>
             </>

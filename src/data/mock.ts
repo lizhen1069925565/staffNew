@@ -54,28 +54,15 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant" | "system" | "tool" | "thinking";
   content: string;
+  /** 思考过程（DeepSeek R1 / OpenAI o1 等模型的推理输出） */
+  reasoning?: string;
   contextDocs?: string[];
   citations?: Citation[];
   attachments?: ChatAttachment[];
+  /** 该消息引用的工作区文件路径（由 @ 引用或自动引用产生） */
+  referencedDocs?: string[];
   time: string;
-  /** 深度研究：本消息是深度研究产物，承载完整 SSE 事件状态 */
-  deepResearch?: DeepResearchState;
 }
-
-/* ─── 深度研究类型已抽离到 src/features/deep-research/types.ts ─── */
-export type {
-  ResearchStage,
-  ResearchSubtask,
-  ResearchPlan,
-  ResearchOutlineNode,
-  ResearchCitation,
-  ResearchToolResult,
-  ResearchThinking,
-  ResearchTimelineEntry,
-  ResearchStats,
-  DeepResearchState,
-} from "@/features/deep-research/types";
-import type { DeepResearchState } from "@/features/deep-research/types";
 
 export interface Citation {
   id: string;
@@ -91,10 +78,12 @@ export interface Conversation {
   messages: ChatMessage[];
   createdAt: number;
   updatedAt: number;
-  /** 来源平台：quill 本地 | wechat | cli | telegram | discord 等 */
+  /** 来源平台：V-Staffl 本地 | wechat | cli | telegram | discord 等 */
   platform?: string;
   /** 如果是 Hermes 远程会话，存储其 session id */
   hermesSessionId?: string;
+  /** 当前会话的引用文件列表（与会话绑定） */
+  referencedDocs?: string[];
 }
 
 export interface Template {
@@ -115,7 +104,7 @@ export const knowledgeGroups = [
     id: "g-product",
     name: "产品",
     color: "primary",
-    docs: ["PRD · Quill v1.0", "Roadmap", "竞品对比 · 2025"],
+    docs: ["PRD · V-Staffl v1.0", "Roadmap", "竞品对比 · 2025"],
   },
   {
     id: "g-eng",

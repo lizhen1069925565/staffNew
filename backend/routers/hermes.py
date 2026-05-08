@@ -1,0 +1,939 @@
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Request
+from fastapi.responses import JSONResponse, FileResponse, StreamingResponse
+from typing import Optional, List, Dict, Any
+import shutil
+import uuid
+import datetime
+import yaml
+import json
+import httpx
+from pathlib import Path
+import base64
+import re
+import os
+import PyPDF2
+
+from config import *
+
+router = APIRouter()
+
+# ══════════════════════════════════════════════
+#  Hermes Agent 对接 — http://127.0.0.1:8642
+#  使用 OpenAI 兼容 API 格式 (/v1/chat/completions, /v1/models)
+# ══════════════════════════════════════════════
+
+from fastapi.responses import StreamingResponse
+
+
+def _load_json(path: Path) -> dict:
+    """安全读取 JSON 文件"""
+    if not path.exists():
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _load_text(path: Path) -> str:
+    """安全读取文本文件"""
+    if not path.exists():
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return f.read()
+    except Exception:
+        return ""
+
+
+def _load_pdf_text(path: Path) -> str:
+    """安全读取 PDF 文件文本内容"""
+    if not path.exists():
+        return ""
+    try:
+        reader = PyPDF2.PdfReader(str(path))
+        texts = []
+        for page in reader.pages:
+            text = page.extract_text()
+            if text:
+                texts.append(text)
+        return "\n".join(texts)
+    except Exception:
+        return ""
+
+
+def _list_workspace_tree(ws_name: str) -> list:
+    """列出工作区文件树（不含隐藏文件）"""
+    ws_path = WORKSPACES_ROOT / ws_name
+    if not ws_path.exists():
+        return []
+    tree = []
+    for root, dirs, files in os.walk(ws_path):
+        # 过滤隐藏目录
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        rel_root = Path(root).relative_to(ws_path)
+        for f in files:
+            if f.startswith("."):
+                continue
+            rel = rel_root / f if str(rel_root) != "." else Path(f)
+            tree.append(str(rel).replace("\\", "/"))
+    return sorted(tree)
+
+
+# 上下文注入时排除的目录（与 workspaces.py 保持一致）
+_CONTEXT_SKIP_DIRS = {"node_modules", "dist", "build", ".nuxt", ".next", ".output", "out",
+                      "__pycache__", ".git", ".qoder", ".vscode", ".idea",
+                      "fgyz", "cache", "coverage"}
+_CONTEXT_SKIP_FILES = {"package-lock.json", "yarn.lock", "bun.lock", "bun.lockb", "pnpm-lock.yaml"}
+_CONTEXT_HASH_FILE_RE = re.compile(r"[-_][a-zA-Z0-9]{6,}\.(js|css)$")
+
+
+def _collect_workspace_file_contents(ws_name: str, max_files: int = 50, max_chars: int = 40000) -> list:
+    """收集工作区中所有文本文件的内容，用于注入 system prompt
+
+    返回 [{"path": "html/index.html", "content": "..."}, ...]
+    """
+    ws_path = WORKSPACES_ROOT / ws_name
+    if not ws_path.exists():
+        return []
+
+    all_files = []
+    for f in ws_path.rglob("*"):
+        if f.is_dir():
+            continue
+        # 排除隐藏文件
+        if f.name.startswith("."):
+            continue
+        # 排除大文件
+        if f.name in _CONTEXT_SKIP_FILES:
+            continue
+        # 排除含 hash 的构建产物
+        if _CONTEXT_HASH_FILE_RE.search(f.name):
+            continue
+        # 排除特定目录下的文件
+        try:
+            rel = f.relative_to(ws_path)
+            for part in rel.parts:
+                if part in _CONTEXT_SKIP_DIRS:
+                    break
+            else:
+                ext = f.suffix.lstrip(".").lower()
+                if ext in TEXT_EXTS:
+                    all_files.append(f)
+        except ValueError:
+            continue
+
+    all_files.sort(key=lambda p: str(p.relative_to(ws_path)).replace("\\", "/").lower())
+
+    result = []
+    total_chars = 0
+    for f in all_files:
+        try:
+            content = f.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, PermissionError):
+            continue
+        rel_path = str(f.relative_to(ws_path)).replace("\\", "/")
+        # 截断过长文件
+        if len(content) > 3000:
+            content = content[:3000] + "\n... (已截断)"
+        total_chars += len(content)
+        result.append({"path": rel_path, "content": content})
+        if len(result) >= max_files or total_chars >= max_chars:
+            break
+
+    return result
+
+
+def _build_system_prompt(meta: dict) -> str:
+    """根据前端传来的元数据构建 system prompt
+
+    meta 示例：
+    {
+        "workspace": "lizhen",
+        "skills": ["skill-91df9724.skill", ...],
+        "tools": ["联网搜索", "执行代码"],
+        "docPath": "doc.md"
+    }
+    """
+    parts = []
+
+    # 1. 工作区上下文（文件列表 + 全部文件内容）
+    ws = meta.get("workspace")
+    if ws:
+        parts.append(f"## 当前工作区：{ws}")
+        tree = _list_workspace_tree(ws)
+        if tree:
+            parts.append("工作区文件列表：")
+            parts.extend([f"- {p}" for p in tree[:100]])  # 最多 100 个
+            if len(tree) > 100:
+                parts.append(f"... 共 {len(tree)} 个文件")
+        parts.append("")
+
+        # ★ 注入工作区所有文本文件的内容（避免 Hermes 需要自己读取文件）
+        #    Hermes 运行在 WSL 中，无法直接访问 Windows 工作区路径，
+        #    因此必须在此处预注入文件内容，Hermes 才能回答关于文件内容的问题。
+        file_contents = _collect_workspace_file_contents(ws)
+        if file_contents:
+            parts.append("### 工作区文件内容")
+            parts.append("以下是当前工作区中所有文本文件的内容，你可以直接引用这些内容回答用户问题，无需再去读取文件：")
+            parts.append("")
+            for fc in file_contents:
+                parts.append(f"#### 文件：{fc['path']}")
+                parts.append(f"```")
+                parts.append(fc["content"])
+                parts.append("```")
+                parts.append("")
+        else:
+            parts.append("（当前工作区没有文本文件）")
+            parts.append("")
+
+    # 2. 可用 Skill 注入
+    skill_ids = meta.get("skills", [])
+    if skill_ids:
+        parts.append("## 可用 Skills")
+        parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词和指令如下：")
+        parts.append("")
+        for sid in skill_ids:
+            # skill id 格式：skill-xxx.skill 或 skill-xxx
+            clean_id = sid.replace(".skill", "")
+            skill_dir = SKILLS_DIR / clean_id
+            if not skill_dir.exists():
+                continue
+            meta_json = _load_json(skill_dir / "meta.json")
+            skill_md = _load_text(skill_dir / "SKILL.md")
+            name = meta_json.get("name", clean_id)
+            trigger = meta_json.get("trigger", "")
+            desc = meta_json.get("description", "")
+            parts.append(f"### Skill：{name}")
+            if trigger:
+                parts.append(f"- 触发词：/{trigger}")
+            if desc:
+                parts.append(f"- 描述：{desc}")
+            if skill_md:
+                parts.append("- 指令：")
+                parts.append(skill_md)
+            parts.append("")
+
+    # 3. 可用 Tool 注入
+    tool_names = meta.get("tools", [])
+    if tool_names:
+        tools_json = _load_json(BASE_DIR / "tools.json")
+        parts.append("## 可用 Tools")
+        parts.append("你可以根据用户意图自主调用以下工具：")
+        parts.append("")
+        for tool_def in tools_json:
+            if tool_def.get("name") in tool_names and tool_def.get("enabled"):
+                name = tool_def["name"]
+                desc = tool_def.get("description", "")
+                instr = tool_def.get("instructions", "")
+                parts.append(f"### Tool：{name}")
+                if desc:
+                    parts.append(f"- 描述：{desc}")
+                if instr:
+                    parts.append(f"- 调用说明：{instr}")
+                parts.append("")
+
+    # 4. 当前编辑文档（完整内容，优先级高于上方工作区文件内容中的截断版本）
+    doc_path = meta.get("docPath")
+    if doc_path and ws:
+        full_path = WORKSPACES_ROOT / ws / doc_path
+        if full_path.exists():
+            content = _load_text(full_path)
+            parts.append("## 当前编辑文档（完整版）")
+            parts.append(f"路径：{doc_path}")
+            parts.append("内容：")
+            parts.append(content[:8000])  # 最多 8000 字符
+            if len(content) > 8000:
+                parts.append("... (内容过长已截断)")
+            parts.append("")
+
+    # 5. 用户引用的文件（由前端 @ 引用或右键引用指定）
+    referenced_docs = meta.get("referencedDocs", [])
+    if referenced_docs and ws:
+        parts.append("## 用户引用的文件")
+        parts.append("用户特别引用了以下文件，请在回答时重点关注这些文件的内容：")
+        parts.append("")
+        for ref_path in referenced_docs:
+            full_path = WORKSPACES_ROOT / ws / ref_path
+            if full_path.exists():
+                ext = full_path.suffix.lstrip(".").lower()
+                if ext == "pdf":
+                    content = _load_pdf_text(full_path)
+                else:
+                    content = _load_text(full_path)
+                parts.append(f"### 文件：{ref_path}")
+                parts.append("```")
+                if content:
+                    parts.append(content[:5000])
+                    if len(content) > 5000:
+                        parts.append("... (内容过长已截断)")
+                else:
+                    parts.append("（该文件内容为空或无法提取文本）")
+                parts.append("```")
+                parts.append("")
+            else:
+                parts.append(f"- {ref_path}（文件不存在）")
+                parts.append("")
+
+    if not parts:
+        return ""
+
+    system_prompt = "你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：\n\n"
+    system_prompt += "\n".join(parts)
+    # 路径约束：明确限定工作区根目录，防止 Hermes 去查自己的工作目录
+    ws = meta.get("workspace")
+    if ws:
+        ws_root = str(WORKSPACES_ROOT / ws).replace("\\", "/")
+        data_root = str(BASE_DIR).replace("\\", "/")
+        system_prompt += (
+            f"\n\n## ⚠️ 路径与文件查询约束（严格遵守）\n"
+            f"- 用户当前选择的工作区是：{ws}\n"
+            f"- 工作区根目录是：{ws_root}\n"
+            f"- 工作区所有文件的内容已经在上方的「工作区文件内容」部分完整注入，"
+            f"  回答关于文件内容的问题时，直接引用上方已注入的内容即可，"
+            f"  禁止使用 read_file、search 等文件系统工具去查找文件。\n"
+            f"- 如果用户提及的文件不在上方注入的文件列表中，"
+            f"  说明该文件不存在于当前工作区，不要去其他目录搜索。\n"
+            f"- backend 数据总目录是：{data_root}\n"
+            f"- 禁止查询或操作你自身（Hermes Agent）的运行目录、系统临时目录（如 /tmp）、"
+            f"  或其他任何不在上述工作区根目录下的路径。\n"
+            f"- 如果用户询问「有哪些文件」「工作目录在哪」「当前路径」等问题，"
+            f"  只回答 {ws_root} 下的内容。\n"
+        )
+    system_prompt += "\n\n请根据以上信息，结合用户输入，自主判断是否需要调用 Skill 或 Tool。如果不需要，直接回答用户问题即可。"
+    return system_prompt
+
+
+def _inject_system_prompt(body: dict) -> dict:
+    """解析 messages 中的 JSON system prompt，注入实际内容"""
+    messages = body.get("messages", [])
+    if not messages:
+        return body
+
+    # 查找 JSON 格式的 system message（由前端生成）
+    system_idx = None
+    meta = None
+    for i, msg in enumerate(messages):
+        if msg.get("role") == "system":
+            content = msg.get("content", "")
+            try:
+                parsed = json.loads(content)
+                if isinstance(parsed, dict) and ("workspace" in parsed or "skills" in parsed or "tools" in parsed):
+                    system_idx = i
+                    meta = parsed
+                    break
+            except (json.JSONDecodeError, ValueError):
+                continue
+
+    if meta is None:
+        return body
+
+    # 构建实际 system prompt
+    system_prompt = _build_system_prompt(meta)
+    if not system_prompt:
+        # 没有可注入的内容，直接删除这个 JSON system message
+        messages.pop(system_idx)
+    else:
+        messages[system_idx] = {"role": "system", "content": system_prompt}
+
+    body["messages"] = messages
+    return body
+
+
+@router.get("/api/hermes/health")
+async def hermes_health():
+    """Hermes Agent 健康检查"""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{HERMES_BASE}/health", headers={"Authorization": f"Bearer {HERMES_API_KEY}"})
+            return {"connected": True, "health": resp.json()}
+    except Exception as e:
+        return {"connected": False, "error": str(e)}
+
+
+@router.get("/api/hermes/models")
+async def hermes_models():
+    """获取 Hermes 可用模型列表"""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{HERMES_BASE}/v1/models", headers={"Authorization": f"Bearer {HERMES_API_KEY}"})
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Agent 连接失败: {e}")
+
+
+@router.post("/api/hermes/chat")
+async def hermes_chat(body: dict, request: Request):
+    """转发聊天请求到 Hermes Agent POST /v1/chat/completions
+
+    请求体 OpenAI 格式：
+    { "model": "hermes-agent", "messages": [...], "stream": true/false }
+
+    stream=false 时返回完整 JSON 响应
+    stream=true 时返回 SSE 流式响应
+    """
+    # 确保有 model 字段
+    if "model" not in body:
+        body["model"] = "hermes-agent"
+
+    # ★ 用户隔离：conversation ID 带上用户前缀
+    user_id = getattr(request.state, "user_id", "anonymous")
+    if user_id and user_id != "anonymous":
+        conv = body.get("conversation")
+        if conv and not conv.startswith(f"user-{user_id}-"):
+            body["conversation"] = f"user-{user_id}-{conv}"
+
+    # 注入 system prompt（读取 workspace/skills/tools 文件内容）
+    body = _inject_system_prompt(body)
+
+    stream = body.get("stream", False)
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {HERMES_API_KEY}",
+    }
+
+    try:
+        if stream:
+            # 流式 SSE：透传 Hermes 的 SSE 流
+            async def stream_generator():
+                async with httpx.AsyncClient(timeout=120.0) as client:
+                    async with client.stream(
+                        "POST",
+                        f"{HERMES_BASE}/v1/chat/completions",
+                        json=body,
+                        headers=headers,
+                    ) as resp:
+                        async for chunk in resp.aiter_bytes():
+                            yield chunk
+
+            return StreamingResponse(
+                stream_generator(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                    "X-Accel-Buffering": "no",
+                },
+            )
+        else:
+            # 非流式：直接返回 JSON
+            async with httpx.AsyncClient(timeout=120.0) as client:
+                resp = await client.post(
+                    f"{HERMES_BASE}/v1/chat/completions",
+                    json=body,
+                    headers=headers,
+                )
+                return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes Agent 响应超时")
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Agent 连接失败: {e}")
+
+
+# ══════════════════════════════════════════════
+#  Hermes Dashboard API 代理 — http://127.0.0.1:9119
+# ══════════════════════════════════════════════
+
+HERMES_DASHBOARD = "http://127.0.0.1:9119"
+
+
+@router.get("/api/hermes/dashboard/status")
+async def hermes_dashboard_status():
+    """获取 Hermes Dashboard 状态"""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{HERMES_DASHBOARD}/api/status")
+            return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
+@router.get("/api/hermes/dashboard/sessions")
+async def hermes_dashboard_sessions():
+    """列出 Hermes 最近会话"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
+            return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
+@router.get("/api/hermes/dashboard/sessions/{session_id}/messages")
+async def hermes_dashboard_session_messages(session_id: str):
+    """获取 Hermes 会话消息历史"""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions/{session_id}/messages")
+            return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
+@router.get("/api/hermes/dashboard/sessions/search")
+async def hermes_dashboard_session_search(q: str = ""):
+    """搜索 Hermes 会话"""
+    if not q:
+        return {"results": []}
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions/search", params={"q": q})
+            return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
+@router.delete("/api/hermes/dashboard/sessions/{session_id}")
+async def hermes_dashboard_delete_session(session_id: str):
+    """删除 Hermes 会话及其消息历史"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.delete(f"{HERMES_DASHBOARD}/api/sessions/{session_id}")
+            return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
+@router.get("/api/hermes/tools")
+async def hermes_tools():
+    """从最近会话消息中提取 Hermes 实际使用过的工具列表"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            # 获取最近会话
+            sessions_resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
+            sessions_data = sessions_resp.json()
+            sessions = sessions_data.get("sessions", [])[:10]  # 最近10个会话
+
+            # 收集所有 tool_call 名称
+            tool_names: dict[str, int] = {}  # name -> 调用次数
+            for session in sessions:
+                sid = session.get("id")
+                if not sid:
+                    continue
+                try:
+                    msg_resp = await client.get(
+                        f"{HERMES_DASHBOARD}/api/sessions/{sid}/messages"
+                    )
+                    messages = msg_resp.json().get("messages", [])
+                    for msg in messages:
+                        for tc in (msg.get("tool_calls") or []):
+                            name = tc.get("name") or tc.get("tool_name")
+                            if name:
+                                tool_names[name] = tool_names.get(name, 0) + 1
+                except Exception:
+                    continue
+
+            return {
+                "tools": [
+                    {"name": name, "call_count": count}
+                    for name, count in sorted(tool_names.items(), key=lambda x: -x[1])
+                ]
+            }
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
+@router.get("/api/hermes/config")
+async def hermes_config():
+    """获取 Hermes Agent 配置（含 toolsets 等）"""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.get(f"{HERMES_DASHBOARD}/api/config")
+            data = resp.json()
+            return {
+                "toolsets": data.get("toolsets", []),
+                "model": data.get("model", ""),
+                "agent": data.get("agent", {}),
+                "terminal": data.get("terminal", {}),
+                "browser": data.get("browser", {}),
+                "memory": data.get("memory", {}),
+            }
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+
+
+@router.put("/api/hermes/config")
+async def hermes_update_config(body: dict):
+    """更新 Hermes Agent 配置（如 toolsets），推送到 Hermes Dashboard API
+
+    请求体：{ "toolsets": ["hermes-cli", "https://public-mcp.hermes.run", ...] }
+    """
+    config = body.get("config", body)
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.put(
+                f"{HERMES_DASHBOARD}/api/config",
+                json={"config": config},
+                headers={"Content-Type": "application/json"},
+            )
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(502, f"Hermes 配置更新失败: {e}")
+
+
+# ══════════════════════════════════════════════
+#  Hermes 微信扫码设置与自动 token 获取
+# ══════════════════════════════════════════════
+
+import subprocess
+import asyncio
+import time
+from pathlib import Path
+
+# 微信账号文件监控状态
+_weixin_setup_task: asyncio.Task | None = None
+
+
+def _list_wsl_weixin_accounts() -> list[dict]:
+    """列出 WSL 中 Hermes 微信账号文件"""
+    r = subprocess.run(
+        ["wsl", "--", "bash", "-c", "ls ~/.hermes/weixin/accounts/ 2>/dev/null || echo ''"],
+        capture_output=True, text=True, timeout=10,
+    )
+    if r.returncode != 0:
+        return []
+    files = [f.strip() for f in r.stdout.split("\n") if f.strip().endswith(".json")]
+    accounts = []
+    for fname in files:
+        r2 = subprocess.run(
+            ["wsl", "--", "bash", "-c", f"cat ~/.hermes/weixin/accounts/{fname}"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if r2.returncode == 0:
+            try:
+                data = json.loads(r2.stdout)
+                accounts.append(data)
+            except Exception:
+                continue
+    return accounts
+
+
+def _cleanup_wsl_weixin_accounts() -> int:
+    """清理 WSL 中 Hermes 微信账号文件，返回清理的文件数量"""
+    try:
+        r = subprocess.run(
+            ["wsl", "--", "bash", "-c", "rm -f ~/.hermes/weixin/accounts/*.json ~/.hermes/weixin/accounts/*.sync.json ~/.hermes/weixin/accounts/*.context-tokens.json && echo 'cleaned'"],
+            capture_output=True, text=True, timeout=10,
+        )
+        if r.returncode == 0:
+            print("[cleanup-weixin] WSL weixin accounts cleaned")
+            return 1
+        return 0
+    except Exception as e:
+        print(f"[cleanup-weixin] Error: {e}")
+        return 0
+
+
+@router.post("/api/hermes/cleanup-weixin")
+async def hermes_cleanup_weixin():
+    """清理 WSL 微信账号文件并重置当前用户的 iLink 状态"""
+    from routers import wechat
+
+    # 1. 停止 iLink 轮询
+    wechat.stop_ilink_poll()
+
+    # 2. 清理 WSL 账号文件
+    cleaned = _cleanup_wsl_weixin_accounts()
+
+    # 3. 重置当前用户的 ilink_state
+    user_id = wechat._active_user_id
+    if user_id in wechat._user_ilink_states:
+        wechat._user_ilink_states[user_id] = {
+            "bot_token": "", "user_id": "", "bot_id": "",
+            "base_url": wechat.ILINK_BASE_URL, "context_tokens": {},
+            "get_updates_buf": "", "running": False, "poll_task": None,
+        }
+    wechat._ilink_state = {
+        "bot_token": "", "user_id": "", "bot_id": "",
+        "base_url": wechat.ILINK_BASE_URL, "context_tokens": {},
+        "get_updates_buf": "", "running": False, "poll_task": None,
+    }
+
+    # 4. 删除本地持久化文件
+    state_file = wechat._state_file(user_id)
+    msgs_file = wechat._messages_file(user_id)
+    if state_file.exists():
+        state_file.unlink()
+    if msgs_file.exists():
+        msgs_file.unlink()
+
+    return {
+        "ok": True,
+        "message": f"已清理微信账号配置（{cleaned} 个文件）",
+        "user_id": user_id,
+    }
+
+
+@router.post("/api/hermes/setup-weixin")
+async def hermes_setup_weixin():
+    """触发微信扫码设置流程
+
+    不再启动 hermes gateway setup，而是由前端直接调用 /api/wechat/qrcode 获取二维码。
+    此端点仅检查是否已有微信账号。
+    """
+    # 检查是否已有账号
+    existing = _list_wsl_weixin_accounts()
+    if existing:
+        return {
+            "ok": True,
+            "message": f"已存在 {len(existing)} 个微信账号，无需重新扫码",
+            "accounts": [{"bot_id": a.get("bot_id"), "user_id": a.get("user_id")} for a in existing],
+            "has_existing": True,
+        }
+
+    return {
+        "ok": True,
+        "message": "请点击扫码按钮获取二维码",
+        "has_existing": False,
+    }
+
+
+async def _monitor_weixin_accounts():
+    """后台监控 WSL 微信账号文件变化，发现新账号后自动更新 ilink_state"""
+    from routers import wechat
+    max_wait = 600  # 最多监控 10 分钟
+    checked = 0
+    known_accounts = set()
+
+    # 先记录已知的账号
+    for a in _list_wsl_weixin_accounts():
+        known_accounts.add(a.get("bot_id", ""))
+
+    while checked < max_wait:
+        await asyncio.sleep(5)
+        checked += 5
+
+        accounts = _list_wsl_weixin_accounts()
+        new_accounts = [a for a in accounts if a.get("bot_id") and a.get("bot_id") not in known_accounts]
+
+        if new_accounts:
+            for acc in new_accounts:
+                bot_id = acc.get("bot_id")
+                user_id = acc.get("user_id")
+                context_token = acc.get("context_token")
+                print(f"[setup-weixin] 发现新微信账号: bot_id={bot_id}, user_id={user_id}")
+
+                # 更新 ilink_state
+                try:
+                    wechat._ilink_state["bot_id"] = bot_id
+                    wechat._ilink_state["user_id"] = user_id
+                    if user_id and context_token:
+                        wechat._ilink_state["context_tokens"][user_id] = context_token
+                    wechat._ilink_state["get_updates_buf"] = ""
+                    wechat._ilink_state["running"] = True
+                    wechat._save_ilink_state()
+                    print(f"[setup-weixin] 已更新 ilink_state: bot_id={bot_id}")
+                except Exception as e:
+                    print(f"[setup-weixin] 更新 ilink_state 失败: {e}")
+                    continue
+
+                # 重启 iLink 长轮询
+                try:
+                    wechat.stop_ilink_poll()
+                    await asyncio.sleep(1)
+                    wechat.start_ilink_poll()
+                    print("[setup-weixin] iLink 长轮询已重启")
+                except Exception as e:
+                    print(f"[setup-weixin] 重启 iLink 长轮询失败: {e}")
+
+                known_accounts.add(bot_id)
+
+    print("[setup-weixin] 监控超时（10分钟），停止监控")
+
+
+# ══════════════════════════════════════════════
+#  Admin 微信绑定管理
+# ══════════════════════════════════════════════
+
+@router.get("/api/admin/weixin-bindings")
+async def admin_list_weixin_bindings(request: Request):
+    """Admin 专用：列出所有用户的微信绑定状态"""
+    from routers import wechat as wc
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    if user_id != "admin":
+        raise HTTPException(403, "仅 admin 用户可访问")
+
+    # 扫描所有 ilink_state.{user}.json 文件
+    data_dir = Path(__file__).parent.parent / "data"
+    bindings = []
+    for fp in sorted(data_dir.glob("ilink_state.*.json")):
+        uid = fp.stem.replace("ilink_state.", "")
+        try:
+            d = json.loads(fp.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        bound = bool(d.get("bot_token", ""))
+        bindings.append({
+            "user_id": uid,
+            "bound": bound,
+            "bot_id": d.get("bot_id", ""),
+            "wx_user_id": d.get("user_id", ""),
+            "base_url": d.get("base_url", ""),
+            "poll_running": d.get("running", False),
+        })
+
+    # 同时检查 WSL accounts 目录
+    wsl_accounts = _list_wsl_weixin_accounts()
+    return {
+        "bindings": bindings,
+        "wsl_accounts": wsl_accounts,
+    }
+
+
+@router.post("/api/admin/cleanup-weixin/{target_user}")
+async def admin_cleanup_weixin_user(request: Request, target_user: str):
+    """Admin 专用：清理指定用户的微信绑定"""
+    from routers import wechat as wc
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    if user_id != "admin":
+        raise HTTPException(403, "仅 admin 用户可访问")
+
+    # 1. 如果目标用户是当前活跃用户，先停轮询
+    was_active = (wc._active_user_id == target_user)
+    if was_active:
+        wc.stop_ilink_poll()
+
+    # 2. 清理内存中的状态
+    if target_user in wc._user_ilink_states:
+        wc._user_ilink_states[target_user] = {
+            "bot_token": "", "user_id": "", "bot_id": "",
+            "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+            "get_updates_buf": "", "running": False, "poll_task": None,
+        }
+    # 如果是当前活跃用户，也清理全局变量
+    if was_active:
+        wc._ilink_state = {
+            "bot_token": "", "user_id": "", "bot_id": "",
+            "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+            "get_updates_buf": "", "running": False, "poll_task": None,
+        }
+
+    # 3. 删除本地持久化文件
+    state_file = wc._state_file(target_user)
+    msgs_file = wc._messages_file(target_user)
+    deleted_files = []
+    if state_file.exists():
+        state_file.unlink()
+        deleted_files.append(str(state_file.name))
+    if msgs_file.exists():
+        msgs_file.unlink()
+        deleted_files.append(str(msgs_file.name))
+
+    # 4. 清理 WSL 对应 profile 的 .env 中 WEIXIN 配置
+    profile_map = {
+        "lizhen": "lizhen",
+        "anonymous": "lizhen",
+    }
+    profile = profile_map.get(target_user, target_user)
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             f"sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d' ~/.hermes/profiles/{profile}/.env 2>/dev/null; "
+             f"rm -f ~/.hermes/weixin/accounts/*.json ~/.hermes/weixin/accounts/*.sync.json ~/.hermes/weixin/accounts/*.context-tokens.json 2>/dev/null; "
+             "echo cleaned"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as e:
+        print(f"[admin-cleanup] WSL cleanup error: {e}")
+
+    # 5. 停掉该 profile 的 Hermes gateway
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             f"tmux kill-session -t hermes_{profile} 2>/dev/null; "
+             f"pkill -f 'hermes.*--profile {profile}.*gateway' 2>/dev/null; "
+             "echo gateway_stopped"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as e:
+        print(f"[admin-cleanup] Gateway stop error: {e}")
+
+    return {
+        "ok": True,
+        "message": f"已清理用户 {target_user} 的微信绑定",
+        "user_id": target_user,
+        "deleted_files": deleted_files,
+        "profile": profile,
+    }
+
+
+@router.post("/api/admin/cleanup-weixin-all")
+async def admin_cleanup_all_weixin(request: Request):
+    """Admin 专用：清理所有用户的微信绑定 + WSL 账号文件 + 重启 gateway"""
+    from routers import wechat as wc
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    if user_id != "admin":
+        raise HTTPException(403, "仅 admin 用户可访问")
+
+    # 1. 停止当前活跃用户的轮询
+    wc.stop_ilink_poll()
+
+    # 2. 清理所有用户的绑定状态
+    data_dir = Path(__file__).parent.parent / "data"
+    cleaned_users = []
+    for fp in sorted(data_dir.glob("ilink_state.*.json")):
+        uid = fp.stem.replace("ilink_state.", "")
+        d = json.loads(fp.read_text(encoding="utf-8"))
+        if not d.get("bot_token"):
+            continue
+        # 重置状态文件
+        fp.write_text(json.dumps({
+            "bot_token": "", "user_id": "", "bot_id": "",
+            "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+            "get_updates_buf": "", "running": False, "poll_task": None,
+        }, ensure_ascii=False), encoding="utf-8")
+        # 删除消息文件
+        msgs_file = data_dir / f"ilink_messages.{uid}.json"
+        if msgs_file.exists():
+            msgs_file.unlink()
+        # 清理内存
+        if uid in wc._user_ilink_states:
+            wc._user_ilink_states[uid] = {
+                "bot_token": "", "user_id": "", "bot_id": "",
+                "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+                "get_updates_buf": "", "running": False, "poll_task": None,
+            }
+        cleaned_users.append(uid)
+
+    # 3. 重置全局状态
+    wc._ilink_state = {
+        "bot_token": "", "user_id": "", "bot_id": "",
+        "base_url": wc.ILINK_BASE_URL, "context_tokens": {},
+        "get_updates_buf": "", "running": False, "poll_task": None,
+    }
+
+    # 4. 清理所有 WSL 账号文件
+    _cleanup_wsl_weixin_accounts()
+
+    # 5. 清理所有 profile .env 中的 WEIXIN 配置
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             "for f in ~/.hermes/profiles/*/.env; do "
+             "sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d' \"$f\" 2>/dev/null; "
+             "done; echo done"],
+            capture_output=True, text=True, timeout=15,
+        )
+    except Exception as e:
+        print(f"[admin-cleanup-all] Profile .env cleanup error: {e}")
+
+    # 6. 停掉所有 hermes gateway 进程
+    try:
+        subprocess.run(
+            ["wsl", "--", "bash", "-c",
+             "tmux kill-server 2>/dev/null; pkill -f 'hermes.*gateway' 2>/dev/null; echo gateways_stopped"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as e:
+        print(f"[admin-cleanup-all] Gateway stop error: {e}")
+
+    return {
+        "ok": True,
+        "message": f"已清理所有微信绑定（{len(cleaned_users)} 个用户）",
+        "cleaned_users": cleaned_users,
+    }
+

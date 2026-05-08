@@ -1,341 +1,340 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
-  MessageCircle, Send, RefreshCw, Smartphone, Terminal,
-  ChevronLeft, Bot, User, Wrench, Loader2, Wifi, WifiOff,
+  Smartphone, RefreshCw, Wifi, WifiOff, X, Trash2, AlertTriangle, Shield, Users,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import {
-  fetchHermesSessions,
-  fetchHermesSessionMessages,
-  fetchHermesDashboardStatus,
-  hermesChatStream,
+  fetchWechatSessions,
+  adminListWeixinBindings,
+  adminCleanupWeixinUser,
+  adminCleanupAllWeixin,
   type HermesSession,
-  type HermesSessionMessage,
+  type WeixinBinding,
 } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 
-/* ─── 平台图标映射 ─── */
-function PlatformIcon({ platform }: { platform?: string }) {
-  const p = (platform ?? "").toLowerCase();
-  if (p.includes("wechat") || p.includes("微信") || p.includes("clawbot"))
-    return <Smartphone className="w-3.5 h-3.5 text-green-500" />;
-  if (p.includes("telegram")) return <MessageCircle className="w-3.5 h-3.5 text-blue-400" />;
-  if (p.includes("discord")) return <MessageCircle className="w-3.5 h-3.5 text-indigo-400" />;
-  if (p.includes("slack")) return <MessageCircle className="w-3.5 h-3.5 text-purple-400" />;
-  if (p.includes("cli") || p.includes("tui")) return <Terminal className="w-3.5 h-3.5 text-muted-foreground" />;
-  return <MessageCircle className="w-3.5 h-3.5 text-muted-foreground" />;
-}
-
-function formatTime(ts?: string): string {
-  if (!ts) return "";
-  const d = new Date(ts);
-  const now = new Date();
-  const diff = now.getTime() - d.getTime();
-  if (diff < 60000) return "刚刚";
-  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`;
-  if (diff < 86400000) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return d.toLocaleDateString();
-}
-
-/* ─── 消息气泡 ─── */
-function MessageBubble({ msg }: { msg: HermesSessionMessage }) {
-  const isUser = msg.role === "user";
-  const isTool = msg.role === "tool" || msg.role === "function";
-  const isSystem = msg.role === "system";
-
-  if (isSystem) {
-    return (
-      <div className="text-center text-[10px] text-muted-foreground py-1">
-        {msg.content}
-      </div>
-    );
-  }
-
-  if (isTool) {
-    return (
-      <div className="mx-4 my-1 rounded-md border border-border bg-[hsl(var(--surface-2))] px-3 py-2 text-xs text-muted-foreground">
-        <div className="flex items-center gap-1.5 mb-1 font-medium text-foreground">
-          <Wrench className="w-3 h-3" /> 工具调用
-          {msg.tool_calls?.map((tc, i) => (
-            <span key={i} className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px]">
-              {tc.name}
-            </span>
-          ))}
-        </div>
-        <div className="line-clamp-3 whitespace-pre-wrap">{msg.content}</div>
-      </div>
-    );
-  }
-
-  return (
-    <div className={cn("flex gap-2 px-3 py-1.5", isUser ? "flex-row-reverse" : "flex-row")}>
-      <div className={cn(
-        "w-6 h-6 rounded-full grid place-items-center shrink-0 text-xs",
-        isUser ? "bg-primary text-primary-foreground" : "bg-[hsl(var(--surface-2))] text-ai"
-      )}>
-        {isUser ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
-      </div>
-      <div className={cn(
-        "max-w-[80%] rounded-lg px-3 py-2 text-sm",
-        isUser
-          ? "bg-primary text-primary-foreground"
-          : "bg-[hsl(var(--surface-2))] text-foreground"
-      )}>
-        {isUser ? (
-          <div className="whitespace-pre-wrap">{msg.content}</div>
-        ) : (
-          <div className="prose prose-sm max-w-none dark:prose-invert [&_p]:my-1 [&_pre]:my-1 [&_ul]:my-1 [&_ol]:my-1">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ─── 主面板 ─── */
-export function WechatPanel({ onClose }: { onClose?: () => void }) {
-  const [sessions, setSessions] = useState<HermesSession[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<HermesSessionMessage[]>([]);
-  const [input, setInput] = useState("");
+/* ─── 微信连接状态面板（普通用户） ─── */
+function WechatStatusPanel({ onClose }: { onClose?: () => void }) {
+  const [weixinConnected, setWeixinConnected] = useState(false);
+  const [ilinkRunning, setIlinkRunning] = useState(false);
+  const [wechatSession, setWechatSession] = useState<HermesSession | null>(null);
   const [loading, setLoading] = useState(false);
-  const [msgLoading, setMsgLoading] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [dashboardConnected, setDashboardConnected] = useState(false);
-  const [showSessionList, setShowSessionList] = useState(true);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // 加载会话列表
-  const loadSessions = useCallback(async () => {
+  const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await fetchHermesSessions();
-      setSessions(data);
-    } catch { /* ignore */ }
+      const data = await fetchWechatSessions();
+      setWeixinConnected(data.weixin_connected || data.ilink_poll_running);
+      setIlinkRunning(data.ilink_poll_running);
+      if (data.sessions.length > 0) {
+        setWechatSession(data.sessions[0]);
+      }
+    } catch {
+      setWeixinConnected(false);
+      setIlinkRunning(false);
+    }
     setLoading(false);
   }, []);
 
-  // 检测 Dashboard 连接状态
-  const checkConnection = useCallback(async () => {
-    try {
-      const status = await fetchHermesDashboardStatus();
-      setDashboardConnected(!!status.gateway_running);
-    } catch {
-      setDashboardConnected(false);
-    }
-  }, []);
-
-  // 初始化
   useEffect(() => {
-    loadSessions();
-    checkConnection();
-  }, [loadSessions, checkConnection]);
-
-  // 加载会话消息
-  const loadMessages = useCallback(async (sessionId: string) => {
-    setMsgLoading(true);
-    try {
-      const msgs = await fetchHermesSessionMessages(sessionId);
-      setMessages(msgs);
-    } catch { /* ignore */ }
-    setMsgLoading(false);
-  }, []);
-
-  // 选中会话
-  const selectSession = async (sessionId: string) => {
-    setActiveSessionId(sessionId);
-    setShowSessionList(false);
-    await loadMessages(sessionId);
-  };
-
-  // 返回会话列表
-  const goBack = () => {
-    setShowSessionList(true);
-    if (pollRef.current) clearInterval(pollRef.current);
-  };
-
-  // 自动轮询新消息（每 10 秒）
-  useEffect(() => {
-    if (!activeSessionId || showSessionList) return;
-    pollRef.current = setInterval(() => {
-      loadMessages(activeSessionId);
-    }, 10000);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [activeSessionId, showSessionList, loadMessages]);
-
-  // 消息滚动到底
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
-
-  // 发送消息（通过 Hermes chat API + conversation 参数）
-  const handleSend = async () => {
-    if (!input.trim() || !activeSessionId) return;
-    const text = input.trim();
-    setInput("");
-    setSending(true);
-
-    // 先在本地追加一条 user 消息
-    const tempMsg: HermesSessionMessage = {
-      id: `temp-${Date.now()}`,
-      role: "user",
-      content: text,
-      timestamp: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, tempMsg]);
-
-    try {
-      // 找到当前会话的 conversation name（使用 session title 或 id）
-      const session = sessions.find((s) => s.id === activeSessionId);
-      const convName = session?.title ?? activeSessionId;
-
-      // 通过 Hermes chat API 发送，流式输出
-      let fullText = "";
-      const assistantMsg: HermesSessionMessage = {
-        id: `resp-${Date.now()}`,
-        role: "assistant",
-        content: "",
-        timestamp: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, assistantMsg]);
-
-      await hermesChatStream(
-        [{ role: "user", content: text }],
-        (delta) => {
-          fullText += delta;
-          setMessages((prev) =>
-            prev.map((m) => m.id === assistantMsg.id ? { ...m, content: fullText } : m)
-          );
-        },
-        (finalText) => {
-          setMessages((prev) =>
-            prev.map((m) => m.id === assistantMsg.id ? { ...m, content: finalText } : m)
-          );
-        },
-        (err) => {
-          console.error("发送消息失败", err);
-        },
-        {
-          // Hermes Responses API 使用 conversation 参数
-          // 但我们当前用的是 /v1/chat/completions，需要在 body 中传 conversation
-          // 这里通过自定义 header 或额外参数传递
-        }
-      );
-    } catch (err) {
-      console.error("发送消息失败", err);
-    }
-    setSending(false);
-
-    // 发送后刷新一次消息列表
-    setTimeout(() => loadMessages(activeSessionId), 2000);
-  };
+    refresh();
+    const interval = setInterval(refresh, 10000);
+    return () => clearInterval(interval);
+  }, [refresh]);
 
   return (
     <div className="flex flex-col h-full">
       {/* 头部 */}
       <div className="flex items-center justify-between px-3 h-9 border-b border-border shrink-0">
-        <div className="flex items-center gap-2">
-          {!showSessionList && (
-            <button onClick={goBack} className="p-0.5 rounded hover:bg-[hsl(var(--surface-2))]">
-              <ChevronLeft className="w-4 h-4" />
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">微信桥接</span>
+        <div className="flex items-center gap-1">
+          {weixinConnected && <span title="微信已连接"><Wifi className="w-3 h-3 text-green-500" /></span>}
+          {!weixinConnected && <span title="未连接"><WifiOff className="w-3 h-3 text-red-400" /></span>}
+          <button onClick={refresh} className="p-1 rounded hover:bg-[hsl(var(--surface-2))]" title="刷新">
+            <RefreshCw className={cn("w-3 h-3 text-muted-foreground", loading && "animate-spin")} />
+          </button>
+          {onClose && (
+            <button onClick={onClose} className="p-1 rounded hover:bg-[hsl(var(--surface-2))]">
+              <X className="w-3 h-3 text-muted-foreground" />
             </button>
           )}
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
-            {showSessionList ? "微信桥接" : sessions.find((s) => s.id === activeSessionId)?.title ?? "对话"}
-          </span>
+        </div>
+      </div>
+
+      <ScrollArea className="flex-1">
+        <div className="p-3 space-y-3">
+          {weixinConnected ? (
+            <div className="rounded-md border border-green-200 bg-green-50 dark:bg-green-900/20 dark:border-green-800 px-3 py-3 text-[11px] text-green-700 dark:text-green-300">
+              <div className="flex items-center gap-1.5 font-medium mb-1">
+                <Wifi className="w-3.5 h-3.5" /> 微信已连接
+              </div>
+              <div className="text-green-600 dark:text-green-400">
+                iLink 长轮询运行中，消息双向同步已启用。
+              </div>
+              {ilinkRunning && (
+                <div className="mt-1.5 text-[10px] text-green-500">iLink Poll: 运行中</div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-md border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-3 py-3 text-[11px] text-red-700 dark:text-red-300">
+              <div className="flex items-center gap-1.5 font-medium mb-1">
+                <WifiOff className="w-3.5 h-3.5" /> 微信未连接
+              </div>
+              <div className="text-red-600 dark:text-red-400">
+                请确保 Hermes Agent 已启动并完成微信扫码登录。
+              </div>
+            </div>
+          )}
+
+          {wechatSession && (
+            <div className="rounded-md border border-border px-3 py-2">
+              <div className="flex items-center gap-2 mb-1">
+                <Smartphone className="w-3.5 h-3.5 text-green-500" />
+                <span className="text-xs font-medium">微信会话</span>
+                {weixinConnected && (
+                  <span className="text-[8px] px-1 py-0.5 rounded border border-green-300 text-green-600">同步</span>
+                )}
+              </div>
+              <div className="text-[10px] text-muted-foreground space-y-0.5">
+                <div>消息数: {wechatSession.message_count ?? "-"}</div>
+                <div>最后活跃: {wechatSession.updated_at ?? "-"}</div>
+              </div>
+            </div>
+          )}
+
+          <div className="text-[10px] text-muted-foreground px-1">
+            微信会话已集成到主聊天面板，在对话列表中选择「微信会话」即可发消息，AI 回复自动同步到微信。
+          </div>
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}
+
+/* ─── Admin 微信绑定管理面板 ─── */
+function AdminWechatPanel() {
+  const [bindings, setBindings] = useState<WeixinBinding[]>([]);
+  const [wslAccounts, setWslAccounts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [confirmUser, setConfirmUser] = useState<string | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await adminListWeixinBindings();
+      setBindings(data.bindings);
+      setWslAccounts(data.wsl_accounts);
+    } catch (err: any) {
+      toast({ title: "加载失败", description: err.message, variant: "destructive" });
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const handleCleanupUser = async (userId: string) => {
+    setCleaning(true);
+    try {
+      const result = await adminCleanupWeixinUser(userId);
+      toast({ title: "清理成功", description: result.message });
+      setConfirmUser(null);
+      refresh();
+    } catch (err: any) {
+      toast({ title: "清理失败", description: err.message, variant: "destructive" });
+    }
+    setCleaning(false);
+  };
+
+  const handleCleanupAll = async () => {
+    setCleaning(true);
+    try {
+      const result = await adminCleanupAllWeixin();
+      toast({ title: "全部清理成功", description: result.message });
+      setConfirmAll(false);
+      refresh();
+    } catch (err: any) {
+      toast({ title: "清理失败", description: err.message, variant: "destructive" });
+    }
+    setCleaning(false);
+  };
+
+  const boundUsers = bindings.filter((b) => b.bound);
+  const unboundUsers = bindings.filter((b) => !b.bound);
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* 头部 */}
+      <div className="flex items-center justify-between px-3 h-9 border-b border-border shrink-0">
+        <div className="flex items-center gap-1.5">
+          <Shield className="w-3 h-3 text-primary" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">微信绑定管理</span>
         </div>
         <div className="flex items-center gap-1">
-          {dashboardConnected ? (
-            <Wifi className="w-3 h-3 text-green-500" />
-          ) : (
-            <WifiOff className="w-3 h-3 text-red-400" />
-          )}
-          <button
-            onClick={() => { loadSessions(); if (activeSessionId) loadMessages(activeSessionId); }}
-            className="p-1 rounded hover:bg-[hsl(var(--surface-2))]"
-            title="刷新"
-          >
+          <button onClick={refresh} className="p-1 rounded hover:bg-[hsl(var(--surface-2))]" title="刷新">
             <RefreshCw className={cn("w-3 h-3 text-muted-foreground", loading && "animate-spin")} />
           </button>
         </div>
       </div>
 
-      {/* 会话列表 或 消息流 */}
-      {showSessionList ? (
-        <ScrollArea className="flex-1">
-          <div className="py-1">
-            {sessions.length === 0 && !loading && (
-              <div className="text-center py-8 text-xs text-muted-foreground">
-                {dashboardConnected ? "暂无会话" : "Hermes Dashboard 未连接"}
-              </div>
+      <ScrollArea className="flex-1">
+        <div className="p-3 space-y-3">
+          {/* 统计 */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <Users className="w-3.5 h-3.5" />
+              <span>已绑定 {boundUsers.length} / {bindings.length} 个用户</span>
+            </div>
+            {boundUsers.length > 0 && (
+              <button
+                onClick={() => setConfirmAll(true)}
+                disabled={cleaning}
+                className="h-6 px-2 rounded text-[10px] font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition disabled:opacity-50 dark:bg-red-900/20 dark:border-red-800 dark:text-red-400"
+              >
+                全部清理
+              </button>
             )}
-            {sessions.map((s) => (
-              <button
-                key={s.id}
-                onClick={() => selectSession(s.id)}
-                className="w-full flex items-center gap-2 px-3 py-2 hover:bg-[hsl(var(--surface-2))] text-left transition-colors"
-              >
-                <PlatformIcon platform={s.platform} />
-                <div className="flex-1 min-w-0">
-                  <div className="text-xs font-medium truncate">{s.title || s.id}</div>
-                  <div className="text-[10px] text-muted-foreground truncate">{s.preview}</div>
-                </div>
-                <div className="text-[10px] text-subtle shrink-0">
-                  {formatTime(s.updated_at)}
-                </div>
-                {s.is_live && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 pulse-dot shrink-0" />
-                )}
-              </button>
-            ))}
           </div>
-        </ScrollArea>
-      ) : (
-        <>
-          {/* 消息流 */}
-          <ScrollArea className="flex-1">
-            <div className="py-2">
-              {msgLoading && messages.length === 0 ? (
-                <div className="flex items-center justify-center py-8 text-xs text-muted-foreground gap-2">
-                  <Loader2 className="w-3 h-3 animate-spin" /> 加载中...
-                </div>
-              ) : messages.length === 0 ? (
-                <div className="text-center py-8 text-xs text-muted-foreground">暂无消息</div>
-              ) : (
-                messages.map((msg) => <MessageBubble key={msg.id} msg={msg} />)
-              )}
-              <div ref={messagesEndRef} />
-            </div>
-          </ScrollArea>
 
-          {/* 输入框 */}
-          <div className="border-t border-border p-2 shrink-0">
-            <div className="flex items-center gap-1.5">
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
-                placeholder="发送消息到微信会话..."
-                className="flex-1 h-8 px-3 text-xs rounded-md bg-[hsl(var(--surface-2))] border border-transparent focus:border-primary/40 focus:outline-none"
-                disabled={sending || !activeSessionId}
-              />
-              <button
-                onClick={handleSend}
-                disabled={sending || !input.trim()}
-                className="h-8 w-8 rounded-md ai-gradient text-white grid place-items-center hover:opacity-95 disabled:opacity-40 shrink-0"
-              >
-                {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              </button>
+          {/* WSL 账号 */}
+          {wslAccounts.length > 0 && (
+            <div className="rounded-md border border-blue-200 bg-blue-50 dark:bg-blue-900/20 dark:border-blue-800 px-3 py-2">
+              <div className="text-[10px] font-medium text-blue-700 dark:text-blue-300 mb-1">
+                WSL 微信账号文件 ({wslAccounts.length})
+              </div>
+              {wslAccounts.map((acc, i) => (
+                <div key={i} className="text-[9px] text-blue-600 dark:text-blue-400 ml-2">
+                  {acc.account_id || acc.bot_id || `账号${i + 1}`}
+                </div>
+              ))}
             </div>
-          </div>
-        </>
-      )}
+          )}
+
+          {/* 已绑定用户列表 */}
+          {boundUsers.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">已绑定</div>
+              {boundUsers.map((b) => (
+                <div key={b.user_id} className="rounded-md border border-border px-3 py-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Smartphone className="w-3 h-3 text-green-500" />
+                      <span className="text-xs font-medium">{b.user_id}</span>
+                      {b.poll_running && (
+                        <span className="text-[8px] px-1 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                          运行中
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => setConfirmUser(b.user_id)}
+                      disabled={cleaning}
+                      className="h-6 px-2 rounded text-[10px] font-medium bg-orange-50 text-orange-600 border border-orange-200 hover:bg-orange-100 transition disabled:opacity-50 dark:bg-orange-900/20 dark:border-orange-800 dark:text-orange-400"
+                    >
+                      <Trash2 className="w-3 h-3 inline mr-0.5" /> 清理
+                    </button>
+                  </div>
+                  <div className="mt-1 text-[10px] text-muted-foreground space-y-0.5">
+                    <div>Bot ID: {b.bot_id || "-"}</div>
+                    <div>微信用户: {b.wx_user_id || "-"}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 未绑定用户列表 */}
+          {unboundUsers.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">未绑定</div>
+              {unboundUsers.map((b) => (
+                <div key={b.user_id} className="rounded-md border border-dashed border-border px-3 py-2 opacity-60">
+                  <div className="flex items-center gap-2">
+                    <WifiOff className="w-3 h-3 text-muted-foreground" />
+                    <span className="text-xs">{b.user_id}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {bindings.length === 0 && !loading && (
+            <div className="text-center py-8 text-xs text-muted-foreground">
+              暂无用户数据
+            </div>
+          )}
+        </div>
+      </ScrollArea>
+
+      {/* 确认清理单个用户对话框 */}
+      <Dialog open={!!confirmUser} onOpenChange={(v) => !v && setConfirmUser(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-orange-500" />
+              确认清理微信绑定
+            </DialogTitle>
+            <DialogDescription>
+              将清理用户 <span className="font-semibold text-foreground">{confirmUser}</span> 的微信绑定状态，包括：
+              <br />• 停止该用户的 iLink 轮询
+              <br />• 删除本地状态文件
+              <br />• 清理 WSL 中的微信账号文件和 .env 配置
+              <br />• 停止对应的 Hermes gateway 进程
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setConfirmUser(null)} disabled={cleaning}>取消</Button>
+            <Button variant="destructive" size="sm" onClick={() => confirmUser && handleCleanupUser(confirmUser)} disabled={cleaning}>
+              {cleaning ? "清理中..." : "确认清理"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 确认清理全部对话框 */}
+      <Dialog open={confirmAll} onOpenChange={setConfirmAll}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-red-500" />
+              确认清理所有微信绑定
+            </DialogTitle>
+            <DialogDescription>
+              将清理 <span className="font-semibold text-foreground">{boundUsers.length}</span> 个用户的微信绑定状态，包括：
+              <br />• 停止所有 iLink 轮询
+              <br />• 重置所有用户的绑定状态
+              <br />• 清理 WSL 中的所有微信账号文件
+              <br />• 清理所有 profile .env 中的 WEIXIN 配置
+              <br />• 停止所有 Hermes gateway 进程
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setConfirmAll(false)} disabled={cleaning}>取消</Button>
+            <Button variant="destructive" size="sm" onClick={handleCleanupAll} disabled={cleaning}>
+              {cleaning ? "清理中..." : "全部清理"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+/* ─── 主面板：根据用户角色切换 ─── */
+export function WechatPanel({ onClose, currentUser }: { onClose?: () => void; currentUser?: string }) {
+  if (currentUser === "admin") {
+    return <AdminWechatPanel />;
+  }
+  return <WechatStatusPanel onClose={onClose} />;
 }

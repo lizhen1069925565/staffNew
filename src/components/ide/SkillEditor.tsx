@@ -9,12 +9,13 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Switch } from "@/components/ui/switch";
 import {
   FileCode2, FileText, Image as ImageIcon, FileType, Plus, Trash2, Download,
-  Save, FolderTree, Sparkles, X,
+  Save, FolderTree, Sparkles, X, Eye, PenLine,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Skill, SkillFile } from "@/lib/agentConfig";
 import { serializeSkillMd, skillToZipBlob } from "@/lib/skillIO";
+import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 
 type Bucket = "scripts" | "references" | "assets";
 type SelKey = "meta" | "instructions" | `${Bucket}:${number}`;
@@ -31,12 +32,14 @@ interface Props {
 export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled }: Props) {
   const [draft, setDraft] = useState<Skill | null>(null);
   const [sel, setSel] = useState<SelKey>("instructions");
+  const [previewing, setPreviewing] = useState(true);
 
   // skill 变化时同步 draft（不依赖 key，直接同步）
   useEffect(() => {
     if (skill) {
       setDraft(skill);
       setSel("instructions");
+      setPreviewing(true);
     } else {
       setDraft(null);
     }
@@ -179,17 +182,29 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
             {sel === "meta" && <MetaEditor skill={d} onChange={patch} onToggleEnabled={onToggleEnabled} sourceEnabled={skill?.enabled} preview={skillMdPreview} />}
             {sel === "instructions" && (
               <div className="flex-1 flex flex-col p-4 gap-2 min-h-0">
-                <Label className="text-xs text-muted-foreground">SKILL.md 主指令（不含 frontmatter，保存时自动拼接）</Label>
-                <Textarea
-                  value={d.instructions ?? d.prompt ?? ""}
-                  onChange={(e) => patch({ instructions: e.target.value, prompt: e.target.value })}
-                  className="flex-1 font-mono text-xs resize-none"
-                  placeholder="# Skill 名\n\n## 何时使用\n...\n\n## 步骤\n..."
-                />
-                <details className="text-[11px] text-subtle">
-                  <summary className="cursor-pointer hover:text-foreground">预览完整 SKILL.md</summary>
-                  <pre className="mt-2 p-2 bg-[hsl(var(--surface-2))] rounded text-[11px] font-mono whitespace-pre-wrap overflow-auto max-h-48">{skillMdPreview}</pre>
-                </details>
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs text-muted-foreground">SKILL.md 主指令（不含 frontmatter，保存时自动拼接）</Label>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 gap-1 text-xs"
+                    onClick={() => setPreviewing(!previewing)}
+                  >
+                    {previewing ? <><PenLine className="w-3.5 h-3.5" />编辑</> : <><Eye className="w-3.5 h-3.5" />预览</>}
+                  </Button>
+                </div>
+                {previewing ? (
+                  <div className="flex-1 min-h-0 border border-border rounded-md overflow-hidden">
+                    <MarkdownPreview content={d.instructions ?? d.prompt ?? ""} />
+                  </div>
+                ) : (
+                  <Textarea
+                    value={d.instructions ?? d.prompt ?? ""}
+                    onChange={(e) => patch({ instructions: e.target.value, prompt: e.target.value })}
+                    className="flex-1 font-mono text-xs resize-none"
+                    placeholder="# Skill 名\n\n## 何时使用\n...\n\n## 步骤\n..."
+                  />
+                )}
               </div>
             )}
             {sel.includes(":") && (() => {
@@ -201,6 +216,8 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
                 <FileEditor
                   file={file}
                   onChange={(p) => updateFile(b, i, p)}
+                  previewing={previewing}
+                  onTogglePreview={() => setPreviewing(!previewing)}
                 />
               );
             })()}
@@ -311,8 +328,9 @@ function MetaEditor({ skill, onChange, onToggleEnabled, sourceEnabled, preview }
   );
 }
 
-function FileEditor({ file, onChange }: { file: SkillFile; onChange: (p: Partial<SkillFile>) => void }) {
+function FileEditor({ file, onChange, previewing, onTogglePreview }: { file: SkillFile; onChange: (p: Partial<SkillFile>) => void; previewing: boolean; onTogglePreview: () => void }) {
   const isBinary = file.encoding === "base64";
+  const isMarkdown = file.language === "markdown" || file.path.endsWith(".md");
   return (
     <div className="flex-1 flex flex-col p-4 gap-2 min-h-0">
       <div className="flex items-center gap-2">
@@ -323,10 +341,24 @@ function FileEditor({ file, onChange }: { file: SkillFile; onChange: (p: Partial
         />
         {file.language && <Badge variant="outline" className="text-[10px]">{file.language}</Badge>}
         {isBinary && <Badge variant="secondary" className="text-[10px]">二进制 base64</Badge>}
+        {isMarkdown && !isBinary && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 gap-1 text-xs"
+            onClick={onTogglePreview}
+          >
+            {previewing ? <><PenLine className="w-3.5 h-3.5" />编辑</> : <><Eye className="w-3.5 h-3.5" />预览</>}
+          </Button>
+        )}
       </div>
       {isBinary ? (
         <div className="flex-1 grid place-items-center text-xs text-subtle border border-dashed border-border rounded">
           二进制文件不支持在此编辑（{Math.round(file.content.length * 0.75)} bytes）
+        </div>
+      ) : isMarkdown && previewing ? (
+        <div className="flex-1 min-h-0 border border-border rounded-md overflow-hidden">
+          <MarkdownPreview content={file.content} />
         </div>
       ) : (
         <Textarea

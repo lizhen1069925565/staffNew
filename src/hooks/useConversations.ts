@@ -1,23 +1,55 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { ChatMessage, Conversation } from "@/data/mock";
-import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, type HermesSession, type HermesSessionMessage } from "@/lib/api";
+import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, type HermesSession, type HermesSessionMessage, getCurrentUser } from "@/lib/api";
 
-const KEY = "quill.conversations.v1";
-const ACTIVE_KEY = "quill.conversations.active";
+/** 判断 Hermes session 是否属于当前用户
+ * 微信会话（platform=wechat）不过滤，所有用户共享同一个微信 bot */
+function _isCurrentUserSession(s: HermesSession): boolean {
+  const user = getCurrentUser();
+  if (!user) return true; // 匿名用户不过滤
+  if (s.platform === "wechat") return true; // 微信会话全局共享
+  const sid = (s.id ?? "").toLowerCase();
+  return sid.startsWith(`user-${user}-`) || sid.startsWith(`user-${user.toLowerCase()}-`);
+}
+
+function _userPrefix(): string {
+  const u = getCurrentUser();
+  return u ? `u:${u}.` : "";
+}
+
+function KEY(): string { return `V-Staffl.${_userPrefix()}conversations.v1`; }
+function ACTIVE_KEY(): string { return `V-Staffl.${_userPrefix()}conversations.active`; }
+function HERMES_MSG_KEY(): string { return `V-Staffl.${_userPrefix()}hermes.messages.v1`; }
+
+/* ─── Hermes 消息缓存读写 ─── */
+function loadHermesMessageCache(): Record<string, ChatMessage[]> {
+  try {
+    const raw = localStorage.getItem(HERMES_MSG_KEY());
+    if (raw) return JSON.parse(raw);
+  } catch {/* ignore */}
+  return {};
+}
+function saveHermesMessageCache(cache: Record<string, ChatMessage[]>) {
+  try {
+    localStorage.setItem(HERMES_MSG_KEY(), JSON.stringify(cache));
+  } catch {/* ignore */}
+}
 
 /* ─── Hermes 会话/消息 → Conversation/ChatMessage 转换 ─── */
 
 function hermesSessionToConversation(s: HermesSession): Conversation {
   const ts = s.updated_at ? new Date(s.updated_at).getTime() : Date.now();
   const createdTs = s.created_at ? new Date(s.created_at).getTime() : ts;
+  const isWechat = s.platform === "wechat";
+  const isUnbound = s.id === "weixin-unbound";
   return {
-    id: `hermes-${s.id}`,
-    title: s.title ?? s.id,
+    id: isWechat ? (isUnbound ? "hermes-weixin-unbound" : "hermes-weixin-persist") : `hermes-${s.id}`,
+    title: isWechat ? (isUnbound ? "微信会话（未绑定）" : "微信会话") : (s.title ?? s.id),
     messages: [], // 消息懒加载
     createdAt: createdTs,
-    updatedAt: ts,
-    platform: s.platform ?? "hermes",
-    hermesSessionId: s.id,
+    updatedAt: typeof s.last_active === "number" && s.last_active > 0 ? s.last_active * 1000 : ts,
+    platform: isWechat ? "wechat" : (s.platform ?? "hermes"),
+    hermesSessionId: isWechat ? (isUnbound ? "weixin-unbound" : "weixin-persist") : s.id,
   };
 }
 
@@ -62,7 +94,7 @@ function hermesMessageToChatMessage(m: HermesSessionMessage): ChatMessage {
 
 function load(): Conversation[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEY());
     if (raw) return JSON.parse(raw) as Conversation[];
   } catch {/* ignore */}
   const seed: Conversation = {
@@ -79,7 +111,7 @@ export function useConversations() {
   const [localConversations, setLocalConversations] = useState<Conversation[]>(() => load());
   const [hermesConversations, setHermesConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string>(() => {
-    const saved = localStorage.getItem(ACTIVE_KEY);
+    const saved = localStorage.getItem(ACTIVE_KEY());
     if (saved) return saved;
     const list = load();
     return list[0]?.id ?? "";
@@ -96,31 +128,80 @@ export function useConversations() {
   const conversations = [...localConversations, ...hermesConversations];
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(localConversations));
+    localStorage.setItem(KEY(), JSON.stringify(localConversations));
   }, [localConversations]);
   useEffect(() => {
-    localStorage.setItem(ACTIVE_KEY, activeId);
+    localStorage.setItem(ACTIVE_KEY(), activeId);
   }, [activeId]);
+  // Hermes 会话消息持久化到 localStorage（增量合并，不用空列表覆盖）
+  useEffect(() => {
+    // 避免初始化时用空列表覆盖已有缓存
+    if (hermesConversations.length === 0) return;
+    const cache = loadHermesMessageCache();
+    let changed = false;
+    for (const c of hermesConversations) {
+      if (c.hermesSessionId && c.messages.length > 0) {
+        cache[c.hermesSessionId] = c.messages;
+        changed = true;
+      }
+    }
+    if (changed) saveHermesMessageCache(cache);
+  }, [hermesConversations]);
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
 
   // ─── Hermes 会话同步 ───
   const syncHermesSessions = useCallback(async () => {
     try {
-      const sessions = await fetchHermesSessions();
-      // 过滤掉 Quill 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
-      const filtered = sessions.filter((s: HermesSession) => {
+      // 同时拉取 Hermes 会话和微信会话
+      const [sessions, wechatData] = await Promise.all([
+        fetchHermesSessions().catch(() => []),
+        fetchWechatSessions().catch(() => ({ sessions: [], weixin_connected: false, ilink_poll_running: false })),
+      ]);
+
+      // 合并 Hermes 会话 + 微信会话
+      const allSessions: HermesSession[] = [
+        ...sessions,
+        ...wechatData.sessions,
+      ];
+
+      // 过滤掉 V-Staffl 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
+      // ★ 同时只保留当前用户的会话（按 user-{username}- 前缀过滤）
+      const filtered = allSessions.filter((s: HermesSession) => {
         const title = (s.title ?? "").toLowerCase();
         const id = (s.id ?? "").toLowerCase();
-        return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("quill-") && !id.startsWith("quill-");
+        return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-") && _isCurrentUserSession(s);
       });
+
+      // ★ 如果没有微信会话，添加一个未绑定的占位项，方便用户点击后扫码
+      const hasWechat = filtered.some((s) => s.platform === "wechat");
+      if (!hasWechat && getCurrentUser()) {
+        filtered.push({
+          id: "weixin-unbound",
+          source: "weixin",
+          platform: "wechat",
+          title: "微信会话（未绑定）",
+          preview: "点击扫码绑定微信",
+          message_count: 0,
+          updated_at: new Date().toISOString(),
+          last_active: Date.now() / 1000,
+          created_at: new Date().toISOString(),
+          is_live: false,
+        } as HermesSession);
+      }
+
       const convs: Conversation[] = filtered.map((s: HermesSession) => hermesSessionToConversation(s));
-      // 保留已加载过消息的会话
+      // 保留已加载过消息的会话（含 localStorage 缓存）
+      const cached = loadHermesMessageCache();
       setHermesConversations((prev) => {
         return convs.map((nc) => {
-          const existing = prev.find((oc) => oc.hermesSessionId === nc.hermesSessionId);
+          const existing = prev.find((oc) => oc.id === nc.id);
           if (existing && existing.messages.length > 0) {
             return { ...nc, messages: existing.messages };
+          }
+          // 刷新后从 localStorage 缓存恢复
+          if (nc.hermesSessionId && cached[nc.hermesSessionId]?.length > 0) {
+            return { ...nc, messages: cached[nc.hermesSessionId] };
           }
           return nc;
         });
@@ -139,16 +220,56 @@ export function useConversations() {
     };
   }, [syncHermesSessions]);
 
-  // 加载 Hermes 会话的消息历史
+  // 加载 Hermes 会话的消息历史（增量合并，不覆盖前端已有消息）
+  // ★ 微信会话使用 wechatSyncMessages 替代 fetchHermesSessionMessages
   const loadHermesMessages = useCallback(async (sessionId: string): Promise<ChatMessage[]> => {
     try {
+      const isWeixin = sessionId === "weixin-persist";
+      const isUnbound = sessionId === "weixin-unbound";
+
+      // 未绑定的微信会话不拉取消息
+      if (isUnbound) {
+        return [];
+      }
+
+      if (isWeixin) {
+        // ★ 微信会话：从自建 iLink 消息存储拉取
+        const result = await wechatSyncMessages(0, 100);
+        const chatMsgs: ChatMessage[] = result.messages.map((m) => {
+          const role = m.role === "user" ? "user" as const : m.role === "assistant" ? "assistant" as const : "system" as const;
+          return {
+            id: String(m.id),
+            role,
+            content: m.content ?? "",
+            time: (m as any).ts_num
+              ? new Date((m as any).ts_num * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+              : "",
+          };
+        });
+        setHermesConversations((prev) =>
+          prev.map((c) => {
+            if (c.hermesSessionId !== sessionId) return c;
+            const existingIds = new Set(c.messages.map(m => String(m.id)));
+            const toAdd = chatMsgs.filter(m => !existingIds.has(String(m.id)));
+            if (toAdd.length === 0) return c;
+            return { ...c, messages: [...c.messages, ...toAdd] };
+          })
+        );
+        return chatMsgs;
+      }
+
+      // 普通 Hermes 会话
       const msgs = await fetchHermesSessionMessages(sessionId);
       const chatMsgs = msgs.map(hermesMessageToChatMessage);
-      // 将消息写入 hermesConversations
+      // ★ 增量合并：只追加后端返回的新消息，不覆盖前端已有消息
       setHermesConversations((prev) =>
-        prev.map((c) =>
-          c.hermesSessionId === sessionId ? { ...c, messages: chatMsgs } : c
-        )
+        prev.map((c) => {
+          if (c.hermesSessionId !== sessionId) return c;
+          const existingIds = new Set(c.messages.map(m => String(m.id)));
+          const toAdd = chatMsgs.filter(m => !existingIds.has(String(m.id)));
+          if (toAdd.length === 0) return c;
+          return { ...c, messages: [...c.messages, ...toAdd] };
+        })
       );
       return chatMsgs;
     } catch {
@@ -166,6 +287,7 @@ export function useConversations() {
   }, [conversations, loadHermesMessages]);
 
   // 定时刷新当前活跃的 Hermes 会话消息
+  // ★ 微信会话使用 wechatSyncMessages 增量同步
   useEffect(() => {
     if (!active?.hermesSessionId) return;
     // 如果消息为空，立即加载
@@ -174,7 +296,7 @@ export function useConversations() {
     }
     const interval = setInterval(() => {
       loadHermesMessages(active.hermesSessionId!);
-    }, 10000);
+    }, active.hermesSessionId === "weixin-persist" ? 5000 : 10000); // 微信会话5秒轮询，其他10秒
     return () => clearInterval(interval);
   }, [active?.hermesSessionId, active?.messages.length, loadHermesMessages]);
 
@@ -186,7 +308,7 @@ export function useConversations() {
       messages: [],
       createdAt: Date.now(),
       updatedAt: Date.now(),
-      platform: "quill",
+      platform: "V-Staffl",
     };
     setLocalConversations((prev) => [c, ...prev]);
     setActiveId(c.id);
@@ -198,8 +320,11 @@ export function useConversations() {
   }, []);
 
   const deleteConversation = useCallback(async (id: string) => {
-    // 如果是 Hermes 远程会话，调用后端删除
+    // ★ 微信会话不可删除
     const conv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === id);
+    if (conv?.platform === "wechat") return;
+
+    // 如果是 Hermes 远程会话，调用后端删除
     if (conv?.hermesSessionId) {
       try {
         await deleteHermesSession(conv.hermesSessionId);
@@ -209,7 +334,7 @@ export function useConversations() {
       setHermesConversations((prev) => prev.filter((c) => c.id !== id));
       if (id === activeIdRef.current) setActiveId(localConvsRef.current[0]?.id ?? hermesConvsRef.current.find((c) => c.id !== id)?.id ?? "");
       if (localConvsRef.current.length === 0 && hermesConvsRef.current.filter((c) => c.id !== id).length === 0) {
-        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "quill" };
+        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
         setActiveId(fresh.id);
         setLocalConversations([fresh]);
       }
@@ -219,13 +344,50 @@ export function useConversations() {
         const next = prev.filter((c) => c.id !== id);
         if (id === activeIdRef.current) setActiveId(next[0]?.id ?? hermesConvsRef.current[0]?.id ?? "");
         if (next.length === 0 && hermesConvsRef.current.length === 0) {
-          const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "quill" };
+          const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
           setActiveId(fresh.id);
           return [fresh];
         }
         return next;
       });
     }
+  }, []);
+
+  // ★ 批量删除会话（勾选删除）
+  const deleteConversations = useCallback(async (ids: string[]) => {
+    const allConvs = [...localConvsRef.current, ...hermesConvsRef.current];
+    // 过滤掉微信会话（不可删除）
+    const deletableIds = ids.filter((id) => {
+      const c = allConvs.find((conv) => conv.id === id);
+      return c && c.platform !== "wechat";
+    });
+    if (deletableIds.length === 0) return;
+
+    const idSet = new Set(deletableIds);
+
+    // Hermes 远程会话：尝试后端删除
+    const hermesIds = deletableIds.filter((id) => {
+      const c = allConvs.find((conv) => conv.id === id);
+      return c?.hermesSessionId;
+    });
+    await Promise.allSettled(hermesIds.map((id) => {
+      const c = allConvs.find((conv) => conv.id === id);
+      return deleteHermesSession(c!.hermesSessionId!);
+    }));
+
+    setHermesConversations((prev) => prev.filter((c) => !idSet.has(c.id)));
+    setLocalConversations((prev) => {
+      const next = prev.filter((c) => !idSet.has(c.id));
+      if (idSet.has(activeIdRef.current)) {
+        setActiveId(next[0]?.id ?? hermesConvsRef.current[0]?.id ?? "");
+      }
+      if (next.length === 0 && hermesConvsRef.current.filter((c) => !idSet.has(c.id)).length === 0) {
+        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
+        setActiveId(fresh.id);
+        return [fresh];
+      }
+      return next;
+    });
   }, []);
 
   const appendMessage = useCallback((msg: ChatMessage) => {
@@ -248,6 +410,27 @@ export function useConversations() {
           title = msg.content.slice(0, 24) || "新对话";
         }
         return { ...c, messages, title, updatedAt: Date.now() };
+      }));
+    }
+  }, []);
+
+  // 指定会话 ID 追加消息（AI 回答期间防止会话切换导致消息错位）
+  const appendMessageTo = useCallback((conversationId: string, msg: ChatMessage) => {
+    const targetConv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === conversationId);
+    const isHermes = targetConv?.hermesSessionId;
+    if (isHermes) {
+      setHermesConversations((prev) => prev.map((c) => {
+        if (c.id !== conversationId) return c;
+        return { ...c, messages: [...c.messages, msg], updatedAt: Date.now() };
+      }));
+    } else {
+      setLocalConversations((prev) => prev.map((c) => {
+        if (c.id !== conversationId) return c;
+        let title = c.title;
+        if ((title === "新对话" || !title) && msg.role === "user") {
+          title = msg.content.slice(0, 24) || "新对话";
+        }
+        return { ...c, messages: [...c.messages, msg], title, updatedAt: Date.now() };
       }));
     }
   }, []);
@@ -282,6 +465,18 @@ export function useConversations() {
     }
   }, []);
 
+  // 更新当前会话的引用文件列表
+  const setConversationReferencedDocs = useCallback((docs: string[]) => {
+    const currentActiveId = activeIdRef.current;
+    const currentConv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === currentActiveId);
+    const isHermes = currentConv?.hermesSessionId;
+    if (isHermes) {
+      setHermesConversations((prev) => prev.map((c) => c.id === currentActiveId ? { ...c, referencedDocs: docs } : c));
+    } else {
+      setLocalConversations((prev) => prev.map((c) => c.id === currentActiveId ? { ...c, referencedDocs: docs } : c));
+    }
+  }, []);
+
   return {
     conversations,
     active,
@@ -290,10 +485,13 @@ export function useConversations() {
     newConversation,
     renameConversation,
     deleteConversation,
+    deleteConversations,
     appendMessage,
+    appendMessageTo,
     updateMessage,
     replaceMessages,
     loadHermesMessages,
     syncHermesSessions,
+    setConversationReferencedDocs,
   };
 }

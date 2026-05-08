@@ -1,0 +1,107 @@
+"""Hermes Auth Header Patch — 拦截 AsyncClient HTTP 方法，自动注入 Authorization: Bearer header"""
+from __future__ import annotations
+
+import httpx as _httpx
+
+
+HERMES_AUTH_HEADER = "Bearer 22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41"
+
+
+def _url_matches(url) -> bool:
+    if url is None:
+        return False
+    s = str(url)
+    return s.startswith("http://127.0.0.1:8642") or s.startswith("http://127.0.0.1:9119")
+
+
+class _StreamContextWrapper:
+    """
+    包装 client.stream()，透传 Hermes 流式 SSE 流。
+    若流式请求异常则直接抛出，不做 fallback，
+    避免把非流式响应切成大量小 chunk 导致前端渲染异常。
+    """
+
+    def __init__(self, client, method, url, **kw):
+        self._client = client
+        self._method = method
+        self._url = url
+        self._kw = kw
+        self._ctx = None
+
+    async def __aenter__(self):
+        self._ctx = _original_stream(
+            self._client, self._method, self._url, **self._kw
+        )
+        return await self._ctx.__aenter__()
+
+    async def __aexit__(self, *args):
+        if self._ctx is not None:
+            await self._ctx.__aexit__(*args)
+
+
+_original_get = _httpx.AsyncClient.get
+_original_post = _httpx.AsyncClient.post
+_original_delete = _httpx.AsyncClient.delete
+_original_put = _httpx.AsyncClient.put
+_original_patch = _httpx.AsyncClient.patch
+_original_request = _httpx.AsyncClient.request
+_original_stream = _httpx.AsyncClient.stream
+
+
+async def _hermes_get(self, url, **kw):
+    if _url_matches(url):
+        kw.setdefault("headers", {})
+        kw["headers"]["Authorization"] = HERMES_AUTH_HEADER
+    return await _original_get(self, url, **kw)
+
+
+async def _hermes_post(self, url, **kw):
+    if _url_matches(url):
+        kw.setdefault("headers", {})
+        kw["headers"]["Authorization"] = HERMES_AUTH_HEADER
+    return await _original_post(self, url, **kw)
+
+
+async def _hermes_delete(self, url, **kw):
+    if _url_matches(url):
+        kw.setdefault("headers", {})
+        kw["headers"]["Authorization"] = HERMES_AUTH_HEADER
+    return await _original_delete(self, url, **kw)
+
+
+async def _hermes_put(self, url, **kw):
+    if _url_matches(url):
+        kw.setdefault("headers", {})
+        kw["headers"]["Authorization"] = HERMES_AUTH_HEADER
+    return await _original_put(self, url, **kw)
+
+
+async def _hermes_patch(self, url, **kw):
+    if _url_matches(url):
+        kw.setdefault("headers", {})
+        kw["headers"]["Authorization"] = HERMES_AUTH_HEADER
+    return await _original_patch(self, url, **kw)
+
+
+async def _hermes_request(self, method, url, **kw):
+    if _url_matches(url):
+        kw.setdefault("headers", {})
+        kw["headers"]["Authorization"] = HERMES_AUTH_HEADER
+    return await _original_request(self, method, url, **kw)
+
+
+def _hermes_stream(self, method, url, **kw):
+    if _url_matches(url):
+        kw.setdefault("headers", {})
+        kw["headers"]["Authorization"] = HERMES_AUTH_HEADER
+    return _StreamContextWrapper(self, method, url, **kw)
+
+
+def apply():
+    _httpx.AsyncClient.get = _hermes_get  # type: ignore
+    _httpx.AsyncClient.post = _hermes_post  # type: ignore
+    _httpx.AsyncClient.delete = _hermes_delete  # type: ignore
+    _httpx.AsyncClient.put = _hermes_put  # type: ignore
+    _httpx.AsyncClient.patch = _hermes_patch  # type: ignore
+    _httpx.AsyncClient.request = _hermes_request  # type: ignore
+    _httpx.AsyncClient.stream = _hermes_stream  # type: ignore

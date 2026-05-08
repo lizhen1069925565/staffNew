@@ -1,0 +1,105 @@
+"""V-Staffl Backend Main App"""
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from contextlib import asynccontextmanager
+from pathlib import Path
+import asyncio
+
+from routers import auth
+from routers import channel
+from routers import hermes
+from routers import local
+from routers import onlyoffice
+from routers import quests
+from routers import skills
+from routers import templates
+from routers import uploads
+from routers import wechat
+from routers import workspaces
+
+# 源码补丁：httpx 请求自动注入 Hermes 认证 header；WSL 兼容 Linux 环境
+from modify_backend import apply as apply_patches
+apply_patches()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # 启动时初始化 iLink 状态并启动长轮询
+    # （延迟5秒等 Hermes gateway 先就绪）
+    async def delayed_start():
+        await asyncio.sleep(5)
+        wechat.start_ilink_poll()
+    asyncio.create_task(delayed_start())
+    yield
+    # 关闭时停止 iLink 长轮询
+    wechat.stop_ilink_poll()
+
+
+app = FastAPI(title="V-Staffl Backend", version="0.1.0", lifespan=lifespan)
+
+# ★ 用户标识中间件：从 X-User-ID header 读取当前用户
+@app.middleware("http")
+async def user_id_middleware(request: Request, call_next):
+    request.state.user_id = request.headers.get("x-user-id", "anonymous")
+    response = await call_next(request)
+    # 暴露 X-User-ID 给前端
+    response.headers["Access-Control-Expose-Headers"] = "X-User-ID"
+    return response
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth.router)
+app.include_router(channel.router)
+app.include_router(hermes.router)
+app.include_router(local.router)
+app.include_router(onlyoffice.router)
+app.include_router(quests.router)
+app.include_router(skills.router)
+app.include_router(templates.router)
+app.include_router(uploads.router)
+app.include_router(wechat.router)
+app.include_router(workspaces.router)
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok"}
+
+
+# ══════════════════════════════════════════════
+#  前端静态文件托管（生产模式，vite build 后生效）
+# ══════════════════════════════════════════════
+DIST_DIR = Path(__file__).parent.parent / "dist"
+
+if DIST_DIR.exists() and DIST_DIR.is_dir() and (DIST_DIR / "index.html").exists():
+    # 挂载 assets 等静态资源
+    app.mount("/assets", StaticFiles(directory=DIST_DIR / "assets"), name="static-assets")
+
+    # SPA fallback：所有非 /api 和非 /ws 的 GET 请求返回 index.html
+    @app.get("/{full_path:path}")
+    async def serve_spa(request: Request, full_path: str):
+        """SPA fallback — 非文件、非 API 请求均返回 index.html"""
+        # 如果请求的是 dist 中实际存在的文件（如 favicon.ico），直接返回
+        file_path = DIST_DIR / full_path
+        if file_path.exists() and file_path.is_file():
+            return FileResponse(file_path)
+        # 否则返回 index.html（让前端路由处理）
+        return FileResponse(DIST_DIR / "index.html")
+
+    print(f"[static] Serving frontend from {DIST_DIR}")
+else:
+    print(f"[static] No dist/ found, running in API-only mode (use 'npm run build' + nginx for LAN deployment)")
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("main:app", host="0.0.0.0", port=8004, reload=True)
+

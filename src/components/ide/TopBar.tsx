@@ -1,4 +1,4 @@
-import { AlertTriangle, Bell, Check, ChevronDown, Command, Download, FolderKanban, FolderPlus, History, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, Bell, Check, ChevronDown, Command, Download, FolderKanban, FolderPlus, History, LogOut, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -16,9 +16,11 @@ interface Props {
   onDownloadWorkspace?: (name: string) => void;
   onOpenCommand: () => void;
   questBadge?: number;
+  currentUser?: string;
+  onLogout?: () => void;
 }
 
-const RECENTS_KEY = "quill-ws-recents";
+const RECENTS_KEY = "V-Staffl-ws-recents";
 const PROTECTED_WS = "default";
 
 function loadRecents(): string[] {
@@ -34,7 +36,7 @@ function pushRecent(ws: string) {
   localStorage.setItem(RECENTS_KEY, JSON.stringify(list.slice(0, 5)));
 }
 
-export function TopBar({ currentWs, wsList, onSwitchWorkspace, onCreateWorkspace, onRenameWorkspace, onDeleteWorkspace, onDownloadWorkspace, onOpenCommand, questBadge = 0 }: Props) {
+export function TopBar({ currentWs, wsList, onSwitchWorkspace, onCreateWorkspace, onRenameWorkspace, onDeleteWorkspace, onDownloadWorkspace, onOpenCommand, questBadge = 0, currentUser, onLogout }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -315,9 +317,33 @@ export function TopBar({ currentWs, wsList, onSwitchWorkspace, onCreateWorkspace
             <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-primary pulse-dot" />
           )}
         </Button>
-        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-ai grid place-items-center text-white text-xs font-medium ml-1">
-          Q
-        </div>
+        {currentUser && onLogout && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-1.5 h-8 pl-1.5 pr-2 rounded-md hover:bg-[hsl(var(--surface-2))] transition-colors ml-1">
+                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-primary to-ai grid place-items-center text-white text-[10px] font-medium">
+                  {currentUser.slice(0, 2).toUpperCase()}
+                </div>
+                <span className="text-xs font-medium">{currentUser}</span>
+                <ChevronDown className="w-3 h-3 text-subtle" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-40">
+              <DropdownMenuItem disabled className="text-xs text-subtle">
+                <User className="w-3.5 h-3.5 mr-2" /> 用户: {currentUser}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={onLogout} className="text-destructive focus:text-destructive">
+                <LogOut className="w-3.5 h-3.5 mr-2" /> 退出登录
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {!currentUser && (
+          <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-ai grid place-items-center text-white text-xs font-medium ml-1">
+            Q
+          </div>
+        )}
       </div>
     </header>
   );
