@@ -5,8 +5,6 @@
  */
 
 const API_BASE = "";
-export { getApiBase, setApiBase, getResearchApiBase, setResearchApiBase } from "./apiBase";
-import { getApiBase } from "./apiBase";
 
 /** 获取当前登录用户名 */
 export function getCurrentUser(): string | null {
