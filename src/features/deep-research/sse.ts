@@ -45,7 +45,7 @@ export async function deepResearchStream(
 
   let res: Response;
   try {
-    res = await fetch(`${getResearchApiBase()}/v1/chat/completions`, {
+    res = await fetch(`${DEEP_RESEARCH_BASE}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(body),
