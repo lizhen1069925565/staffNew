@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, User } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
@@ -1066,8 +1066,18 @@ const ChatBubble = memo(({
   }
 
   return (
-    <div className={cn("group flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200", isUser ? "items-end" : "items-start")}>
-      {msg.citations && msg.citations.length > 0 && (
+    <div className={cn("flex items-start gap-2", isUser ? "flex-row-reverse" : "")}>
+      {!isUser ? (
+        <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0 mt-1">
+          <Sparkles className="w-3.5 h-3.5" />
+        </div>
+      ) : (
+        <div className="w-6 h-6 rounded-full bg-primary/10 grid place-items-center text-primary shadow-soft shrink-0 mt-1">
+          <User className="w-3.5 h-3.5" />
+        </div>
+      )}
+      <div className={cn("group flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200 flex-1 min-w-0", isUser ? "items-end" : "items-start")}>
+        {msg.citations && msg.citations.length > 0 && (
         <div className="max-w-[92%] mb-1 space-y-1">
           {msg.citations.map((c) => (
             <div key={c.id} className="text-[11px] rounded border-l-2 border-primary bg-primary/5 px-2 py-1 text-muted-foreground group">
@@ -1174,6 +1184,7 @@ const ChatBubble = memo(({
         )}
       </div>
       <span className="text-[10px] text-subtle mt-0.5 px-1">{msg.time}</span>
+    </div>
     </div>
   );
 });
