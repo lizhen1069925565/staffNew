@@ -825,12 +825,20 @@ export function wechatChatToWeixinStream(params: {
 /* ─── 用户认证 ─── */
 
 export async function login(username: string): Promise<{ ok: boolean; username: string; profile_created: boolean }> {
-  const res = await fetch("/api/auth/login", withUserHeaders({
+  const res = await fetch(`${getApiBase()}/api/auth/login`, withUserHeaders({
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username }),
   }, false));
-  if (!res.ok) throw new Error("登录失败");
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`登录失败 (${res.status}): ${text.slice(0, 120) || res.statusText}`);
+  }
+  const ct = res.headers.get("content-type") || "";
+  if (!ct.includes("application/json")) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`后端返回非 JSON 响应,请检查后端地址: ${text.slice(0, 120)}`);
+  }
   return res.json();
 }
 
