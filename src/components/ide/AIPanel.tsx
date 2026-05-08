@@ -1168,6 +1168,10 @@ const ChatBubble = memo(({
               </button>
             )}
           </>
+        ) : msg.deepResearch ? (
+          <div className="w-full">
+            <DeepResearchView state={msg.deepResearch} />
+          </div>
         ) : (
           <div className="doc-prose !text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
