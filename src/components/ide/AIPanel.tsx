@@ -889,6 +889,22 @@ export function AIPanel(props: Props) {
                   {polishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
                   润色
                 </button>
+                {props.onDeepResearch && (
+                  <button
+                    title="对当前问题发起深度研究(独立流程,不发送普通问答)"
+                    onClick={() => {
+                      const text = input.trim();
+                      if (!text || busy) return;
+                      props.onDeepResearch?.(text);
+                      setInput("");
+                    }}
+                    disabled={!input.trim() || busy}
+                    className="h-7 px-2 rounded text-[11px] flex items-center gap-1 text-violet-600 hover:bg-[hsl(var(--surface-2))] disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                  >
+                    <Telescope className="w-3.5 h-3.5" />
+                    深度研究
+                  </button>
+                )}
 
                 <div className="flex-1" />
                 {input.length > 0 && (
