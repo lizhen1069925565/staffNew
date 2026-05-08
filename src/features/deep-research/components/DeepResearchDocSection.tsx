@@ -9,7 +9,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { ChevronRight, Telescope, RefreshCw, AlertCircle, Loader2 } from "lucide-react";
 import type { DocNode } from "@/data/mock";
-import { getApiBase } from "@/lib/api";
+import { getApiBase } from "@/lib/apiBase";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDeepResearchTreeKey, EVT_TREE_REFRESH } from "../settings";
