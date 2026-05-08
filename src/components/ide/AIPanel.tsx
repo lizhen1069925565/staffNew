@@ -92,6 +92,8 @@ interface Props {
   onReferencedDocsChange?: (docs: string[]) => void;
   /** 删除引用时回调，同步清理外部注入状态 */
   onRemoveExtraReference?: (path: string) => void;
+  /** 触发深度研究(features/deep-research 注入) */
+  onDeepResearch?: (text: string) => void;
 }
 
 function findDocInTree(nodes: DocNode[], id: string): DocNode | undefined {
