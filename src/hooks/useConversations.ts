@@ -465,6 +465,18 @@ export function useConversations() {
     }
   }, []);
 
+  // 更新当前会话的引用文件列表
+  const setConversationReferencedDocs = useCallback((docs: string[]) => {
+    const currentActiveId = activeIdRef.current;
+    const currentConv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === currentActiveId);
+    const isHermes = currentConv?.hermesSessionId;
+    if (isHermes) {
+      setHermesConversations((prev) => prev.map((c) => c.id === currentActiveId ? { ...c, referencedDocs: docs } : c));
+    } else {
+      setLocalConversations((prev) => prev.map((c) => c.id === currentActiveId ? { ...c, referencedDocs: docs } : c));
+    }
+  }, []);
+
   return {
     conversations,
     active,
@@ -480,5 +492,6 @@ export function useConversations() {
     replaceMessages,
     loadHermesMessages,
     syncHermesSessions,
+    setConversationReferencedDocs,
   };
 }

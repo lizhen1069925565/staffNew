@@ -11,6 +11,7 @@ from pathlib import Path
 import base64
 import re
 import os
+import PyPDF2
 
 from config import *
 
@@ -42,6 +43,22 @@ def _load_text(path: Path) -> str:
     try:
         with open(path, "r", encoding="utf-8") as f:
             return f.read()
+    except Exception:
+        return ""
+
+
+def _load_pdf_text(path: Path) -> str:
+    """安全读取 PDF 文件文本内容"""
+    if not path.exists():
+        return ""
+    try:
+        reader = PyPDF2.PdfReader(str(path))
+        texts = []
+        for page in reader.pages:
+            text = page.extract_text()
+            if text:
+                texts.append(text)
+        return "\n".join(texts)
     except Exception:
         return ""
 
@@ -230,6 +247,34 @@ def _build_system_prompt(meta: dict) -> str:
             if len(content) > 8000:
                 parts.append("... (内容过长已截断)")
             parts.append("")
+
+    # 5. 用户引用的文件（由前端 @ 引用或右键引用指定）
+    referenced_docs = meta.get("referencedDocs", [])
+    if referenced_docs and ws:
+        parts.append("## 用户引用的文件")
+        parts.append("用户特别引用了以下文件，请在回答时重点关注这些文件的内容：")
+        parts.append("")
+        for ref_path in referenced_docs:
+            full_path = WORKSPACES_ROOT / ws / ref_path
+            if full_path.exists():
+                ext = full_path.suffix.lstrip(".").lower()
+                if ext == "pdf":
+                    content = _load_pdf_text(full_path)
+                else:
+                    content = _load_text(full_path)
+                parts.append(f"### 文件：{ref_path}")
+                parts.append("```")
+                if content:
+                    parts.append(content[:5000])
+                    if len(content) > 5000:
+                        parts.append("... (内容过长已截断)")
+                else:
+                    parts.append("（该文件内容为空或无法提取文本）")
+                parts.append("```")
+                parts.append("")
+            else:
+                parts.append(f"- {ref_path}（文件不存在）")
+                parts.append("")
 
     if not parts:
         return ""

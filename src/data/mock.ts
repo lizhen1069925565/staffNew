@@ -59,6 +59,8 @@ export interface ChatMessage {
   contextDocs?: string[];
   citations?: Citation[];
   attachments?: ChatAttachment[];
+  /** 该消息引用的工作区文件路径（由 @ 引用或自动引用产生） */
+  referencedDocs?: string[];
   time: string;
 }
 
@@ -80,6 +82,8 @@ export interface Conversation {
   platform?: string;
   /** 如果是 Hermes 远程会话，存储其 session id */
   hermesSessionId?: string;
+  /** 当前会话的引用文件列表（与会话绑定） */
+  referencedDocs?: string[];
 }
 
 export interface Template {

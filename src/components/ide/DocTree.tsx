@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronRight, FilePlus, FolderPlus, MoreHorizontal, Sparkles, Upload,
   Pencil, Trash2, Download, Check, X, FolderOpen, Folder, Import, FileIcon,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DocNode } from "@/data/mock";
@@ -25,6 +26,8 @@ interface Props {
   onImportDirectory?: (nodes: DocNode[], rootName: string) => void;
   onCreateFile?: (parentNode?: DocNode) => void;
   onCreateFolder?: (parentNode?: DocNode) => void;
+  /** 引用文件到对话 */
+  onAddToChat?: (doc: DocNode) => void;
 }
 
 interface RowProps {
@@ -39,6 +42,7 @@ interface RowProps {
   onDownload?: (node: DocNode) => void;
   onCreateFile?: (parentNode?: DocNode) => void;
   onCreateFolder?: (parentNode?: DocNode) => void;
+  onAddToChat?: (doc: DocNode) => void;
   menuOpenId: string | null;
   setMenuOpenId: (id: string | null) => void;
   editingId: string | null;
@@ -47,7 +51,7 @@ interface RowProps {
 }
 
 function NodeRow(props: RowProps) {
-  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds } = props;
+  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, onAddToChat, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds } = props;
   const open = expanded;
   const [draft, setDraft] = useState(node.name);
   const isFolder = node.type === "folder";
@@ -77,6 +81,7 @@ function NodeRow(props: RowProps) {
     }
   };
   const handleDownload = () => { setMenuOpenId(null); onDownload?.(node); };
+  const handleAddToChat = () => { setMenuOpenId(null); onAddToChat?.(node); };
   const handleContext = (e: React.MouseEvent) => {
     e.preventDefault();
     setMenuOpenId(node.id);
@@ -161,6 +166,11 @@ function NodeRow(props: RowProps) {
                 <Download className="w-3 h-3" /> {isFolder ? "下载为 zip" : "下载"}
               </button>
             )}
+            {!isFolder && onAddToChat && (
+              <button onClick={handleAddToChat} className="w-full px-2.5 py-1.5 flex items-center gap-2 hover:bg-[hsl(var(--surface-2))] text-foreground">
+                <MessageSquare className="w-3 h-3" /> 引用到对话
+              </button>
+            )}
             {onDelete && (
               <>
                 <div className="my-1 h-px bg-border" />
@@ -180,6 +190,7 @@ function NodeRow(props: RowProps) {
           onToggleExpand={onToggleExpand}
           onRename={onRename} onDelete={onDelete} onDownload={onDownload}
           onCreateFile={onCreateFile} onCreateFolder={onCreateFolder}
+          onAddToChat={onAddToChat}
           menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
           editingId={editingId} setEditingId={setEditingId}
           expandedIds={expandedIds}
@@ -422,7 +433,7 @@ function collectFolderIds(nodes: DocNode[]): string[] {
   return ids;
 }
 
-export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder }: Props) {
+export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder, onAddToChat }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -836,6 +847,7 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
             onToggleExpand={toggleExpand}
             onRename={onRename} onDelete={onDelete} onDownload={onDownload}
             onCreateFile={openCreateFileDialog} onCreateFolder={openCreateFolderDialog}
+            onAddToChat={onAddToChat}
             menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
             editingId={editingId} setEditingId={setEditingId}
             expandedIds={expandedIds}

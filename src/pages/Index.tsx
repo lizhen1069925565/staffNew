@@ -23,8 +23,8 @@ import { FilePreview, detectKind } from "@/components/ide/FilePreview";
 import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
-import { type ChatMessage, type Citation, type DocNode, type Quest } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, type Template, type QuestData, getCurrentUser } from "@/lib/api";
+import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -113,6 +113,17 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const [hermesConnected, setHermesConnected] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
   const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
+  const [chatExtras, setChatExtras] = useState<string[]>([]);
+  // 切换工作空间时清除引用
+  const isFirstWs = useRef(true);
+  useEffect(() => {
+    if (isFirstWs.current) {
+      isFirstWs.current = false;
+      return;
+    }
+    conv.setConversationReferencedDocs([]);
+    setChatExtras([]);
+  }, [currentWs]);
   const streamingAbortRef = useRef<AbortController | null>(null);
   const abortedRef = useRef(false); // 标记用户是否已手动终止
   const [saveLabel, setSaveLabel] = useState("已保存");
@@ -219,6 +230,16 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setViewMode("edit");
     setDiffData(null);
     setTabs((prev) => (prev.find((t) => t.id === doc.id) ? prev : [...prev, { id: doc.id, name: doc.name, emoji: doc.emoji, dirty: doc.status === "unsaved" }]));
+  };
+
+  const handleAddToChat = (doc: DocNode) => {
+    if (doc.type !== "doc") return;
+    const path = doc.workspacePath ?? doc.name;
+    setChatExtras((prev) => (prev.includes(path) ? prev : [...prev, path]));
+    toast.success(`已引用「${doc.name}」到对话`);
+  };
+  const handleRemoveExtraReference = (path: string) => {
+    setChatExtras((prev) => prev.filter((p) => p !== path));
   };
 
   const addCitation = (text: string, opts?: { docName?: string; docId?: string; page?: number }) => {
@@ -386,10 +407,16 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     }
   };
 
-  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[]) => {
+  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], referencedDocs?: string[]) => {
+    setChatExtras([]); // 发送后清空已引用的外部文件
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userCitations = citations;
     const lockedConvId = conv.activeId; // ★ 锁定当前会话 ID，防止回答期间切换导致消息错位
+    // 合并当前打开的文件到引用列表
+    const allRefs = [...(referencedDocs ?? [])];
+    if (activeDoc?.workspacePath && !allRefs.includes(activeDoc.workspacePath)) {
+      allRefs.unshift(activeDoc.workspacePath);
+    }
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       role: "user",
@@ -397,6 +424,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       contextDocs: activeDoc ? [activeDoc.name] : undefined,
       citations: userCitations.length > 0 ? userCitations : undefined,
       attachments: attachments && attachments.length > 0 ? attachments : undefined,
+      referencedDocs: allRefs.length > 0 ? allRefs : undefined,
       time,
     };
     conv.appendMessageTo(lockedConvId, userMsg);
@@ -442,10 +470,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     console.log("🛠️ [sendChat] 可用 Tools:", [...BUILTIN_TOOLS.filter((t) => t.enabled !== false).map((t) => t.name), ...enabledTools.map((t) => t.name)]);
     // 构建 JSON 元数据，后端根据此读取文件/注入指令
     const meta: Record<string, unknown> = {};
-    if (activeDoc?.workspacePath) meta.docPath = activeDoc.workspacePath;
     if (tree.length > 0) meta.workspace = currentWs;
     if (enabledSkills.length > 0) meta.skills = enabledSkills.map((s) => s.id + ".skill");
     if (enabledTools.length > 0) meta.tools = enabledTools.map((t) => t.name);
+    if (allRefs.length > 0) meta.referencedDocs = allRefs;
     if (Object.keys(meta).length > 0) {
       const systemContent = JSON.stringify(meta);
       console.log("📤 [sendChat] system prompt (前端部分):\n", systemContent);
@@ -725,6 +753,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           onImportDirectory={handleImportDirectory}
           onCreateFile={async () => { await refreshWorkspace(); }}
           onCreateFolder={async () => { await refreshWorkspace(); }}
+          onAddToChat={handleAddToChat}
         />
       );
       case "wiki": return <KnowledgeWiki tree={tree} onOpenFile={(doc) => openDoc(doc)} />;
@@ -1000,6 +1029,14 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                       if (wxConv) conv.setActiveId(wxConv.id);
                     }, 500);
                   }}
+                  openTabs={tabs}
+                  tree={tree}
+                  extraReferences={chatExtras}
+                  activeDocPath={activeDoc?.workspacePath}
+                  conversationId={conv.activeId}
+                  conversationReferencedDocs={conv.active?.referencedDocs}
+                  onReferencedDocsChange={conv.setConversationReferencedDocs}
+                  onRemoveExtraReference={handleRemoveExtraReference}
                 />
               </ResizablePanel>
             </>

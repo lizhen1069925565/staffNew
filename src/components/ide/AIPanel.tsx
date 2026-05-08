@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, memo, useCallback } from "react";
 import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup } from "@/lib/api";
+import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile } from "@/lib/api";
+import type { OpenTab } from "./EditorTabs";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -55,7 +56,7 @@ interface Props {
   onClearCitations: () => void;
   /** 点击引用跳转到对应文档 */
   onNavigateCitation?: (docId?: string, docName?: string) => void;
-  onSend: (text: string, attachments?: ChatAttachment[]) => void;
+  onSend: (text: string, attachments?: ChatAttachment[], referencedDocs?: string[]) => void;
   onApplyToDoc: (snippet: string) => void;
   onClose?: () => void;
   onOpenAgentConfig?: () => void;
@@ -74,6 +75,33 @@ interface Props {
   onEditUserMessage?: (userMsgId: string) => string | null;
   /** 微信绑定成功后回调 */
   onWechatBound?: () => void;
+  /** 已打开的文件标签页 */
+  openTabs?: OpenTab[];
+  /** 工作区文件树（用于读取文件内容） */
+  tree?: DocNode[];
+  /** 外部注入的引用文件路径（如从文件树右键引用） */
+  extraReferences?: string[];
+  /** 当前打开的文件路径（自动引用） */
+  activeDocPath?: string;
+  /** 当前会话 ID（用于切换会话时恢复引用） */
+  conversationId?: string;
+  /** 当前会话持久化的引用文件列表 */
+  conversationReferencedDocs?: string[];
+  /** 引用文件变化时回调，保存到会话 */
+  onReferencedDocsChange?: (docs: string[]) => void;
+  /** 删除引用时回调，同步清理外部注入状态 */
+  onRemoveExtraReference?: (path: string) => void;
+}
+
+function findDocInTree(nodes: DocNode[], id: string): DocNode | undefined {
+  for (const n of nodes) {
+    if (n.id === id) return n;
+    if (n.children) {
+      const found = findDocInTree(n.children, id);
+      if (found) return found;
+    }
+  }
+  return undefined;
 }
 
 export function AIPanel(props: Props) {
@@ -81,6 +109,54 @@ export function AIPanel(props: Props) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [previewAttach, setPreviewAttach] = useState<ChatAttachment | null>(null);
+  const [referencedDocs, setReferencedDocs] = useState<string[]>([]);
+  const processedExtraCount = useRef(0);
+  useEffect(() => {
+    const extras = props.extraReferences ?? [];
+    if (extras.length < processedExtraCount.current) {
+      // 外部引用被删除，重置计数
+      processedExtraCount.current = extras.length;
+    }
+    if (extras.length > processedExtraCount.current) {
+      const newRefs = extras.slice(processedExtraCount.current);
+      setReferencedDocs((prev) => {
+        const merged = [...prev];
+        for (const ref of newRefs) {
+          if (!merged.includes(ref)) merged.push(ref);
+        }
+        return merged;
+      });
+      processedExtraCount.current = extras.length;
+    }
+  }, [props.extraReferences]);
+  // 自动引用当前打开的文件
+  useEffect(() => {
+    const path = props.activeDocPath;
+    if (path && !referencedDocs.includes(path)) {
+      setReferencedDocs((prev) => [...prev, path]);
+    }
+  }, [props.activeDocPath]);
+  // 切换会话或会话引用变化时恢复引用
+  const prevConvId = useRef<string | undefined>(undefined);
+  const prevConvRefDocs = useRef<string[] | undefined>(undefined);
+  useEffect(() => {
+    const cid = props.conversationId;
+    const saved = props.conversationReferencedDocs ?? [];
+    const cidChanged = cid !== prevConvId.current;
+    const docsChanged = JSON.stringify(saved) !== JSON.stringify(prevConvRefDocs.current);
+    if (cidChanged || docsChanged) {
+      prevConvId.current = cid;
+      prevConvRefDocs.current = saved;
+      setReferencedDocs(saved);
+      processedExtraCount.current = 0;
+    }
+  }, [props.conversationId, props.conversationReferencedDocs]);
+  // 引用变化时保存到会话
+  useEffect(() => {
+    if (props.onReferencedDocsChange) {
+      props.onReferencedDocsChange(referencedDocs);
+    }
+  }, [referencedDocs]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -345,17 +421,26 @@ export function AIPanel(props: Props) {
     setAttachments((prev) => [...prev, ...newAtts]);
   };
 
-  const insertAtMention = (name: string) => {
-    setInput((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}@${name} `);
+  const insertAtMention = (tab: OpenTab) => {
+    const doc = findDocInTree(props.tree ?? [], tab.id);
+    const path = doc?.workspacePath ?? doc?.name ?? tab.name;
+    setReferencedDocs((prev) => (prev.includes(path) ? prev : [...prev, path]));
+    setInput((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}@${doc?.name ?? tab.name} `);
     setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
   const send = () => {
-    if (!input.trim() && attachments.length === 0) return;
+    if (!input.trim() && attachments.length === 0 && referencedDocs.length === 0) return;
     if (busy) return;
-    props.onSend(input.trim(), attachments.length > 0 ? attachments : undefined);
+    props.onSend(
+      input.trim(),
+      attachments.length > 0 ? attachments : undefined,
+      referencedDocs.length > 0 ? referencedDocs : undefined,
+    );
     setInput("");
     setAttachments([]);
+    // 引用保留，不清空，方便连续对话
+    processedExtraCount.current = props.extraReferences?.length ?? 0;
   };
 
   return (
@@ -736,6 +821,16 @@ export function AIPanel(props: Props) {
                 ))}
               </div>
             )}
+            {referencedDocs.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {referencedDocs.map((path, i) => (
+                  <ReferenceTag key={`ref-${i}`} path={path} onRemove={() => {
+                    setReferencedDocs((prev) => prev.filter((_, idx) => idx !== i));
+                    props.onRemoveExtraReference?.(path);
+                  }} />
+                ))}
+              </div>
+            )}
             <div className="rounded-lg border border-border bg-background focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition">
               <textarea
                 ref={textareaRef}
@@ -759,6 +854,29 @@ export function AIPanel(props: Props) {
                 <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                   <Paperclip className="w-3.5 h-3.5" />
                 </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button title="@ 引用已打开文件" className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
+                      <AtSign className="w-3.5 h-3.5" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    <DropdownMenuLabel className="text-xs">引用已打开文件</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    {props.openTabs && props.openTabs.length > 0 ? (
+                      props.openTabs.map((tab) => (
+                        <DropdownMenuItem key={tab.id} onClick={() => insertAtMention(tab)} className="text-xs cursor-pointer">
+                          <FileText className="w-3 h-3 mr-1.5" />
+                          {tab.name}
+                        </DropdownMenuItem>
+                      ))
+                    ) : (
+                      <DropdownMenuItem disabled className="text-xs text-muted-foreground">
+                        暂无已打开文件
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <button
                   title="AI 润色当前输入"
                   onClick={handlePolish}
@@ -784,7 +902,7 @@ export function AIPanel(props: Props) {
                     <Square className="w-3 h-3 fill-current" />
                   </button>
                 ) : (
-                  <button disabled={(!input.trim() && attachments.length === 0) || busy} onClick={send} className="h-7 px-2.5 text-xs rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 flex items-center gap-1">
+                  <button disabled={(!input.trim() && attachments.length === 0 && referencedDocs.length === 0) || busy} onClick={send} className="h-7 px-2.5 text-xs rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 flex items-center gap-1">
                     发送 <Send className="w-3 h-3" />
                   </button>
                 )}
@@ -813,6 +931,20 @@ function AttachmentTag({ attachment, onPreview, onRemove }: { attachment: ChatAt
         <Eye className="w-2.5 h-2.5" />
       </button>
       <button onClick={onRemove} className="p-0.5 rounded hover:bg-background" title="移除">
+        <X className="w-2.5 h-2.5 text-subtle" />
+      </button>
+    </span>
+  );
+}
+
+/* ─── 引用标签组件 ─── */
+function ReferenceTag({ path, onRemove }: { path: string; onRemove: () => void }) {
+  const name = path.split("/").pop() ?? path;
+  return (
+    <span className="h-7 pl-1.5 pr-1 text-[11px] bg-primary/10 text-primary rounded-md flex items-center gap-1 border border-primary/20 group">
+      <AtSign className="w-3 h-3" />
+      <span className="max-w-[120px] truncate">{name}</span>
+      <button onClick={onRemove} className="p-0.5 rounded hover:bg-background" title="移除引用">
         <X className="w-2.5 h-2.5 text-subtle" />
       </button>
     </span>
@@ -957,15 +1089,6 @@ const ChatBubble = memo(({
 
   return (
     <div className={cn("group flex flex-col animate-in fade-in slide-in-from-bottom-1 duration-200", isUser ? "items-end" : "items-start")}>
-      {msg.contextDocs && msg.contextDocs.length > 0 && (
-        <div className="flex gap-1 mb-1 px-1">
-          {msg.contextDocs.map((d) => (
-            <span key={d} className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded flex items-center gap-1">
-              <AtSign className="w-2.5 h-2.5" />{d}
-            </span>
-          ))}
-        </div>
-      )}
       {msg.citations && msg.citations.length > 0 && (
         <div className="max-w-[92%] mb-1 space-y-1">
           {msg.citations.map((c) => (
@@ -1005,6 +1128,7 @@ const ChatBubble = memo(({
           ))}
         </div>
       )}
+
       <div className={cn(
         "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
         isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : "bg-background border border-border shadow-soft",
