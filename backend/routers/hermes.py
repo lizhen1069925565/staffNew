@@ -642,19 +642,19 @@ _weixin_setup_task: asyncio.Task | None = None
 
 
 def _list_wsl_weixin_accounts() -> list[dict]:
-    """列出 WSL 中 Hermes 微信账号文件"""
-    r = subprocess.run(
+    """列出当前环境 Hermes 微信账号文件"""
+    r = run_cmd(
         ["wsl", "--", "bash", "-c", "ls ~/.hermes/weixin/accounts/ 2>/dev/null || echo ''"],
-        capture_output=True, text=True, timeout=10,
+        timeout=10,
     )
     if r.returncode != 0:
         return []
     files = [f.strip() for f in r.stdout.split("\n") if f.strip().endswith(".json")]
     accounts = []
     for fname in files:
-        r2 = subprocess.run(
+        r2 = run_cmd(
             ["wsl", "--", "bash", "-c", f"cat ~/.hermes/weixin/accounts/{fname}"],
-            capture_output=True, text=True, timeout=10,
+            timeout=10,
         )
         if r2.returncode == 0:
             try:
@@ -666,11 +666,11 @@ def _list_wsl_weixin_accounts() -> list[dict]:
 
 
 def _cleanup_wsl_weixin_accounts() -> int:
-    """清理 WSL 中 Hermes 微信账号文件，返回清理的文件数量"""
+    """清理当前环境 Hermes 微信账号文件，返回清理的文件数量"""
     try:
-        r = subprocess.run(
+        r = run_cmd(
             ["wsl", "--", "bash", "-c", "rm -f ~/.hermes/weixin/accounts/*.json ~/.hermes/weixin/accounts/*.sync.json ~/.hermes/weixin/accounts/*.context-tokens.json && echo 'cleaned'"],
-            capture_output=True, text=True, timeout=10,
+            timeout=10,
         )
         if r.returncode == 0:
             print("[cleanup-weixin] WSL weixin accounts cleaned")
@@ -885,24 +885,24 @@ async def admin_cleanup_weixin_user(request: Request, target_user: str):
     }
     profile = profile_map.get(target_user, target_user)
     try:
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              f"sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d' ~/.hermes/profiles/{profile}/.env 2>/dev/null; "
              f"rm -f ~/.hermes/weixin/accounts/*.json ~/.hermes/weixin/accounts/*.sync.json ~/.hermes/weixin/accounts/*.context-tokens.json 2>/dev/null; "
              "echo cleaned"],
-            capture_output=True, text=True, timeout=10,
+            timeout=10,
         )
     except Exception as e:
         print(f"[admin-cleanup] WSL cleanup error: {e}")
 
     # 5. 停掉该 profile 的 Hermes gateway
     try:
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              f"tmux kill-session -t hermes_{profile} 2>/dev/null; "
              f"pkill -f 'hermes.*--profile {profile}.*gateway' 2>/dev/null; "
              "echo gateway_stopped"],
-            capture_output=True, text=True, timeout=10,
+            timeout=10,
         )
     except Exception as e:
         print(f"[admin-cleanup] Gateway stop error: {e}")
@@ -967,22 +967,22 @@ async def admin_cleanup_all_weixin(request: Request):
 
     # 5. 清理所有 profile .env 中的 WEIXIN 配置
     try:
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              "for f in ~/.hermes/profiles/*/.env; do "
              "sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d' \"$f\" 2>/dev/null; "
              "done; echo done"],
-            capture_output=True, text=True, timeout=15,
+            timeout=15,
         )
     except Exception as e:
         print(f"[admin-cleanup-all] Profile .env cleanup error: {e}")
 
     # 6. 停掉所有 hermes gateway 进程
     try:
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              "tmux kill-server 2>/dev/null; pkill -f 'hermes.*gateway' 2>/dev/null; echo gateways_stopped"],
-            capture_output=True, text=True, timeout=10,
+            timeout=10,
         )
     except Exception as e:
         print(f"[admin-cleanup-all] Gateway stop error: {e}")

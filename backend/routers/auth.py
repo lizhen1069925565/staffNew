@@ -4,6 +4,8 @@ from pydantic import BaseModel
 import subprocess
 import asyncio
 
+from config import run_cmd, HERMES_BIN
+
 router = APIRouter()
 
 # 活跃 Hermes profile 映射：user_id -> profile_name
@@ -15,10 +17,10 @@ class LoginBody(BaseModel):
 
 
 def _run_hermes_cmd(cmd: str, timeout: int = 10) -> subprocess.CompletedProcess:
-    """在 WSL 中执行 Hermes 命令"""
-    return subprocess.run(
-        ["wsl", "--", "bash", "-c", f"/home/lizhen/hermes-agent/.venv/bin/{cmd}"],
-        capture_output=True, text=True, timeout=timeout,
+    """在当前环境执行 Hermes 命令（自动处理 WSL/Linux 差异）"""
+    return run_cmd(
+        ["wsl", "--", "bash", "-c", f"{HERMES_BIN} {cmd}"],
+        timeout=timeout,
     )
 
 

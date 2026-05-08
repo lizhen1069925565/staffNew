@@ -17,10 +17,10 @@ import random
 
 
 def _wsl_hermes(cmd: str, timeout: int = 15) -> subprocess.CompletedProcess:
-    """在 WSL 中执行 Hermes 命令"""
-    return subprocess.run(
-        ["wsl", "--", "bash", "-c", f"/home/lizhen/hermes-agent/.venv/bin/hermes {cmd}"],
-        capture_output=True, text=True, timeout=timeout,
+    """在当前环境执行 Hermes 命令（自动处理 WSL/Linux 差异）"""
+    return run_cmd(
+        ["wsl", "--", "bash", "-c", f"{HERMES_BIN} {cmd}"],
+        timeout=timeout,
     )
 
 
@@ -41,7 +41,7 @@ def _get_hermes_profile() -> str:
         return mapped
     # 用户不在映射中（如 lixin），尝试读取 active_profile
     try:
-        r = subprocess.run(
+        r = run_cmd(
             ["wsl", "--", "bash", "-c", "cat $HOME/.hermes/active_profile 2>/dev/null || echo ''"],
             capture_output=True, text=True, timeout=5,
         )
@@ -72,7 +72,7 @@ def _save_weixin_account_to_wsl(bot_id: str, token: str, base_url: str, user_id:
     }
     try:
         account_json = json.dumps(account_data, ensure_ascii=False, indent=2).replace("'", "'\\''")
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              f"mkdir -p ~/.hermes/weixin/accounts && cat > ~/.hermes/weixin/accounts/{bot_id}.json << 'HERMES_EOF'\n{account_json}\nHERMES_EOF"],
             capture_output=True, text=True, timeout=10,
@@ -96,12 +96,12 @@ def _save_weixin_account_to_wsl(bot_id: str, token: str, base_url: str, user_id:
     env_content = "\n".join(env_lines)
     try:
         # ★ 先用 sed 删除旧的 WEIXIN_ 行（避免追加导致重复）
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              f"sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d' ~/.hermes/profiles/{profile}/.env"],
             capture_output=True, text=True, timeout=10,
         )
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              f"cat >> ~/.hermes/profiles/{profile}/.env << 'HERMES_ENV_EOF'\n{env_content}\nHERMES_ENV_EOF"],
             capture_output=True, text=True, timeout=10,
@@ -122,7 +122,7 @@ def _restart_hermes_gateway(profile: str = None):
 
     # 1. 杀掉所有 hermes gateway 进程（切换用户时需要停掉旧的）
     try:
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              "tmux kill-session -t hermes_lizhen 2>/dev/null; "
              "tmux kill-session -t hermes_lixin 2>/dev/null; "
@@ -136,11 +136,11 @@ def _restart_hermes_gateway(profile: str = None):
 
     # 2. 用 tmux 后台启动 hermes gateway run --profile {profile}
     try:
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              f"tmux new-session -d -s hermes_{profile} "
-             f"'/home/lizhen/hermes-agent/.venv/bin/python -m hermes_cli.main --profile {profile} gateway run --replace'"],
-            capture_output=True, text=True, timeout=15,
+             f"'{HERMES_PYTHON} -m hermes_cli.main --profile {profile} gateway run --replace'"],
+            timeout=15,
         )
         print(f"[gateway] Started hermes gateway run --profile {profile} via tmux")
     except Exception as e:
@@ -340,7 +340,7 @@ def switch_user(user_id: str):
         profile = _get_hermes_profile()
         # 更新 active_profile
         try:
-            subprocess.run(
+            run_cmd(
                 ["wsl", "--", "bash", "-c",
                  f"mkdir -p $HOME/.hermes && echo '{profile}' > $HOME/.hermes/active_profile"],
                 capture_output=True, timeout=5,
@@ -524,7 +524,7 @@ def _init_ilink_state_from_hermes():
             profile = _get_hermes_profile()
             env_path = f"$HOME/.hermes/profiles/{profile}/.env" if profile else "$HOME/.hermes/.env"
             try:
-                r_env = subprocess.run(
+                r_env = run_cmd(
                     ["wsl", "--", "bash", "-c", f"cat {env_path}"],
                     capture_output=True, text=True, timeout=5,
                 )
@@ -554,13 +554,13 @@ def _init_ilink_state_from_hermes():
             # 3b. 如果 .env 也没有凭证 → 从 weixin/accounts/ 读取（兼容 iLink API 流程）
             if not _ilink_state.get("bot_token"):
                 try:
-                    r_ls = subprocess.run(
+                    r_ls = run_cmd(
                         ["wsl", "--", "bash", "-c", f"ls {_get_wsl_accounts_dir()}/"],
                         capture_output=True, text=True, timeout=5,
                     )
                     for f in r_ls.stdout.strip().split():
                         if f.endswith(".json") and "context-tokens" not in f and "sync" not in f:
-                            r1 = subprocess.run(
+                            r1 = run_cmd(
                                 ["wsl", "--", "bash", "-c", f"cat {_get_wsl_accounts_dir()}/" + f],
                                 capture_output=True, text=True, timeout=5,
                             )
@@ -579,14 +579,14 @@ def _init_ilink_state_from_hermes():
             # 3c. 从 WSL sync 文件读取 get_updates_buf
             if not _ilink_state.get("get_updates_buf"):
                 try:
-                    r_ls2 = subprocess.run(
+                    r_ls2 = run_cmd(
                         ["wsl", "--", "bash", "-c", f"ls {_get_wsl_accounts_dir()}/"],
                         capture_output=True, text=True, timeout=5,
                     )
                     for f in r_ls2.stdout.strip().split():
                         if f.endswith(".json") and "context-tokens" not in f and "sync" not in f:
                             sync_json_name = f.replace(".json", ".sync.json")
-                            r3 = subprocess.run(
+                            r3 = run_cmd(
                                 ["wsl", "--", "bash", "-c", f"cat {_get_wsl_accounts_dir()}/" + sync_json_name],
                                 capture_output=True, text=True, timeout=5,
                             )
@@ -600,14 +600,14 @@ def _init_ilink_state_from_hermes():
         # 4. 无论本地是否有凭证，都从 WSL context-tokens.json 读取最新的 token（Hermes 可能已更新）
         if not _ilink_state.get("context_tokens"):
             try:
-                r_ls3 = subprocess.run(
+                r_ls3 = run_cmd(
                     ["wsl", "--", "bash", "-c", f"ls {_get_wsl_accounts_dir()}/"],
                     capture_output=True, text=True, timeout=5,
                 )
                 for f in r_ls3.stdout.strip().split():
                     if f.endswith(".json") and "context-tokens" not in f and "sync" not in f:
                         ctx_tokens_name = f.replace(".json", ".context-tokens.json")
-                        r4 = subprocess.run(
+                        r4 = run_cmd(
                             ["wsl", "--", "bash", "-c", f"cat {_get_wsl_accounts_dir()}/" + ctx_tokens_name],
                             capture_output=True, text=True, timeout=5,
                         )
@@ -645,7 +645,7 @@ def _refresh_context_token_from_wsl() -> tuple:
     """
     try:
         bot_id = _ilink_state.get("bot_id", "")
-        r_ls = subprocess.run(
+        r_ls = run_cmd(
             ["wsl", "--", "bash", "-c", f"ls {_get_wsl_accounts_dir()}/"],
             capture_output=True, text=True, timeout=5,
         )
@@ -657,7 +657,7 @@ def _refresh_context_token_from_wsl() -> tuple:
         candidates.sort(key=lambda x: 0 if bot_id and bot_id in x else 1)
         for f in candidates:
             ctx_file = f.replace(".json", ".context-tokens.json")
-            r = subprocess.run(
+            r = run_cmd(
                 ["wsl", "--", "bash", "-c", f"cat {_get_wsl_accounts_dir()}/" + ctx_file],
                 capture_output=True, text=True, timeout=5,
             )
@@ -684,7 +684,7 @@ def _write_context_token_to_wsl(uid: str, ctx_token: str):
         accounts_dir = _get_wsl_accounts_dir()
         ctx_file = f"{bot_id}.context-tokens.json"
         # 读取现有文件（可能包含多个用户的 token）
-        r = subprocess.run(
+        r = run_cmd(
             ["wsl", "--", "bash", "-c", f"cat {accounts_dir}/{ctx_file}"],
             capture_output=True, text=True, timeout=5,
         )
@@ -697,7 +697,7 @@ def _write_context_token_to_wsl(uid: str, ctx_token: str):
         existing[uid] = ctx_token
         # 写回
         content = json.dumps(existing, ensure_ascii=False).replace("'", "'\\''")
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              f"cat > {accounts_dir}/{ctx_file} << 'CTX_EOF'\n{content}\nCTX_EOF"],
             capture_output=True, text=True, timeout=5,
@@ -1042,7 +1042,7 @@ async def hermes_setup_ws(websocket: WebSocket):
     # 同时只允许一个 setup 进程
     # ★ 先杀掉所有旧的 setup 进程（包括 WebSocket 异常断开导致的孤儿进程）
     try:
-        subprocess.run(
+        run_cmd(
             ["wsl", "--", "bash", "-c",
              "kill -9 $(pgrep -f 'hermes gateway setup') 2>/dev/null; kill -9 $(pgrep -f 'script -qf /dev/null') 2>/dev/null; echo 'cleaned'"],
             capture_output=True, timeout=5
@@ -1190,7 +1190,7 @@ async def hermes_setup_ws(websocket: WebSocket):
             profile = _get_hermes_profile()
             env_path = f"$HOME/.hermes/profiles/{profile}/.env" if profile else "$HOME/.hermes/.env"
             try:
-                r_env = subprocess.run(
+                r_env = run_cmd(
                     ["wsl", "--", "bash", "-c", f"cat {env_path}"],
                     capture_output=True, text=True, timeout=5,
                 )
@@ -1220,13 +1220,13 @@ async def hermes_setup_ws(websocket: WebSocket):
             # 2. 如果 .env 没有凭证，尝试从 weixin/accounts/ 读取（兼容 iLink API 流程）
             if not bot_token:
                 try:
-                    r_ls = subprocess.run(
+                    r_ls = run_cmd(
                         ["wsl", "--", "bash", "-c", f"ls {_get_wsl_accounts_dir()}/"],
                         capture_output=True, text=True, timeout=5,
                     )
                     for f in r_ls.stdout.strip().split():
                         if f.endswith(".json") and "context-tokens" not in f and "sync" not in f:
-                            r1 = subprocess.run(
+                            r1 = run_cmd(
                                 ["wsl", "--", "bash", "-c", f"cat {_get_wsl_accounts_dir()}/" + f],
                                 capture_output=True, text=True, timeout=5,
                             )
@@ -1258,7 +1258,7 @@ async def hermes_setup_ws(websocket: WebSocket):
             # 4. 更新 active_profile + 重启 Hermes gateway（使用当前用户的 profile）
             profile = _get_hermes_profile()
             try:
-                subprocess.run(
+                run_cmd(
                     ["wsl", "--", "bash", "-c",
                      f"mkdir -p $HOME/.hermes && echo '{profile}' > $HOME/.hermes/active_profile"],
                     capture_output=True, timeout=5,
