@@ -27,7 +27,7 @@ HERMES_BASE = "http://127.0.0.1:8642"
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
 
 # ─── OnlyOffice Document Server 配置 ───
-ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://localhost:8090")
+ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://172.26.141.176:8088")
 # 后端自身的可达地址（OnlyOffice 需要回调此地址下载/保存文件）
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://172.17.0.1:8000")
 # JWT 密钥（须与 Document Server 的 JWT_SECRET 一致）

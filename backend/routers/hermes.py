@@ -158,8 +158,9 @@ def _build_system_prompt(meta: dict) -> str:
     """
     parts = []
 
-    # 1. 工作区上下文（文件列表 + 全部文件内容）
+    # 1. 工作区上下文（文件列表 + 文件内容）
     ws = meta.get("workspace")
+    referenced_docs = meta.get("referencedDocs", [])
     if ws:
         parts.append(f"## 当前工作区：{ws}")
         tree = _list_workspace_tree(ws)
@@ -170,23 +171,48 @@ def _build_system_prompt(meta: dict) -> str:
                 parts.append(f"... 共 {len(tree)} 个文件")
         parts.append("")
 
-        # ★ 注入工作区所有文本文件的内容（避免 Hermes 需要自己读取文件）
-        #    Hermes 运行在 WSL 中，无法直接访问 Windows 工作区路径，
-        #    因此必须在此处预注入文件内容，Hermes 才能回答关于文件内容的问题。
-        file_contents = _collect_workspace_file_contents(ws)
-        if file_contents:
-            parts.append("### 工作区文件内容")
-            parts.append("以下是当前工作区中所有文本文件的内容，你可以直接引用这些内容回答用户问题，无需再去读取文件：")
+        # ★ 文件内容注入：referencedDocs 优先，有值时只注入引用文件；无值时才注入全部
+        if referenced_docs:
+            parts.append("### 工作区文件内容（用户引用）")
+            parts.append("以下是用户引用的文件内容，请直接引用这些内容回答用户问题：")
             parts.append("")
-            for fc in file_contents:
-                parts.append(f"#### 文件：{fc['path']}")
-                parts.append(f"```")
-                parts.append(fc["content"])
-                parts.append("```")
-                parts.append("")
+            for ref_path in referenced_docs:
+                full_path = WORKSPACES_ROOT / ws / ref_path
+                if full_path.exists():
+                    ext = full_path.suffix.lstrip(".").lower()
+                    if ext == "pdf":
+                        content = _load_pdf_text(full_path)
+                    else:
+                        try:
+                            content = full_path.read_text(encoding="utf-8")
+                        except (UnicodeDecodeError, PermissionError):
+                            content = ""
+                    if len(content) > 5000:
+                        content = content[:5000] + "\n... (内容过长已截断)"
+                    parts.append(f"#### 文件：{ref_path}")
+                    parts.append("```")
+                    parts.append(content or "（该文件内容为空或无法提取文本）")
+                    parts.append("```")
+                    parts.append("")
+                else:
+                    parts.append(f"- {ref_path}（文件不存在）")
+                    parts.append("")
         else:
-            parts.append("（当前工作区没有文本文件）")
-            parts.append("")
+            # 无引用文件时，注入工作区所有文本文件的内容
+            file_contents = _collect_workspace_file_contents(ws)
+            if file_contents:
+                parts.append("### 工作区文件内容")
+                parts.append("以下是当前工作区中所有文本文件的内容，你可以直接引用这些内容回答用户问题，无需再去读取文件：")
+                parts.append("")
+                for fc in file_contents:
+                    parts.append(f"#### 文件：{fc['path']}")
+                    parts.append(f"```")
+                    parts.append(fc["content"])
+                    parts.append("```")
+                    parts.append("")
+            else:
+                parts.append("（当前工作区没有文本文件）")
+                parts.append("")
 
     # 2. 可用 Skill 注入
     skill_ids = meta.get("skills", [])
@@ -248,33 +274,15 @@ def _build_system_prompt(meta: dict) -> str:
                 parts.append("... (内容过长已截断)")
             parts.append("")
 
-    # 5. 用户引用的文件（由前端 @ 引用或右键引用指定）
+    # 5. 用户引用的文件提示（内容已在第 1 部分注入，此处仅作强调）
     referenced_docs = meta.get("referencedDocs", [])
     if referenced_docs and ws:
         parts.append("## 用户引用的文件")
-        parts.append("用户特别引用了以下文件，请在回答时重点关注这些文件的内容：")
+        parts.append("用户特别引用了以下文件，请在回答时重点关注：")
         parts.append("")
         for ref_path in referenced_docs:
-            full_path = WORKSPACES_ROOT / ws / ref_path
-            if full_path.exists():
-                ext = full_path.suffix.lstrip(".").lower()
-                if ext == "pdf":
-                    content = _load_pdf_text(full_path)
-                else:
-                    content = _load_text(full_path)
-                parts.append(f"### 文件：{ref_path}")
-                parts.append("```")
-                if content:
-                    parts.append(content[:5000])
-                    if len(content) > 5000:
-                        parts.append("... (内容过长已截断)")
-                else:
-                    parts.append("（该文件内容为空或无法提取文本）")
-                parts.append("```")
-                parts.append("")
-            else:
-                parts.append(f"- {ref_path}（文件不存在）")
-                parts.append("")
+            parts.append(f"- {ref_path}")
+        parts.append("")
 
     if not parts:
         return ""

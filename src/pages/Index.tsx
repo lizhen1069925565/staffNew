@@ -114,15 +114,16 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
   const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
   const [chatExtras, setChatExtras] = useState<string[]>([]);
-  // 切换工作空间时清除引用
+  // 切换工作空间时：清空所有会话引用 + 自动新建干净会话（避免历史消息中旧文件内容污染回答）
   const isFirstWs = useRef(true);
   useEffect(() => {
     if (isFirstWs.current) {
       isFirstWs.current = false;
       return;
     }
-    conv.setConversationReferencedDocs([]);
+    conv.clearAllReferencedDocs();
     setChatExtras([]);
+    conv.newConversation();
   }, [currentWs]);
   const streamingAbortRef = useRef<AbortController | null>(null);
   const abortedRef = useRef(false); // 标记用户是否已手动终止
@@ -412,11 +413,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userCitations = citations;
     const lockedConvId = conv.activeId; // ★ 锁定当前会话 ID，防止回答期间切换导致消息错位
-    // 合并当前打开的文件到引用列表
+    // 只使用用户手动指定的引用，不再自动合并当前打开的文件
     const allRefs = [...(referencedDocs ?? [])];
-    if (activeDoc?.workspacePath && !allRefs.includes(activeDoc.workspacePath)) {
-      allRefs.unshift(activeDoc.workspacePath);
-    }
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       role: "user",
@@ -995,7 +993,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   activeDoc={activeDoc?.name ?? "无文档"}
                   conversations={conv.conversations}
                   activeConversationId={conv.activeId}
-                  onSelectConversation={conv.setActiveId}
+                  onSelectConversation={(id) => {
+                    setChatExtras([]);
+                    conv.setActiveId(id);
+                  }}
                   onNewConversation={conv.newConversation}
                   onRenameConversation={conv.renameConversation}
                   onDeleteConversation={conv.deleteConversation}

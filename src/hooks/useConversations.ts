@@ -103,6 +103,7 @@ function load(): Conversation[] {
     messages: [],
     createdAt: Date.now(),
     updatedAt: Date.now(),
+    referencedDocs: [],
   };
   return [seed];
 }
@@ -309,6 +310,7 @@ export function useConversations() {
       createdAt: Date.now(),
       updatedAt: Date.now(),
       platform: "V-Staffl",
+      referencedDocs: [],
     };
     setLocalConversations((prev) => [c, ...prev]);
     setActiveId(c.id);
@@ -334,7 +336,7 @@ export function useConversations() {
       setHermesConversations((prev) => prev.filter((c) => c.id !== id));
       if (id === activeIdRef.current) setActiveId(localConvsRef.current[0]?.id ?? hermesConvsRef.current.find((c) => c.id !== id)?.id ?? "");
       if (localConvsRef.current.length === 0 && hermesConvsRef.current.filter((c) => c.id !== id).length === 0) {
-        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
+        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl", referencedDocs: [] };
         setActiveId(fresh.id);
         setLocalConversations([fresh]);
       }
@@ -344,7 +346,7 @@ export function useConversations() {
         const next = prev.filter((c) => c.id !== id);
         if (id === activeIdRef.current) setActiveId(next[0]?.id ?? hermesConvsRef.current[0]?.id ?? "");
         if (next.length === 0 && hermesConvsRef.current.length === 0) {
-          const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
+          const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl", referencedDocs: [] };
           setActiveId(fresh.id);
           return [fresh];
         }
@@ -382,7 +384,7 @@ export function useConversations() {
         setActiveId(next[0]?.id ?? hermesConvsRef.current[0]?.id ?? "");
       }
       if (next.length === 0 && hermesConvsRef.current.filter((c) => !idSet.has(c.id)).length === 0) {
-        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl" };
+        const fresh: Conversation = { id: `c-${Date.now()}`, title: "新对话", messages: [], createdAt: Date.now(), updatedAt: Date.now(), platform: "V-Staffl", referencedDocs: [] };
         setActiveId(fresh.id);
         return [fresh];
       }
@@ -469,12 +471,21 @@ export function useConversations() {
   const setConversationReferencedDocs = useCallback((docs: string[]) => {
     const currentActiveId = activeIdRef.current;
     const currentConv = [...localConvsRef.current, ...hermesConvsRef.current].find((c) => c.id === currentActiveId);
+    if (!currentConv) return;
     const isHermes = currentConv?.hermesSessionId;
+    // 内容相同时不更新，避免触发无意义重渲染导致引用标签闪烁
+    if (JSON.stringify(currentConv.referencedDocs) === JSON.stringify(docs)) return;
     if (isHermes) {
       setHermesConversations((prev) => prev.map((c) => c.id === currentActiveId ? { ...c, referencedDocs: docs } : c));
     } else {
       setLocalConversations((prev) => prev.map((c) => c.id === currentActiveId ? { ...c, referencedDocs: docs } : c));
     }
+  }, []);
+
+  // 清空所有会话的引用文件（切换工作空间时使用）
+  const clearAllReferencedDocs = useCallback(() => {
+    setLocalConversations((prev) => prev.map((c) => ({ ...c, referencedDocs: [] })));
+    setHermesConversations((prev) => prev.map((c) => ({ ...c, referencedDocs: [] })));
   }, []);
 
   return {
@@ -493,5 +504,6 @@ export function useConversations() {
     loadHermesMessages,
     syncHermesSessions,
     setConversationReferencedDocs,
+    clearAllReferencedDocs,
   };
 }

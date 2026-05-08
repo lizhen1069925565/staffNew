@@ -48,15 +48,19 @@ interface RowProps {
   editingId: string | null;
   setEditingId: (id: string | null) => void;
   expandedIds: Set<string>;
+  selectedIds: Set<string>;
+  onToggleSelect: (id: string) => void;
+  onClearSelect: () => void;
 }
 
 function NodeRow(props: RowProps) {
-  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, onAddToChat, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds } = props;
+  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, onAddToChat, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds, selectedIds, onToggleSelect, onClearSelect } = props;
   const open = expanded;
   const [draft, setDraft] = useState(node.name);
   const isFolder = node.type === "folder";
   const isActive = node.id === activeId;
   const isEditing = editingId === node.id;
+  const isSelected = selectedIds.has(node.id);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -90,14 +94,25 @@ function NodeRow(props: RowProps) {
   return (
     <>
       <div
-        onClick={() => { if (isEditing) return; isFolder ? onToggleExpand(node.id) : onOpen(node); }}
+        onClick={(e) => {
+          if (isEditing) return;
+          if ((e.ctrlKey || e.metaKey) && !isFolder) {
+            e.stopPropagation();
+            onToggleSelect(node.id);
+            return;
+          }
+          onClearSelect();
+          isFolder ? onToggleExpand(node.id) : onOpen(node);
+        }}
         onContextMenu={handleContext}
         style={{ paddingLeft: 8 + depth * 12 }}
         className={cn(
           "group relative flex items-center gap-1.5 h-7 pr-2 rounded-md text-sm cursor-pointer transition-colors",
           isActive
             ? "bg-[hsl(var(--accent))] text-foreground"
-            : "hover:bg-[hsl(var(--surface-2))] text-foreground",
+            : isSelected
+              ? "bg-primary/10 text-foreground ring-1 ring-primary/30"
+              : "hover:bg-[hsl(var(--surface-2))] text-foreground",
         )}
       >
         {isFolder ? (
@@ -194,6 +209,7 @@ function NodeRow(props: RowProps) {
           menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
           editingId={editingId} setEditingId={setEditingId}
           expandedIds={expandedIds}
+          selectedIds={selectedIds} onToggleSelect={onToggleSelect} onClearSelect={onClearSelect}
         />
       ))}
     </>
@@ -441,6 +457,8 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
   const [manualDirPath, setManualDirPath] = useState("");
   const [opening, setOpening] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  // ★ Ctrl 多选引用
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // 文件夹展开状态：持久化在 DocTree 层面，不随 tree prop 刷新而重置
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(collectFolderIds(tree)));
@@ -483,6 +501,15 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
       return next;
     });
   }, []);
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  const clearSelect = useCallback(() => setSelectedIds(new Set()), []);
   const dragDepth = useRef(0);
 
   const handleOpenDir = async () => {
@@ -851,9 +878,45 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
             menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
             editingId={editingId} setEditingId={setEditingId}
             expandedIds={expandedIds}
+            selectedIds={selectedIds} onToggleSelect={toggleSelect} onClearSelect={clearSelect}
           />
         ))}
       </div>
+
+      {/* ★ Ctrl 多选：批量引用操作栏 */}
+      {selectedIds.size > 0 && (
+        <div className="shrink-0 px-2 py-1.5 border-t border-border bg-[hsl(var(--surface-2))] flex items-center justify-between gap-2">
+          <span className="text-[11px] text-muted-foreground truncate">
+            已选择 <span className="text-foreground font-medium">{selectedIds.size}</span> 个文件
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                const collect = (nodes: DocNode[]): DocNode[] => {
+                  const result: DocNode[] = [];
+                  for (const n of nodes) {
+                    if (selectedIds.has(n.id) && n.type !== "folder") result.push(n);
+                    if (n.children) result.push(...collect(n.children));
+                  }
+                  return result;
+                };
+                const docs = collect(tree);
+                docs.forEach((d) => onAddToChat?.(d));
+                setSelectedIds(new Set());
+              }}
+              className="h-6 px-2 rounded text-[11px] bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1"
+            >
+              <MessageSquare className="w-3 h-3" /> 引用到对话
+            </button>
+            <button
+              onClick={() => setSelectedIds(new Set())}
+              className="h-6 px-2 rounded text-[11px] text-muted-foreground hover:bg-[hsl(var(--surface-3))] flex items-center gap-1"
+            >
+              <X className="w-3 h-3" /> 取消
+            </button>
+          </div>
+        </div>
+      )}
 
       <DirectoryPickerDialog
         open={dirPickerOpen}

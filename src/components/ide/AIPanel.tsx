@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, memo, useCallback } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
 import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile } from "@/lib/api";
@@ -109,54 +109,29 @@ export function AIPanel(props: Props) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [previewAttach, setPreviewAttach] = useState<ChatAttachment | null>(null);
-  const [referencedDocs, setReferencedDocs] = useState<string[]>([]);
+  // 单一数据源：引用文件完全由父组件通过 props 控制，AIPanel 不维护本地缓存
+  const referencedDocs = props.conversationReferencedDocs ?? [];
   const processedExtraCount = useRef(0);
+  // 切换会话时重置 extraReferences 处理计数，避免跨会话污染
+  useEffect(() => {
+    processedExtraCount.current = 0;
+  }, [props.conversationId]);
+  // 处理外部注入的引用（如文件树右键引用）
   useEffect(() => {
     const extras = props.extraReferences ?? [];
     if (extras.length < processedExtraCount.current) {
-      // 外部引用被删除，重置计数
       processedExtraCount.current = extras.length;
     }
     if (extras.length > processedExtraCount.current) {
       const newRefs = extras.slice(processedExtraCount.current);
-      setReferencedDocs((prev) => {
-        const merged = [...prev];
-        for (const ref of newRefs) {
-          if (!merged.includes(ref)) merged.push(ref);
-        }
-        return merged;
-      });
+      const toAdd = newRefs.filter((ref) => !referencedDocs.includes(ref));
+      if (toAdd.length > 0 && props.onReferencedDocsChange) {
+        props.onReferencedDocsChange([...referencedDocs, ...toAdd]);
+      }
       processedExtraCount.current = extras.length;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.extraReferences]);
-  // 自动引用当前打开的文件
-  useEffect(() => {
-    const path = props.activeDocPath;
-    if (path && !referencedDocs.includes(path)) {
-      setReferencedDocs((prev) => [...prev, path]);
-    }
-  }, [props.activeDocPath]);
-  // 切换会话或会话引用变化时恢复引用
-  const prevConvId = useRef<string | undefined>(undefined);
-  const prevConvRefDocs = useRef<string[] | undefined>(undefined);
-  useEffect(() => {
-    const cid = props.conversationId;
-    const saved = props.conversationReferencedDocs ?? [];
-    const cidChanged = cid !== prevConvId.current;
-    const docsChanged = JSON.stringify(saved) !== JSON.stringify(prevConvRefDocs.current);
-    if (cidChanged || docsChanged) {
-      prevConvId.current = cid;
-      prevConvRefDocs.current = saved;
-      setReferencedDocs(saved);
-      processedExtraCount.current = 0;
-    }
-  }, [props.conversationId, props.conversationReferencedDocs]);
-  // 引用变化时保存到会话
-  useEffect(() => {
-    if (props.onReferencedDocsChange) {
-      props.onReferencedDocsChange(referencedDocs);
-    }
-  }, [referencedDocs]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -424,7 +399,9 @@ export function AIPanel(props: Props) {
   const insertAtMention = (tab: OpenTab) => {
     const doc = findDocInTree(props.tree ?? [], tab.id);
     const path = doc?.workspacePath ?? doc?.name ?? tab.name;
-    setReferencedDocs((prev) => (prev.includes(path) ? prev : [...prev, path]));
+    if (!referencedDocs.includes(path) && props.onReferencedDocsChange) {
+      props.onReferencedDocsChange([...referencedDocs, path]);
+    }
     setInput((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}@${doc?.name ?? tab.name} `);
     setTimeout(() => textareaRef.current?.focus(), 0);
   };
@@ -825,7 +802,8 @@ export function AIPanel(props: Props) {
               <div className="flex flex-wrap gap-1">
                 {referencedDocs.map((path, i) => (
                   <ReferenceTag key={`ref-${i}`} path={path} onRemove={() => {
-                    setReferencedDocs((prev) => prev.filter((_, idx) => idx !== i));
+                    const next = referencedDocs.filter((_, idx) => idx !== i);
+                    props.onReferencedDocsChange?.(next);
                     props.onRemoveExtraReference?.(path);
                   }} />
                 ))}
