@@ -309,6 +309,54 @@ def _build_system_prompt(meta: dict) -> str:
             f"- 如果用户询问「有哪些文件」「工作目录在哪」「当前路径」等问题，"
             f"  只回答 {ws_root} 下的内容。\n"
         )
+    # 6. Skill 生成提示：告诉 AI 可以为用户创建新 skill，并输出标准格式
+    parts.append("## Skill 生成规则")
+    parts.append("如果你判断用户需要一个新的 Skill（例如用户说'帮我写一个 skill 做 X'、'创建一个技能'等），")
+    parts.append("请在回复末尾输出完整的 SKILL.md 内容，格式如下：")
+    parts.append("")
+    parts.append("```markdown")
+    parts.append("---")
+    parts.append("name: skill名称")
+    parts.append("description: 一句话描述这个 skill 的作用")
+    parts.append("trigger: 触发词（可选，用户输入 /触发词 时自动调用）")
+    parts.append("version: 0.1.0")
+    parts.append("---")
+    parts.append("")
+    parts.append("# Skill 名称")
+    parts.append("")
+    parts.append("## 何时使用")
+    parts.append("当用户需要 ... 时，启用本 Skill。")
+    parts.append("")
+    parts.append("## 步骤")
+    parts.append("1. ...")
+    parts.append("2. ...")
+    parts.append("```")
+    parts.append("")
+    parts.append("前端会自动识别该格式并提供'保存为 Skill'按钮给用户确认。")
+    parts.append("")
+
+    system_prompt = "你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：\n\n"
+    system_prompt += "\n".join(parts)
+    # 路径约束：明确限定工作区根目录，防止 Hermes 去查自己的工作目录
+    ws = meta.get("workspace")
+    if ws:
+        ws_root = str(WORKSPACES_ROOT / ws).replace("\\", "/")
+        data_root = str(BASE_DIR).replace("\\", "/")
+        system_prompt += (
+            f"\n\n## ⚠️ 路径与文件查询约束（严格遵守）\n"
+            f"- 用户当前选择的工作区是：{ws}\n"
+            f"- 工作区根目录是：{ws_root}\n"
+            f"- 工作区所有文件的内容已经在上方的「工作区文件内容」部分完整注入，"
+            f"  回答关于文件内容的问题时，直接引用上方已注入的内容即可，"
+            f"  禁止使用 read_file、search 等文件系统工具去查找文件。\n"
+            f"- 如果用户提及的文件不在上方注入的文件列表中，"
+            f"  说明该文件不存在于当前工作区，不要去其他目录搜索。\n"
+            f"- backend 数据总目录是：{data_root}\n"
+            f"- 禁止查询或操作你自身（Hermes Agent）的运行目录、系统临时目录（如 /tmp）、"
+            f"  或其他任何不在上述工作区根目录下的路径。\n"
+            f"- 如果用户询问「有哪些文件」「工作目录在哪」「当前路径」等问题，"
+            f"  只回答 {ws_root} 下的内容。\n"
+        )
     system_prompt += "\n\n请根据以上信息，结合用户输入，自主判断是否需要调用 Skill 或 Tool。如果不需要，直接回答用户问题即可。"
     return system_prompt
 

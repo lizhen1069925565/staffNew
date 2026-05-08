@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
 import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, User } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile } from "@/lib/api";
+import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile, createSkill } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
+import type { Skill } from "@/lib/agentConfig";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,65 @@ function formatFileSize(bytes?: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/* ─── 辅助：检测 AI 是否表达了生成 skill 的意图 ─── */
+function detectSkillIntent(text: string): boolean {
+  const intentPatterns = [
+    /帮[你您]?写[了出个]*[了一个个]*\s*(?:skill|技能)/i,
+    /帮[你您]?生[成成了]*[了一个个]*\s*(?:skill|技能)/i,
+    /为[你您]?写[了出个]*[了一个个]*\s*(?:skill|技能)/i,
+    /为[你您]?生[成成了]*[了一个个]*\s*(?:skill|技能)/i,
+    /给[你您]?写[了出个]*[了一个个]*\s*(?:skill|技能)/i,
+    /给[你您]?生[成成了]*[了一个个]*\s*(?:skill|技能)/i,
+    /这[个是]*\s*(?:skill|技能)[是为给]?[你您]?/i,
+    /以下[是这个]*\s*(?:skill|技能)/i,
+    /(?:skill|技能)\s*已?[生成写成创建]*[好了]*[完了]*/i,
+    /(?:skill|技能)\s*(?:定义|内容|说明|描述)/i,
+    /(?:创建|新建|新增)[了出个]*[了一个个]*\s*(?:skill|技能)/i,
+    /(?:这是|以下是)[我为给]?[你您]?[创建生成写]*[了]*\s*(?:skill|技能)/i,
+  ];
+  return intentPatterns.some((p) => p.test(text));
+}
+
+/* ─── 辅助：从消息内容中提取 SKILL.md ─── */
+function extractSkillMd(text: string): { frontmatter: Record<string, string>; body: string; raw: string } | null {
+  let source = text;
+
+  // 1. 如果 AI 把 SKILL.md 包在 markdown code block 里，先提取 code block 内容
+  //    支持 ```markdown、```yaml、``` 等标记
+  const codeBlockPattern = new RegExp("```(?:markdown|yaml|md)?\\n([\\s\\S]*?)```");
+  const codeBlockMatch = text.match(codeBlockPattern);
+  if (codeBlockMatch) {
+    source = codeBlockMatch[1];
+  }
+
+  // 2. 匹配 frontmatter：---
+  //    key: value
+  //    ---
+  const fmPattern = new RegExp("(?:^|\\n)\\s*---\\s*\\n([\\s\\S]*?)\\n\\s*---\\s*(?:\\n|$)");
+  const fmMatch = source.match(fmPattern);
+  if (!fmMatch) return null;
+
+  const rawFrontmatter = fmMatch[1].trim();
+  const bodyStart = source.indexOf(fmMatch[0]) + fmMatch[0].length;
+  const body = source.slice(bodyStart).trim();
+  const raw = fmMatch[0].trim() + "\n\n" + body;
+
+  const frontmatter: Record<string, string> = {};
+  for (const line of rawFrontmatter.split("\n")) {
+    const idx = line.indexOf(":");
+    if (idx > 0) {
+      const key = line.slice(0, idx).trim();
+      const value = line.slice(idx + 1).trim();
+      if (key && value) frontmatter[key] = value;
+    }
+  }
+  // 支持 name、title、skill_name 等字段作为 skill 名称
+  const name = frontmatter.name || frontmatter.title || frontmatter.skill_name;
+  if (!name) return null;
+  if (!frontmatter.name) frontmatter.name = name;
+  return { frontmatter, body, raw };
 }
 
 interface Props {
@@ -91,6 +151,10 @@ interface Props {
   onReferencedDocsChange?: (docs: string[]) => void;
   /** 删除引用时回调，同步清理外部注入状态 */
   onRemoveExtraReference?: (path: string) => void;
+  /** Skill 创建/修改后刷新列表 */
+  onRefreshSkills?: () => void;
+  /** 当前已有的 skill 列表（用于保存时去重判断） */
+  skills?: Skill[];
 }
 
 function findDocInTree(nodes: DocNode[], id: string): DocNode | undefined {
@@ -715,6 +779,12 @@ export function AIPanel(props: Props) {
                     setTimeout(() => textareaRef.current?.focus(), 0);
                   }
                 }}
+                onSkillSaved={props.onRefreshSkills}
+                existingSkills={props.skills}
+                onRequestSkillFormat={() => {
+                  setInput("请用标准 SKILL.md 格式重新输出刚才的 skill（包含 YAML frontmatter 和 markdown 正文）");
+                  setTimeout(() => textareaRef.current?.focus(), 0);
+                }}
               />
             ))}
             {(props.streamingContent || props.streamingReasoning) && (
@@ -1007,12 +1077,18 @@ const ChatBubble = memo(({
   onPreviewAttach,
   onRegenerate,
   onEdit,
+  onSkillSaved,
+  onRequestSkillFormat,
+  existingSkills,
 }: {
   msg: ChatMessage;
   onApply: (s: string) => void;
   onPreviewAttach: (a: ChatAttachment) => void;
   onRegenerate?: (id: string) => void;
   onEdit?: (id: string) => void;
+  onSkillSaved?: () => void;
+  onRequestSkillFormat?: () => void;
+  existingSkills?: Skill[];
 }) => {
   const isUser = msg.role === "user";
   const isMeta = msg.role === "system" || msg.role === "tool" || msg.role === "thinking";
@@ -1023,6 +1099,37 @@ const ChatBubble = memo(({
   const [feedback, setFeedback] = useState<"up" | "down" | null>(() => {
     try { return (localStorage.getItem(FB_KEY) as "up" | "down" | null) ?? null; } catch { return null; }
   });
+  const [savingSkill, setSavingSkill] = useState(false);
+  const [skillSaved, setSkillSaved] = useState(false);
+  const skillMd = !isUser ? extractSkillMd(msg.content) : null;
+  const skillIntent = !isUser ? detectSkillIntent(msg.content) : false;
+
+  const handleSaveSkill = async () => {
+    if (!skillMd || skillSaved) return;
+    const dup = existingSkills?.find((s) => s.name === skillMd.frontmatter.name);
+    if (dup) {
+      toast({ title: `Skill「${skillMd.frontmatter.name}」已存在`, description: "同名 skill 已保存，请勿重复创建" });
+      setSkillSaved(true);
+      return;
+    }
+    setSavingSkill(true);
+    try {
+      await createSkill({
+        name: skillMd.frontmatter.name,
+        description: skillMd.frontmatter.description || "",
+        trigger: skillMd.frontmatter.trigger || undefined,
+        instructions: skillMd.body,
+        enabled: true,
+      });
+      toast({ title: `Skill「${skillMd.frontmatter.name}」已保存` });
+      setSkillSaved(true);
+      onSkillSaved?.();
+    } catch (e) {
+      toast({ title: "保存失败", description: String(e), variant: "destructive" });
+    } finally {
+      setSavingSkill(false);
+    }
+  };
 
   const setFb = (v: "up" | "down") => {
     const next = feedback === v ? null : v;
@@ -1183,6 +1290,27 @@ const ChatBubble = memo(({
           </div>
         )}
       </div>
+      {skillMd && !skillSaved && (
+        <button
+          onClick={handleSaveSkill}
+          disabled={savingSkill}
+          className="mt-1 h-6 px-2 text-[11px] rounded-md bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50 flex items-center gap-1 transition-colors"
+          title={`保存 Skill「${skillMd.frontmatter.name}」到后端`}
+        >
+          <Sparkles className="w-3 h-3" />
+          {savingSkill ? "保存中..." : `保存为 Skill：${skillMd.frontmatter.name}`}
+        </button>
+      )}
+      {/* {skillIntent && !skillMd && onRequestSkillFormat && (
+        <button
+          onClick={onRequestSkillFormat}
+          className="mt-1 h-6 px-2 text-[11px] rounded-md bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 flex items-center gap-1 transition-colors"
+          title="AI 似乎生成了 skill，但格式不标准，点击让 AI 重新输出标准格式"
+        >
+          <Sparkles className="w-3 h-3" />
+          格式不标准，点击重新生成
+        </button>
+      )} */}
       <span className="text-[10px] text-subtle mt-0.5 px-1">{msg.time}</span>
     </div>
     </div>

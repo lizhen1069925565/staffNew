@@ -165,7 +165,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   }, []);
 
   // ★ 从后端加载 Skills 并合并到 agentConfig（解决新设备 localStorage 为空的问题）
-  useEffect(() => {
+  const refreshSkills = useCallback(() => {
     fetchSkills()
       .then((remoteSkills) => {
         if (!remoteSkills || remoteSkills.length === 0) return;
@@ -189,6 +189,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         });
       })
       .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
+  }, []);
+
+  useEffect(() => {
+    refreshSkills();
   }, []);
 
   // 从后端加载工作区列表和目录树
@@ -1038,6 +1042,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   conversationReferencedDocs={conv.active?.referencedDocs}
                   onReferencedDocsChange={conv.setConversationReferencedDocs}
                   onRemoveExtraReference={handleRemoveExtraReference}
+                  onRefreshSkills={refreshSkills}
+                  skills={agentConfig.skills}
                 />
               </ResizablePanel>
             </>
