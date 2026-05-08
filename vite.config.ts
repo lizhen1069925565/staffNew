@@ -16,6 +16,12 @@ export default defineConfig(({ mode }) => ({
         target: "http://localhost:8004",
         changeOrigin: true,
       },
+      // 深度研究后端(独立服务,统一在此处配置)
+      "/deepresearch": {
+        target: "http://localhost:8003",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/deepresearch/, ""),
+      },
       "/ws": {
         target: "ws://localhost:8000",
         ws: true,

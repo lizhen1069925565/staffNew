@@ -5,7 +5,8 @@
  * 解析 SSE,逐事件回调 onEvent。
  */
 
-import { getResearchApiBase } from "@/lib/apiBase";
+// 深度研究统一走 Vite 代理 /deepresearch -> http://localhost:8003 (见 vite.config.ts)
+const DEEP_RESEARCH_BASE = "/deepresearch";
 
 export interface DeepResearchEvent {
   type: string;
@@ -44,7 +45,7 @@ export async function deepResearchStream(
 
   let res: Response;
   try {
-    res = await fetch(`${getResearchApiBase()}/v1/chat/completions`, {
+    res = await fetch(`${DEEP_RESEARCH_BASE}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(body),

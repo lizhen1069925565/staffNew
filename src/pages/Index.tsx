@@ -1037,6 +1037,17 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   conversationReferencedDocs={conv.active?.referencedDocs}
                   onReferencedDocsChange={conv.setConversationReferencedDocs}
                   onRemoveExtraReference={handleRemoveExtraReference}
+                  onDeepResearch={(text) => {
+                    import("@/features/deep-research").then(({ runDeepResearch }) => {
+                      runDeepResearch(text, {
+                        conv: { appendMessage: conv.appendMessage, updateMessage: conv.updateMessage },
+                        setBusy: setAgentBusy,
+                        abortRef: { current: null },
+                        session_id: conv.active?.hermesSessionId ?? conv.activeId,
+                        user_id: getCurrentUser() ?? undefined,
+                      });
+                    });
+                  }}
                 />
               </ResizablePanel>
             </>
