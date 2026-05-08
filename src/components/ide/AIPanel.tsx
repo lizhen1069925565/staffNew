@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, memo, useCallback } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, Telescope } from "lucide-react";
+import { DeepResearchView } from "@/features/deep-research";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
