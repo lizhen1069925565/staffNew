@@ -16,7 +16,7 @@ import {
   setApiBase,
   getResearchApiBase,
   setResearchApiBase,
-} from "@/lib/api";
+} from "@/lib/apiBase";
 import { toast } from "sonner";
 import { DeepResearchSettingsSection } from "@/features/deep-research";
 
