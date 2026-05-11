@@ -2,21 +2,12 @@
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
 import httpx
-import os
-from pathlib import Path
 import uuid
 
-from config import DEEP_RESEARCH_BASE
+from config import DEEP_RESEARCH_BASE, DEEP_RESEARCH_WORKSPACES_BASE
 
-# 深度研究在服务器上落盘的工作区根目录。
-# 通过环境变量 DEEP_RESEARCH_WORKSPACES_BASE 配置(应与前端 VITE_DR_WORKSPACE_PATH 一致),
-# 缺省回退到 ./backend/data/workspaces。
-WORKSPACES_BASE = Path(
-    os.environ.get(
-        "DEEP_RESEARCH_WORKSPACES_BASE",
-        str(Path(__file__).resolve().parents[1] / "data" / "workspaces"),
-    )
-)
+# 深度研究在服务器上落盘的工作区根目录（通过环境变量 DEEP_RESEARCH_WORKSPACES_BASE 配置，
+# 缺省为 ./backend/data/workspaces，与前端 VITE_DR_WORKSPACE_PATH 的默认值一致）
 
 router = APIRouter()
 
@@ -44,7 +35,7 @@ async def deep_research_chat(request: Request, body: dict):
         raise HTTPException(422, "user_id 和 session_id 为必填字段")
 
     task_id = uuid.uuid4().hex[:8]
-    workspace = str(WORKSPACES_BASE / user_id / session_id / "DeepResearch" / task_id)
+    workspace = str(DEEP_RESEARCH_WORKSPACES_BASE / user_id / session_id / "DeepResearch" / task_id)
     body["task_id"] = task_id
     body["workspace"] = workspace
 

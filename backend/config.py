@@ -30,6 +30,12 @@ HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
 DEEP_RESEARCH_BASE = os.environ.get(
     "DEEP_RESEARCH_BASE", "http://localhost:8003"
 ).rstrip("/")
+DEEP_RESEARCH_WORKSPACES_BASE = Path(
+    os.environ.get(
+        "DEEP_RESEARCH_WORKSPACES_BASE",
+        str(BASE_DIR / "workspaces"),
+    )
+)
 
 # ─── OnlyOffice Document Server 配置 ───
 ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://localhost:8090")

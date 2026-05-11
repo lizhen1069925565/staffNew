@@ -267,6 +267,7 @@ async def upload_to_workspace(
 @router.get("/api/workspace/tree")
 async def get_workspace_tree(ws: str = DEFAULT_WS):
     """获取工作区目录树"""
+    print(f"获取工作区目录树 get_workspace_tree: {ws}")
     ws_dir = _get_ws_dir(ws)
     tree = _workspace_to_tree(ws_dir, ws)
     return {"tree": tree}
