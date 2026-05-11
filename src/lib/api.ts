@@ -29,10 +29,18 @@ function withUserHeaders(init?: RequestInit, defaultContentType = true): Request
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, withUserHeaders(init));
+  const url = `${API_BASE}${path}`;
+  const method = (init?.method || "GET").toUpperCase();
+  let res: Response;
+  try {
+    res = await fetch(url, withUserHeaders(init));
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new Error(`API 网络错误 [${method} ${url}]: ${msg}`);
+  }
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
-    throw new Error(`API ${res.status}: ${text}`);
+    throw new Error(`API ${res.status} [${method} ${url}]: ${text}`);
   }
   return res.json();
 }
