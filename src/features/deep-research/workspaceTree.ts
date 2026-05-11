@@ -36,7 +36,7 @@ export async function fetchWorkspaceTree(ws?: string): Promise<WorkspaceTreeResu
   if (drPath) {
     // 复用 api.ts 的 request:这里直接 fetch,加 X-User-ID
     const userId = getDeepResearchUserId();
-    const url = `/api/workspace/abs-tree?path=${encodeURIComponent(drPath)}`;
+    const url = `/api/workspace/tree?ws=${encodeURIComponent(drPath)}`;
     const res = await fetch(url, {
       headers: userId ? { "X-User-ID": userId } : undefined,
     });
