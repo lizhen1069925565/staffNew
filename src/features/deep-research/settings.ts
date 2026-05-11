@@ -1,22 +1,20 @@
 /**
  * Deep Research 全局设置(隔离层)
  *
- * 在 localStorage 中读写:
- *   - dr_workspace_path: 深度研究服务器上的工作区根路径(目录)
- *   - dr_user_id:        统一的用户 id(对话 session_id 也基于它)
+ * 仅通过环境变量配置(构建期注入):
+ *   - VITE_DR_WORKSPACE_PATH: 深度研究服务器上的工作区根路径(目录)
+ *                             完整路径为 {VITE_DR_WORKSPACE_PATH}/{VITE_DR_USER_ID}/{sessionId}
+ *   - VITE_DR_USER_ID:        统一的用户 id,作为 user_id / 目录段使用
  *
- * 同时维护"当前最近一次深度研究的 session_id",供左侧文档区订阅。
+ * 当前最近一次深度研究的 session_id 仍保存在 localStorage(dr_last_session_id),
+ * 供左侧文档区订阅刷新。
  */
 
-const KEY_WS_PATH = "dr_workspace_path";
-const KEY_USER_ID = "dr_user_id";
 const KEY_LAST_SESSION = "dr_last_session_id";
 
-/** 环境变量(构建期注入,优先级高于 localStorage) */
 const ENV_WS_PATH = ((import.meta.env.VITE_DR_WORKSPACE_PATH as string | undefined) || "").trim().replace(/\/+$/, "");
 const ENV_USER_ID = ((import.meta.env.VITE_DR_USER_ID as string | undefined) || "").trim();
 
-const EVT_SETTINGS = "dr-settings-changed";
 const EVT_SESSION = "dr-session-changed";
 export const EVT_TREE_REFRESH = "dr-tree-refresh";
 
@@ -28,36 +26,12 @@ export function requestDeepResearchTreeRefresh() {
 }
 
 export function getDeepResearchWorkspacePath(): string {
-  if (ENV_WS_PATH) return ENV_WS_PATH;
-  if (typeof window === "undefined") return "";
-  return window.localStorage.getItem(KEY_WS_PATH)?.replace(/\/+$/, "") ?? "";
-}
-
-export function setDeepResearchWorkspacePath(value: string) {
-  if (ENV_WS_PATH) return; // 环境变量锁定
-  const v = value.trim().replace(/\/+$/, "");
-  if (v) window.localStorage.setItem(KEY_WS_PATH, v);
-  else window.localStorage.removeItem(KEY_WS_PATH);
-  window.dispatchEvent(new Event(EVT_SETTINGS));
+  return ENV_WS_PATH;
 }
 
 export function getDeepResearchUserId(): string {
-  if (ENV_USER_ID) return ENV_USER_ID;
-  if (typeof window === "undefined") return "";
-  return window.localStorage.getItem(KEY_USER_ID) ?? "";
+  return ENV_USER_ID;
 }
-
-export function setDeepResearchUserId(value: string) {
-  if (ENV_USER_ID) return;
-  const v = value.trim();
-  if (v) window.localStorage.setItem(KEY_USER_ID, v);
-  else window.localStorage.removeItem(KEY_USER_ID);
-  window.dispatchEvent(new Event(EVT_SETTINGS));
-}
-
-/** 是否由环境变量锁定(UI 应禁用编辑) */
-export const DR_WS_PATH_LOCKED = Boolean(ENV_WS_PATH);
-export const DR_USER_ID_LOCKED = Boolean(ENV_USER_ID);
 
 export function getActiveDeepResearchSessionId(): string {
   if (typeof window === "undefined") return "";
@@ -74,21 +48,8 @@ export function setActiveDeepResearchSessionId(value: string) {
 import { useEffect, useState, useCallback } from "react";
 
 export function useDeepResearchSettings() {
-  const [wsPath, setWsPath] = useState(getDeepResearchWorkspacePath);
-  const [userId, setUserId] = useState(getDeepResearchUserId);
-  useEffect(() => {
-    const on = () => {
-      setWsPath(getDeepResearchWorkspacePath());
-      setUserId(getDeepResearchUserId());
-    };
-    window.addEventListener(EVT_SETTINGS, on);
-    window.addEventListener("storage", on);
-    return () => {
-      window.removeEventListener(EVT_SETTINGS, on);
-      window.removeEventListener("storage", on);
-    };
-  }, []);
-  return { wsPath, userId };
+  // 环境变量在运行期不会变化,直接返回常量即可。
+  return { wsPath: ENV_WS_PATH, userId: ENV_USER_ID };
 }
 
 export function useActiveDeepResearchSessionId() {
@@ -105,7 +66,6 @@ export function useActiveDeepResearchSessionId() {
   return sid;
 }
 
-/** 给非组件代码使用的订阅工具 */
 export function useDeepResearchTreeKey() {
   const { wsPath, userId } = useDeepResearchSettings();
   const sessionId = useActiveDeepResearchSessionId();

@@ -18,7 +18,7 @@ import {
   setResearchApiBase,
 } from "@/lib/apiBase";
 import { toast } from "sonner";
-import { DeepResearchSettingsSection } from "@/features/deep-research";
+
 
 interface Props {
   open: boolean;
@@ -192,8 +192,6 @@ export function BackendSettingsDialog({ open, onOpenChange }: Props) {
               </div>
             )}
           </div>
-
-          <DeepResearchSettingsSection />
         </div>
 
         <DialogFooter>
