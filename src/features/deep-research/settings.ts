@@ -1,19 +1,23 @@
 /**
  * Deep Research 全局设置(隔离层)
  *
- * 仅通过环境变量配置(构建期注入):
+ * 环境变量(构建期注入):
  *   - VITE_DR_WORKSPACE_PATH: 深度研究服务器上的工作区根路径(目录)
- *                             完整路径为 {VITE_DR_WORKSPACE_PATH}/{VITE_DR_USER_ID}/{sessionId}
- *   - VITE_DR_USER_ID:        统一的用户 id,作为 user_id / 目录段使用
+ *                             完整路径为 {VITE_DR_WORKSPACE_PATH}/{userId}/{sessionId}
+ *   - VITE_DR_USER_ID:        默认 user_id(仅在用户尚未登录时回退使用)
  *
- * 当前最近一次深度研究的 session_id 仍保存在 localStorage(dr_last_session_id),
+ * 实际 userId 优先取自登录态(localStorage 键 "v-staff-user",
+ * 由 src/lib/api.ts 的 setCurrentUser 写入),登录后即覆盖默认值。
+ *
+ * 当前最近一次深度研究的 session_id 保存在 localStorage(dr_last_session_id),
  * 供左侧文档区订阅刷新。
  */
 
 const KEY_LAST_SESSION = "dr_last_session_id";
+const KEY_CURRENT_USER = "v-staff-user";
 
 const ENV_WS_PATH = ((import.meta.env.VITE_DR_WORKSPACE_PATH as string | undefined) || "").trim().replace(/\/+$/, "");
-const ENV_USER_ID = ((import.meta.env.VITE_DR_USER_ID as string | undefined) || "").trim();
+const ENV_USER_ID_DEFAULT = ((import.meta.env.VITE_DR_USER_ID as string | undefined) || "").trim();
 
 const EVT_SESSION = "dr-session-changed";
 export const EVT_TREE_REFRESH = "dr-tree-refresh";
@@ -30,7 +34,11 @@ export function getDeepResearchWorkspacePath(): string {
 }
 
 export function getDeepResearchUserId(): string {
-  return ENV_USER_ID;
+  if (typeof window !== "undefined") {
+    const u = window.localStorage.getItem(KEY_CURRENT_USER);
+    if (u) return u;
+  }
+  return ENV_USER_ID_DEFAULT;
 }
 
 export function getActiveDeepResearchSessionId(): string {
