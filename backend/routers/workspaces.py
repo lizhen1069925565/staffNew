@@ -21,7 +21,14 @@ router = APIRouter()
 # ══════════════════════════════════════════════
 
 def _get_ws_dir(ws: str) -> Path:
-    """获取工作区目录，带安全检查"""
+    """获取工作区目录，带安全检查。
+
+    - 相对名: 限制在 WORKSPACES_ROOT 下
+    - 绝对路径(以 / 开头, 用于深度研究等场景): 直接返回该目录
+    """
+    if ws.startswith("/"):
+        # 绝对路径模式,跳过 WORKSPACES_ROOT 限制
+        return Path(ws)
     ws_dir = WORKSPACES_ROOT / ws
     try:
         ws_dir.resolve().relative_to(WORKSPACES_ROOT.resolve())
