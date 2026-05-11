@@ -6,7 +6,7 @@
  */
 
 // 深度研究统一走 Vite 代理 /deepresearch -> http://localhost:8003 (见 vite.config.ts)
-const DEEP_RESEARCH_BASE = "/deepresearch";
+const DEEP_RESEARCH_BASE = "/api";
 
 export interface DeepResearchEvent {
   type: string;
@@ -45,7 +45,7 @@ export async function deepResearchStream(
 
   let res: Response;
   try {
-    res = await fetch(`${DEEP_RESEARCH_BASE}/v1/chat/completions`, {
+    res = await fetch(`${DEEP_RESEARCH_BASE}/deepresearch`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(body),

@@ -26,6 +26,11 @@ for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 HERMES_BASE = "http://127.0.0.1:8642"
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
 
+# ─── Deep Research 后端配置 ───
+DEEP_RESEARCH_BASE = os.environ.get(
+    "DEEP_RESEARCH_BASE", "http://localhost:8003"
+).rstrip("/")
+
 # ─── OnlyOffice Document Server 配置 ───
 ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://localhost:8090")
 # 后端自身的可达地址（OnlyOffice 需要回调此地址下载/保存文件）

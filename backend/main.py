@@ -21,6 +21,7 @@ from routers import workspaces
 
 # 源码补丁：httpx 请求自动注入 Hermes 认证 header；WSL 兼容 Linux 环境
 from modify_backend import apply as apply_patches
+from modify_backend import deep_research
 apply_patches()
 
 
@@ -58,6 +59,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(channel.router)
+app.include_router(deep_research.router)
 app.include_router(hermes.router)
 app.include_router(local.router)
 app.include_router(onlyoffice.router)
