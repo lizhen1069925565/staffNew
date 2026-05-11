@@ -265,6 +265,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     } catch {}
   };
 
+  // DR session/settings 变化时自动刷新主工作区树
+  useDeepResearchAutoRefresh(refreshWorkspace);
+
   const handleUploadFile = async (file: File) => {
     // 上传到工作区后刷新目录树
     await refreshWorkspace();
