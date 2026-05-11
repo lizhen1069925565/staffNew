@@ -24,7 +24,8 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
+import { fetchWorkspaceTree, useDeepResearchAutoRefresh } from "@/features/deep-research/workspaceTree";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -263,6 +264,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       if (data.tree) setTree(data.tree);
     } catch {}
   };
+
+  // DR session/settings 变化时自动刷新主工作区树
+  useDeepResearchAutoRefresh(refreshWorkspace);
 
   const handleUploadFile = async (file: File) => {
     // 上传到工作区后刷新目录树
