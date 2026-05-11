@@ -27,7 +27,9 @@ function resolveDRPath(): string | null {
   const userId = getDeepResearchUserId();
   const sid = getActiveDeepResearchSessionId();
   if (!wsPath || !userId || !sid) return null;
-  return `${wsPath}/${userId}/${sid}`;
+  // 后端 /api/workspace/tree 只接受相对名(WORKSPACES_ROOT 下),
+  // 因此只传 {userId}/{sessionId},wsPath 仅作为前端开关用。
+  return `${userId}/${sid}`;
 }
 
 /** 覆写版本:有 DR session 时走 abs-tree,否则回退基调 */
