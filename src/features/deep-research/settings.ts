@@ -56,8 +56,17 @@ export function setActiveDeepResearchSessionId(value: string) {
 import { useEffect, useState, useCallback } from "react";
 
 export function useDeepResearchSettings() {
-  // 环境变量在运行期不会变化,直接返回常量即可。
-  return { wsPath: ENV_WS_PATH, userId: ENV_USER_ID };
+  const [userId, setUserId] = useState(getDeepResearchUserId);
+  useEffect(() => {
+    const on = () => setUserId(getDeepResearchUserId());
+    window.addEventListener("storage", on);
+    window.addEventListener(EVT_SESSION, on);
+    return () => {
+      window.removeEventListener("storage", on);
+      window.removeEventListener(EVT_SESSION, on);
+    };
+  }, []);
+  return { wsPath: ENV_WS_PATH, userId };
 }
 
 export function useActiveDeepResearchSessionId() {
