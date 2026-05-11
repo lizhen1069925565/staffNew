@@ -2,14 +2,24 @@
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
 import httpx
+import os
 from pathlib import Path
 import uuid
 
 from config import DEEP_RESEARCH_BASE
 
-WORKSPACES_BASE = Path("/data3/tangshihan/agentscope/workbentch_front/v-writer-import-dd33b52a/backend/data/workspaces")
+# 深度研究在服务器上落盘的工作区根目录。
+# 通过环境变量 DEEP_RESEARCH_WORKSPACES_BASE 配置(应与前端 VITE_DR_WORKSPACE_PATH 一致),
+# 缺省回退到 ./backend/data/workspaces。
+WORKSPACES_BASE = Path(
+    os.environ.get(
+        "DEEP_RESEARCH_WORKSPACES_BASE",
+        str(Path(__file__).resolve().parents[1] / "data" / "workspaces"),
+    )
+)
 
 router = APIRouter()
+
 
 
 @router.post("/api/deepresearch")
