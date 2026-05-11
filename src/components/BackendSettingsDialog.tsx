@@ -192,8 +192,6 @@ export function BackendSettingsDialog({ open, onOpenChange }: Props) {
               </div>
             )}
           </div>
-
-          <DeepResearchSettingsSection />
         </div>
 
         <DialogFooter>
