@@ -7,7 +7,50 @@ import json
 import shutil
 import uuid
 import datetime
+import platform
+import subprocess
 from urllib.parse import quote as url_quote
+
+# ─── OS 与 环境检测 ───
+PLATFORM_IS_WINDOWS = platform.system() == "Windows"
+PLATFORM_IS_LINUX = platform.system() == "Linux"
+
+def run_cmd(args, **kwargs):
+    """
+    系统化执行命令：
+    1. 如果在 Windows 上，自动补全 'wsl --' 前缀（如果尚未添加）。
+    2. 如果在 Linux 上，自动移除 'wsl --' 前缀。
+    """
+    if not args:
+        return None
+        
+    if PLATFORM_IS_WINDOWS:
+        if args[0] != "wsl":
+            # 只有在非 wsl 命令时才添加前缀
+            args = ["wsl", "--"] + args
+    else:
+        # Linux 或其他非 Windows 系统
+        if args[0] == "wsl":
+            # 移除 'wsl --' 或 'wsl'
+            if len(args) > 2 and args[1] == "--":
+                args = args[2:]
+            else:
+                args = args[1:]
+                
+    # 默认设置 capture_output 和 text 为 True，方便调用
+    if "capture_output" not in kwargs:
+        kwargs["capture_output"] = True
+    if "text" not in kwargs:
+        kwargs["text"] = True
+        
+    return subprocess.run(args, **kwargs)
+
+# ─── Hermes 可执行路径 ───
+# 优先从环境变量读取，其次尝试自动探测
+_DEFAULT_HERMES_BIN = "/home/sunxiaorui/common_env/bin/hermes" # 探测到的路径
+HERMES_BIN = os.environ.get("HERMES_BIN", _DEFAULT_HERMES_BIN)
+# 自动推导 Python 路径（假设在同一个 bin 目录下）
+HERMES_PYTHON = os.environ.get("HERMES_PYTHON", str(Path(HERMES_BIN).parent / "python"))
 
 # ─── 路径常量 ───
 BASE_DIR = Path(__file__).parent / "data"
@@ -27,10 +70,24 @@ HERMES_BASE = "http://127.0.0.1:8642"
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
 
 # ─── OnlyOffice Document Server 配置 ───
-ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://172.26.141.176:8088")
+def _get_host_ip():
+    """获取本机 IP 用于 Docker 中的 OnlyOffice 回调"""
+    try:
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # 不一定要真连上，只要能推导出出口 IP 即可
+        s.connect(('8.8.8.8', 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "localhost"
+
+_HOST_IP = _get_host_ip()
+ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://localhost:8090")
 # 后端自身的可达地址（OnlyOffice 需要回调此地址下载/保存文件）
-# 容器中需通过 host.docker.internal 访问 Windows 宿主机
-BACKEND_URL = os.environ.get("BACKEND_URL", "http://host.docker.internal:8000")
+# 如果是在 Docker 中运行 OnlyOffice，localhost 会指向容器自身，因此默认使用探测到的 IP
+BACKEND_URL = os.environ.get("BACKEND_URL", f"http://{_HOST_IP}:8000")
 # JWT 密钥（须与 Document Server 的 JWT_SECRET 一致）
 ONLYOFFICE_JWT_SECRET = os.environ.get("ONLYOFFICE_JWT_SECRET", "324QaqnI5dX7XtvydXTETiHWUnTznpTF")
 

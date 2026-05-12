@@ -1,0 +1,276 @@
+INFO:     Will watch for changes in these directories: ['/home/sunxiaorui/v-staff-studio']
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [30254] using WatchFiles
+[static] No dist/ found, running in API-only mode (use 'npm run build' + nginx for LAN deployment)
+INFO:     Started server process [30258]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[static] No dist/ found, running in API-only mode (use 'npm run build' + nginx for LAN deployment)
+[static] No dist/ found, running in API-only mode (use 'npm run build' + nginx for LAN deployment)
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Failed to read .env: [Errno 2] No such file or directory: 'wsl'
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+[ilink] Switching user: anonymous -> xrsun
+[ilink] No bot_token for user=xrsun, poll not started
+INFO:     127.0.0.1:44480 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44482 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44496 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44466 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44512 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44520 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44530 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44544 - "GET /api/hermes/health HTTP/1.1" 200 OK
+/home/sunxiaorui/common_env/lib/python3.12/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 6 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+  return self._jws.encode(
+INFO:     127.0.0.1:44546 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58626 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58686 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58678 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58694 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38810 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38814 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51522 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51570 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51602 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51586 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:51572 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49640 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49668 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58492 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58506 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58476 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58510 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58518 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58524 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58536 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58544 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39264 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39272 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39266 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:39286 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57132 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39170 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39190 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:39182 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39196 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60360 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60370 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60392 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:60384 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57778 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52314 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52330 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52302 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52336 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52362 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52372 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52374 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52350 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52388 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52394 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52402 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52410 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52414 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43768 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41306 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41290 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:41312 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41316 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52852 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52858 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52874 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52864 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55684 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55690 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55688 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:55702 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58436 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48294 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48288 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:48302 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48310 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42444 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42462 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42466 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42450 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42480 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42494 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42498 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42506 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42508 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58816 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34090 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34106 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34098 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34100 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34116 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47842 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47844 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47846 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47858 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47832 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47860 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47862 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47870 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47874 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47808 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58788 - "DELETE /api/workspace/item HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58794 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58834 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58818 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58810 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58846 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57086 - "POST /api/workspace/upload HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57088 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57090 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57112 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57096 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57114 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57120 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54102 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33720 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33696 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33734 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33712 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50260 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50280 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50294 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50304 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50320 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50274 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:50336 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50352 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50324 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50364 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52334 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52350 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52362 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52330 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52372 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52388 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52400 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52406 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54610 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59438 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59448 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59434 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59456 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59470 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59474 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59490 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59482 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59494 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59504 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41870 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:41888 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41884 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41898 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44932 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44938 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44964 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44950 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55276 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55292 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55282 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:55302 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49764 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49770 - "POST /api/auth/login HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py", line 420, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/applications.py", line 1163, in __call__
+    await super().__call__(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    raise exc
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/cors.py", line 96, in __call__
+    await self.simple_response(scope, receive, send, request_headers=headers)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/cors.py", line 154, in simple_response
+    await self.app(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/base.py", line 191, in __call__
+    with recv_stream, send_stream, collapse_excgroups():
+  File "/usr/lib/python3.12/contextlib.py", line 158, in __exit__
+    self.gen.throw(value)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_utils.py", line 87, in collapse_excgroups
+    raise exc
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/base.py", line 193, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sunxiaorui/v-staff-studio/backend/main.py", line 42, in user_id_middleware
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/base.py", line 168, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/base.py", line 144, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sunxiaorui/v-staff-studio/backend/routers/auth.py", line 39, in login
+    r = await asyncio.to_thread(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/sunxiaorui/v-staff-studio/backend/routers/auth.py", line 19, in _run_hermes_cmd
+    return subprocess.run(
+           ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: 'wsl'
+INFO:     127.0.0.1:59256 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59250 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59270 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59276 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35228 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35236 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35234 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35252 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40134 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40148 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40142 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:40162 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40164 - "GET /api/quests HTTP/1.1" 200 OK
