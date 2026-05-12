@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Server, Sparkles, Wrench, Bot, User, Briefcase, Save, Copy, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Sparkle, Radio, Loader2 } from "lucide-react";
+import { Plus, Trash2, Server, Sparkles, Wrench, Bot, User, Briefcase, Save, Copy, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Sparkle, Radio, Loader2, RefreshCw } from "lucide-react";
 import { Download, Pencil, FileCode2, FileText as FileTextIcon } from "lucide-react";
 import { SkillEditor } from "./SkillEditor";
 import { SkillImportDialog } from "./SkillImportDialog";
@@ -40,7 +40,7 @@ import {
   DEFAULT_CUSTOM_TOOLS,
   DEFAULT_MCPS,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, pushHermesToolsets } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, pushHermesToolsets, hermesTools } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -605,6 +605,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
 /* ---------------- Tools ---------------- */
 function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
+  const [syncing, setSyncing] = useState(false);
   const toggleOpen = (id: string) => {
     const next = new Set(openIds);
     next.has(id) ? next.delete(id) : next.add(id);
@@ -622,6 +623,45 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** 从 Hermes 拉取当前所有 MCP toolset 暴露的工具，自动合并到本地 tools 列表 */
+  const syncFromHermes = async () => {
+    setSyncing(true);
+    try {
+      const data = await hermesTools();
+      if (data.total === 0) {
+        toast.info("Hermes 当前未加载任何 MCP 工具", {
+          description: "请先在 MCP 标签页中添加并启用 MCP Server",
+        });
+        return;
+      }
+      const existingNames = new Set(bundle.tools.map((t) => t.name));
+      const newTools: AgentTool[] = data.tools
+        .filter((t) => !existingNames.has(t.name))
+        .map((t) => ({
+          id: newId("tool"),
+          name: t.name,
+          description: t.description ?? "",
+          source: t.source,
+          enabled: true,
+          instructions: "",
+        }));
+      if (newTools.length === 0) {
+        toast.success(`Hermes 共 ${data.total} 个工具，已全部存在，无需新增`);
+        return;
+      }
+      setAll([...bundle.tools, ...newTools]);
+      toast.success(`已从 Hermes 同步 ${newTools.length} 个工具`, {
+        description: newTools.map((t) => t.name).join(", "),
+      });
+    } catch (err) {
+      toast.error("从 Hermes 获取工具失败", {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const addBlank = () => {
     const t: AgentTool = { id: newId("tool"), name: "新 Tool", description: "", instructions: "", source: "builtin", enabled: true };
@@ -672,6 +712,10 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 
       <div className="flex justify-between items-center gap-2 pt-2">
         <div className="text-xs font-medium text-muted-foreground flex-1">自定义 Tools</div>
+        <Button size="sm" variant="outline" onClick={syncFromHermes} disabled={syncing} className="h-7 gap-1" title="从 Hermes 聚合的 MCP toolsets 中拉取工具列表">
+          {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+          从 Hermes 同步
+        </Button>
         <Button size="sm" variant="outline" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
       </div>
 

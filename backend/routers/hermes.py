@@ -419,6 +419,137 @@ async def hermes_models():
         raise HTTPException(502, f"Hermes Agent 连接失败: {e}")
 
 
+@router.get("/api/hermes/tools")
+async def hermes_tools():
+    """聚合获取 Hermes 中所有工具（内置 hermes-cli + MCP toolset）
+
+    流程：
+    1. 从 Dashboard 读取 toolsets 配置
+    2. 对 'hermes-cli' 执行 CLI 命令解析内置工具
+    3. 对每个 HTTP/HTTPS URL 类型的 toolset 调用 JSON-RPC tools/list
+    4. 合并返回 {servers, tools, total}
+    """
+    async def fetch_tools(client: httpx.AsyncClient, base_url: str) -> list:
+        """对一个 MCP 服务器调用 tools/list，自动尝试 /mcp 路径"""
+        endpoints = [base_url.rstrip("/"), f"{base_url.rstrip('/')}/mcp"]
+        for ep in endpoints:
+            try:
+                init_resp = await client.post(
+                    ep,
+                    json={"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                          "params": {"protocolVersion": "2024-11-05", "capabilities": {},
+                                     "clientInfo": {"name": "V-Staff", "version": "0.1"}}},
+                    headers={"Content-Type": "application/json"},
+                    timeout=5.0,
+                )
+                if init_resp.status_code >= 300:
+                    continue
+                data = init_resp.json()
+                if not data.get("result", {}).get("protocolVersion"):
+                    continue
+
+                try:
+                    await client.post(
+                        ep,
+                        json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                        headers={"Content-Type": "application/json"},
+                        timeout=3.0,
+                    )
+                except Exception:
+                    pass
+
+                tools_resp = await client.post(
+                    ep,
+                    json={"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                    headers={"Content-Type": "application/json"},
+                    timeout=5.0,
+                )
+                if tools_resp.status_code < 300:
+                    return tools_resp.json().get("result", {}).get("tools", [])
+            except Exception:
+                continue
+        return []
+
+    def fetch_hermes_cli_tools() -> list:
+        """通过 WSL 执行 hermes tools list，解析内置 toolsets"""
+        import subprocess
+        try:
+            result = subprocess.run(
+                ["wsl", "--", "/home/lizhen/hermes-agent/.venv/bin/hermes", "tools", "list"],
+                capture_output=True, text=True, timeout=15, encoding="utf-8",
+            )
+            output = (result.stdout or "") + (result.stderr or "")
+        except Exception:
+            return []
+
+        tools = []
+        for line in output.splitlines():
+            line = line.strip()
+            # 格式: "✓ enabled  name  emoji description" 或 "✗ disabled  name  emoji description"
+            if not (line.startswith("✓") or line.startswith("✗")):
+                continue
+            parts = line.split(None, 3)
+            # parts: ['✓', 'enabled', 'web', '🔍 Web Search & Scraping']
+            if len(parts) < 4:
+                continue
+            enabled = parts[1] == "enabled"
+            name = parts[2]
+            description = parts[3]
+            if enabled:  # 只返回已启用的
+                tools.append({
+                    "name": name,
+                    "description": description,
+                    "inputSchema": {},
+                })
+        return tools
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            cfg_resp = await client.get("http://127.0.0.1:9119/api/config")
+            config = cfg_resp.json()
+            toolsets = config.get("toolsets", []) or []
+
+            servers = []
+            all_tools = []
+            for ts in toolsets:
+                if not isinstance(ts, str):
+                    continue
+
+                # 内置 hermes-cli toolset
+                if ts == "hermes-cli":
+                    cli_tools = fetch_hermes_cli_tools()
+                    servers.append({"url": "hermes-cli", "tools": cli_tools, "count": len(cli_tools)})
+                    for t in cli_tools:
+                        all_tools.append({
+                            "name": t["name"],
+                            "description": t["description"],
+                            "source": "hermes-cli",
+                            "inputSchema": {},
+                        })
+                    continue
+
+                # 外部 MCP toolset
+                if ts.startswith(("http://", "https://")):
+                    tools = await fetch_tools(client, ts)
+                    servers.append({"url": ts, "tools": tools, "count": len(tools)})
+                    for t in tools:
+                        all_tools.append({
+                            "name": t.get("name", ""),
+                            "description": t.get("description", ""),
+                            "source": ts,
+                            "inputSchema": t.get("inputSchema", {}),
+                        })
+
+            return {
+                "servers": servers,
+                "tools": all_tools,
+                "total": len(all_tools),
+            }
+    except Exception as e:
+        raise HTTPException(502, f"获取 Hermes tools 失败: {e}")
+
+
+
 @router.post("/api/hermes/chat")
 async def hermes_chat(body: dict, request: Request):
     """转发聊天请求到 Hermes Agent POST /v1/chat/completions
@@ -614,13 +745,24 @@ async def hermes_update_config(body: dict):
     """更新 Hermes Agent 配置（如 toolsets），推送到 Hermes Dashboard API
 
     请求体：{ "toolsets": ["hermes-cli", "https://public-mcp.hermes.run", ...] }
+
+    ★ 只合并传入的字段，不会清空 model/providers 等已有配置。
     """
-    config = body.get("config", body)
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
+            # 1. 先读取当前完整配置
+            resp = await client.get(f"{HERMES_DASHBOARD}/api/config")
+            current = resp.json()
+
+            # 2. 合并：仅覆盖传入的字段
+            incoming = body.get("config", body)
+            for key, value in incoming.items():
+                current[key] = value
+
+            # 3. 推送合并后的完整配置
             resp = await client.put(
                 f"{HERMES_DASHBOARD}/api/config",
-                json={"config": config},
+                json={"config": current},
                 headers={"Content-Type": "application/json"},
             )
             return resp.json()

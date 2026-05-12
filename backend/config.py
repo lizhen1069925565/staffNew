@@ -29,9 +29,10 @@ HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
 # ─── OnlyOffice Document Server 配置 ───
 ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://172.26.141.176:8088")
 # 后端自身的可达地址（OnlyOffice 需要回调此地址下载/保存文件）
-BACKEND_URL = os.environ.get("BACKEND_URL", "http://172.17.0.1:8000")
+# 容器中需通过 host.docker.internal 访问 Windows 宿主机
+BACKEND_URL = os.environ.get("BACKEND_URL", "http://host.docker.internal:8000")
 # JWT 密钥（须与 Document Server 的 JWT_SECRET 一致）
-ONLYOFFICE_JWT_SECRET = os.environ.get("ONLYOFFICE_JWT_SECRET", "123456")
+ONLYOFFICE_JWT_SECRET = os.environ.get("ONLYOFFICE_JWT_SECRET", "324QaqnI5dX7XtvydXTETiHWUnTznpTF")
 
 # ─── 文件类型与映射 ───
 TEXT_EXTS = {

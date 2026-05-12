@@ -141,6 +141,8 @@ async def get_editor_config(path: str = "", ws: str = DEFAULT_WS, mode: str = "e
         try:
             import jwt
             token = jwt.encode(config, ONLYOFFICE_JWT_SECRET, algorithm="HS256")
+            if isinstance(token, bytes):
+                token = token.decode("utf-8")
             config["token"] = token
         except ImportError:
             # 没装 PyJWT 则跳过签名

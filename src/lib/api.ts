@@ -301,6 +301,22 @@ export async function hermesModels(): Promise<{ object: string; data: HermesMode
   return request("/api/hermes/models");
 }
 
+/** 从 Hermes 聚合获取所有 MCP toolset 暴露的工具 */
+export interface HermesTool {
+  name: string;
+  description: string;
+  source: string;
+  inputSchema?: Record<string, unknown>;
+}
+export interface HermesToolsResponse {
+  servers: Array<{ url: string; tools: Array<{ name: string; description: string }>; count: number }>;
+  tools: HermesTool[];
+  total: number;
+}
+export async function hermesTools(): Promise<HermesToolsResponse> {
+  return request("/api/hermes/tools");
+}
+
 /** 非流式聊天 — 返回完整响应 */
 export async function hermesChat(messages: Array<{ role: string; content: string }>, options?: { model?: string; conversation?: string; workspace?: string; doc_path?: string }): Promise<HermesChatResponse> {
   const body: Record<string, unknown> = {
