@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import type { ImperativePanelHandle } from "react-resizable-panels";
 import { TopBar } from "@/components/ide/TopBar";
 import { ActivityBar, type ActivityView } from "@/components/ide/ActivityBar";
 import { StatusBar } from "@/components/ide/StatusBar";
@@ -109,6 +110,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const activeAgent = agentConfig.agents.find((a) => a.id === agentConfig.activeAgentId) ?? agentConfig.agents[0];
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  const leftPanelRef = useRef<ImperativePanelHandle>(null);
+  const rightPanelRef = useRef<ImperativePanelHandle>(null);
   const [agentBusy, setAgentBusy] = useState(false);
   const [hermesConnected, setHermesConnected] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
@@ -228,6 +231,28 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     const timer = setInterval(check, 15000); // 每 15 秒检测一次
     return () => clearInterval(timer);
   }, []);
+
+  // 同步 leftCollapsed 状态到面板 ref
+  useEffect(() => {
+    const ref = leftPanelRef.current;
+    if (!ref) return;
+    if (leftCollapsed) {
+      ref.collapse();
+    } else {
+      ref.expand();
+    }
+  }, [leftCollapsed]);
+
+  // 同步 rightCollapsed 状态到面板 ref
+  useEffect(() => {
+    const ref = rightPanelRef.current;
+    if (!ref) return;
+    if (rightCollapsed) {
+      ref.collapse();
+    } else {
+      ref.expand();
+    }
+  }, [rightCollapsed]);
 
   const openDoc = (doc: DocNode) => {
     if (doc.type !== "doc") return;
@@ -852,16 +877,23 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setLeftCollapsed(false); }} questBadge={runningQuests} />
 
         <ResizablePanelGroup direction="horizontal" autoSaveId="quill-ide-layout" className="flex-1">
-          {!leftCollapsed && (
-            <>
-              <ResizablePanel defaultSize={22} minSize={15} maxSize={40} className="bg-[hsl(var(--surface))] border-r border-border">
-                {renderLeft()}
-              </ResizablePanel>
-              <ResizableHandle withHandle />
-            </>
-          )}
+          <ResizablePanel
+            ref={leftPanelRef}
+            id="left-sidebar"
+            defaultSize={22}
+            minSize={15}
+            maxSize={40}
+            collapsible
+            collapsedSize={0}
+            onCollapse={() => setLeftCollapsed(true)}
+            onExpand={() => setLeftCollapsed(false)}
+            className="bg-[hsl(var(--surface))] border-r border-border"
+          >
+            {renderLeft()}
+          </ResizablePanel>
+          <ResizableHandle withHandle />
 
-          <ResizablePanel defaultSize={48} minSize={25}>
+          <ResizablePanel id="editor" defaultSize={48} minSize={25}>
             <div className="h-full flex flex-col bg-background relative">
               <EditorTabs
                 tabs={tabs}
@@ -988,11 +1020,19 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             </div>
           </ResizablePanel>
 
-          {!rightCollapsed && (
-            <>
-              <ResizableHandle withHandle />
-              <ResizablePanel defaultSize={30} minSize={20} maxSize={50}>
-                <AIPanel
+          <ResizableHandle withHandle />
+          <ResizablePanel
+            ref={rightPanelRef}
+            id="ai-panel"
+            defaultSize={30}
+            minSize={20}
+            maxSize={50}
+            collapsible
+            collapsedSize={0}
+            onCollapse={() => setRightCollapsed(true)}
+            onExpand={() => setRightCollapsed(false)}
+          >
+            <AIPanel
                   messages={conv.active?.messages ?? []}
                   activeDoc={activeDoc?.name ?? "无文档"}
                   conversations={conv.conversations}
@@ -1046,8 +1086,6 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   skills={agentConfig.skills}
                 />
               </ResizablePanel>
-            </>
-          )}
         </ResizablePanelGroup>
 
         {rightCollapsed && (
