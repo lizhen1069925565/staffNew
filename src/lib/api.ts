@@ -891,9 +891,11 @@ export interface WeixinBinding {
   wx_user_id: string;
   base_url: string;
   poll_running: boolean;
+  is_orphan?: boolean;     // state 文件存在但 hermes profile 不存在
+  has_profile?: boolean;   // hermes profile list 中存在
 }
 
-export async function adminListWeixinBindings(): Promise<{ bindings: WeixinBinding[]; wsl_accounts: any[] }> {
+export async function adminListWeixinBindings(): Promise<{ bindings: WeixinBinding[]; wsl_accounts: any[]; hermes_profiles?: string[] }> {
   const res = await fetch("/api/admin/weixin-bindings", withUserHeaders());
   if (!res.ok) throw new Error("获取微信绑定列表失败");
   return res.json();
@@ -902,6 +904,15 @@ export async function adminListWeixinBindings(): Promise<{ bindings: WeixinBindi
 export async function adminCleanupWeixinUser(targetUser: string): Promise<{ ok: boolean; message: string; user_id: string; deleted_files: string[]; profile: string }> {
   const res = await fetch(`/api/admin/cleanup-weixin/${encodeURIComponent(targetUser)}`, withUserHeaders({ method: "POST" }));
   if (!res.ok) throw new Error("清理用户微信绑定失败");
+  return res.json();
+}
+
+export async function adminDeleteUser(targetUser: string): Promise<{ ok: boolean; message: string; user_id: string; deleted_files: string[]; profile_deleted: boolean }> {
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(targetUser)}`, withUserHeaders({ method: "DELETE" }));
+  if (!res.ok) {
+    const txt = await res.text().catch(() => "");
+    throw new Error(txt || "删除用户失败");
+  }
   return res.json();
 }
 

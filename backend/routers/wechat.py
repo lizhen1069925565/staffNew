@@ -25,14 +25,29 @@ def _wsl_hermes(cmd: str, timeout: int = 15) -> subprocess.CompletedProcess:
     )
 
 
+# user_id -> hermes profile name（运行时映射，由 auth.login 填充）
+_user_profile_map: dict = {}
+
+
+def set_user_profile(user_id: str, profile: str) -> None:
+    """注册用户到 Hermes profile 的映射，供 auth.login 调用。"""
+    if user_id and profile:
+        _user_profile_map[user_id] = profile
+        print(f"[wechat] set_user_profile: {user_id} -> {profile}")
+
+
 def _get_hermes_profile() -> str:
     """根据当前活跃用户获取 Hermes profile 名称
-    
+
     策略：
-    1. 优先按用户 ID 映射（lizhen → lizhen）
-    2. 如果用户不在映射中，回退到 ~/.hermes/active_profile 文件
-    3. 最后回退到用户 ID 本身
+    1. 优先查 _user_profile_map（auth.login 成功后写入）
+    2. 其次按用户 ID 映射兼容老用户
+    3. 再其次读 ~/.hermes/active_profile 文件
+    4. 最后回退到用户 ID 本身
     """
+    mapped = _user_profile_map.get(_active_user_id)
+    if mapped:
+        return mapped
     profile_map = {
         "lizhen": "lizhen",
         "anonymous": "lizhen",
@@ -40,7 +55,6 @@ def _get_hermes_profile() -> str:
     mapped = profile_map.get(_active_user_id)
     if mapped:
         return mapped
-    # 用户不在映射中（如 lixin），尝试读取 active_profile
     try:
         r = run_cmd(
             ["wsl", "--", "bash", "-c", "cat $HOME/.hermes/active_profile 2>/dev/null || echo ''"],
@@ -52,6 +66,67 @@ def _get_hermes_profile() -> str:
     except Exception:
         pass
     return _active_user_id
+
+
+def _kill_hermes_web_server() -> None:
+    """杀掉占用 8642 的 hermes_cli.web_server 进程（为 api_server 让位）。
+
+    Hermes dashboard 启动时会自启 web_server 占用 8642，
+    导致 gateway 里的 api_server 启动时端口被抢 → V-Staff /api/hermes/* 失败。
+    启动或重启 gateway 前必须清掉它。
+    """
+    try:
+        run_cmd(
+            ["wsl", "--", "bash", "-c",
+             "pkill -f 'hermes_cli.web_server' 2>/dev/null; "
+             "pkill -f 'web_server.*start_server' 2>/dev/null; "
+             "sleep 1; echo killed"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except Exception as e:
+        print(f"[gateway] kill web_server failed: {e}")
+
+
+def inject_profile_env(profile: str) -> None:
+    """向 ~/.hermes/profiles/<profile>/.env 注入必需的公共变量。
+
+    新建 profile（含 clone）默认不含以下 secret，需要手动填充：
+      - GATEWAY_ALLOW_ALL_USERS=true   避免 gateway 启动报 deny all users
+      - API_SERVER_ENABLED=true        开启 OpenAI 兼容 api_server 平台
+      - API_SERVER_PORT=8642           V-Staff HERMES_BASE 端口
+      - API_SERVER_HOST=127.0.0.1
+      - API_SERVER_KEY=hermes-local-key  与 V-Staff HERMES_API_KEY 一致
+    """
+    if not profile:
+        return
+    env_path = f"$HOME/.hermes/profiles/{profile}/.env"
+    keys_to_remove = (
+        "GATEWAY_ALLOW_ALL_USERS",
+        "API_SERVER_ENABLED",
+        "API_SERVER_PORT",
+        "API_SERVER_HOST",
+        "API_SERVER_KEY",
+    )
+    sed_expr = "; ".join(f"/^{k}=/d" for k in keys_to_remove)
+    new_lines = (
+        "GATEWAY_ALLOW_ALL_USERS=true\n"
+        "API_SERVER_ENABLED=true\n"
+        "API_SERVER_PORT=8642\n"
+        "API_SERVER_HOST=127.0.0.1\n"
+        "API_SERVER_KEY=hermes-local-key\n"
+    )
+    try:
+        run_cmd(
+            ["wsl", "--", "bash", "-c",
+             f"mkdir -p $HOME/.hermes/profiles/{profile} && "
+             f"touch {env_path} && "
+             f"sed -i '{sed_expr}' {env_path} && "
+             f"printf '%s' '{new_lines}' >> {env_path}"],
+            capture_output=True, text=True, timeout=10,
+        )
+        print(f"[profile] injected env for profile={profile}")
+    except Exception as e:
+        print(f"[profile] inject env failed for {profile}: {e}")
 
 
 def _save_weixin_account_to_wsl(bot_id: str, token: str, base_url: str, user_id: str):
@@ -119,12 +194,18 @@ def _restart_hermes_gateway(profile: str = None):
     """重启 Hermes gateway run（使微信配置生效）
 
     ★ 使用 --profile 参数确保读取正确的 profile .env
-    ★ 使用 tmux 会话启动，避免 nohup 在 WSL 中不持久的问题
+    ★ 使用 nohup + setsid 后台启动；tmux 在某些 WSL/headless 环境下静默失败
+    ★ 重启前先清掉 web_server，避免抢占 8642 导致 api_server 启不来
     """
     if not profile:
         profile = _get_hermes_profile()
 
-    # 1. 杀掉所有 hermes gateway 进程（切换用户时需要停掉旧的）
+    # ★ 先清掉占 8642 的 web_server，让 api_server 能启动
+    _kill_hermes_web_server()
+
+    log_file = f"/tmp/hermes_gw_{profile}.log"
+
+    # 1. 杀掉所有现有 hermes gateway 进程
     try:
         run_cmd(
             ["wsl", "--", "bash", "-c",
@@ -132,21 +213,27 @@ def _restart_hermes_gateway(profile: str = None):
              "tmux kill-session -t hermes_lixin 2>/dev/null; "
              "tmux kill-session -t hermes_default 2>/dev/null; "
              "pkill -f 'hermes.*gateway run' 2>/dev/null; "
+             "pkill -f 'hermes_cli.main.*gateway' 2>/dev/null; "
              "sleep 1; echo 'killed'"],
             capture_output=True, text=True, timeout=15,
         )
     except Exception as e:
         print(f"[gateway] Kill existing failed: {e}")
 
-    # 2. 用 tmux 后台启动 hermes gateway run --profile {profile}
+    # 2. nohup + setsid 后台启动
+    start_cmd = (
+        f"cd $HOME && "
+        f"nohup setsid {HERMES_PYTHON} -m hermes_cli.main "
+        f"--profile {profile} gateway run --replace "
+        f"> {log_file} 2>&1 < /dev/null & "
+        f"echo started_pid=$!"
+    )
     try:
-        run_cmd(
-            ["wsl", "--", "bash", "-c",
-             f"tmux new-session -d -s hermes_{profile} "
-             f"'{HERMES_PYTHON} -m hermes_cli.main --profile {profile} gateway run --replace'"],
-            timeout=15,
+        r = run_cmd(
+            ["wsl", "--", "bash", "-c", start_cmd],
+            capture_output=True, text=True, timeout=15,
         )
-        print(f"[gateway] Started hermes gateway run --profile {profile} via tmux")
+        print(f"[gateway] Started hermes gateway --profile {profile}: {r.stdout.strip()}")
     except Exception as e:
         print(f"[gateway] Start failed: {e}")
 
@@ -340,25 +427,25 @@ def switch_user(user_id: str):
     _load_user_state(user_id)
     _load_user_messages(user_id)
     _sync_user_to_globals(user_id)
-    
-    # 如果新用户有配置，切换 gateway + 启动轮询
+
+    # ★ 始终切换 active_profile + 重启 gateway，确保 hermes_chat 走对 profile
+    profile = _get_hermes_profile()
+    try:
+        run_cmd(
+            ["wsl", "--", "bash", "-c",
+             f"mkdir -p $HOME/.hermes && echo '{profile}' > $HOME/.hermes/active_profile"],
+            capture_output=True, timeout=5,
+        )
+    except Exception:
+        pass
+    try:
+        _restart_hermes_gateway(profile)
+        print(f"[ilink] Restarted gateway for profile={profile}")
+    except Exception as e:
+        print(f"[ilink] Gateway restart failed: {e}")
+
+    # 如果新用户已绑定微信，启动轮询
     if _ilink_state.get("bot_token"):
-        profile = _get_hermes_profile()
-        # 更新 active_profile
-        try:
-            run_cmd(
-                ["wsl", "--", "bash", "-c",
-                 f"mkdir -p $HOME/.hermes && echo '{profile}' > $HOME/.hermes/active_profile"],
-                capture_output=True, timeout=5,
-            )
-        except Exception:
-            pass
-        # 重启 gateway 为当前用户的 profile
-        try:
-            _restart_hermes_gateway(profile)
-            print(f"[ilink] Restarted gateway for profile={profile}")
-        except Exception as e:
-            print(f"[ilink] Gateway restart failed: {e}")
         start_ilink_poll()
         print(f"[ilink] Started poll for user={user_id}")
     else:

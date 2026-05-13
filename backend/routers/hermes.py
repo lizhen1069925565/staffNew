@@ -946,18 +946,48 @@ async def _monitor_weixin_accounts():
 
 @router.get("/api/admin/weixin-bindings")
 async def admin_list_weixin_bindings(request: Request):
-    """Admin 专用：列出所有用户的微信绑定状态"""
+    """Admin 专用：列出所有用户的微信绑定状态
+
+    数据源：
+    - hermes profile list  → 权威用户清单（hermes 真正存在的 profile）
+    - backend/data/ilink_state.<user>.json → 绑定状态
+    若 state 文件存在但 profile 不存在 → 标 is_orphan=true
+    """
     from routers import wechat as wc
+    from config import HERMES_BIN
 
     user_id = getattr(request.state, "user_id", "") or ""
     if user_id != "admin":
         raise HTTPException(403, "仅 admin 用户可访问")
 
-    # 扫描所有 ilink_state.{user}.json 文件
+    # 1. 调 hermes profile list 拿真实 profile 名册
+    hermes_profiles = set()
+    try:
+        r = run_cmd(
+            ["wsl", "--", "bash", "-c", f"{HERMES_BIN} profile list 2>/dev/null"],
+            capture_output=True, text=True, timeout=10,
+        )
+        for line in (r.stdout or "").splitlines():
+            line = line.strip()
+            if not line or line.startswith(("#", "Available", "---", "Profile", "*")):
+                # 跳过表头/装饰行
+                pass
+            # 取第一列（profile 名）
+            tok = line.lstrip("*").strip().split()
+            if tok:
+                name = tok[0].strip(":").strip("-").strip()
+                if name and name.replace("_", "").replace("-", "").isalnum():
+                    hermes_profiles.add(name)
+    except Exception as e:
+        print(f"[admin-list] hermes profile list failed: {e}")
+
+    # 2. 扫描 ilink_state.{user}.json
     data_dir = Path(__file__).parent.parent / "data"
     bindings = []
+    seen_users = set()
     for fp in sorted(data_dir.glob("ilink_state.*.json")):
         uid = fp.stem.replace("ilink_state.", "")
+        seen_users.add(uid)
         try:
             d = json.loads(fp.read_text(encoding="utf-8"))
         except Exception:
@@ -970,13 +1000,111 @@ async def admin_list_weixin_bindings(request: Request):
             "wx_user_id": d.get("user_id", ""),
             "base_url": d.get("base_url", ""),
             "poll_running": d.get("running", False),
+            "is_orphan": (uid not in hermes_profiles) if hermes_profiles else False,
+            "has_profile": uid in hermes_profiles,
         })
 
-    # 同时检查 WSL accounts 目录
+    # 3. 给只有 profile 但没 state 文件的用户也补上一条
+    for prof in sorted(hermes_profiles):
+        if prof not in seen_users:
+            bindings.append({
+                "user_id": prof,
+                "bound": False,
+                "bot_id": "",
+                "wx_user_id": "",
+                "base_url": "",
+                "poll_running": False,
+                "is_orphan": False,
+                "has_profile": True,
+            })
+
+    # 4. WSL accounts 目录
     wsl_accounts = _list_wsl_weixin_accounts()
     return {
         "bindings": bindings,
         "wsl_accounts": wsl_accounts,
+        "hermes_profiles": sorted(hermes_profiles),
+    }
+
+
+@router.delete("/api/admin/users/{target_user}")
+async def admin_delete_user(request: Request, target_user: str):
+    """Admin 专用：彻底删除用户（state 文件 + hermes profile + WSL accounts）
+
+    用于清理未绑定/孤儿用户。已绑定用户建议先用 cleanup-weixin 再调这里。
+    禁止删除 admin/lizhen/default 这类受保护用户。
+    """
+    from routers import wechat as wc
+    from config import HERMES_BIN
+
+    user_id = getattr(request.state, "user_id", "") or ""
+    if user_id != "admin":
+        raise HTTPException(403, "仅 admin 用户可访问")
+
+    PROTECTED = {"admin", "default", "lizhen"}
+    if target_user in PROTECTED:
+        raise HTTPException(400, f"受保护用户不可删除：{target_user}")
+    if target_user == wc._active_user_id:
+        raise HTTPException(400, "不能删除当前活跃用户，请先切换其他用户")
+
+    deleted = []
+    # 1. 停轮询（如恰好是该用户）
+    if wc._active_user_id == target_user:
+        wc.stop_ilink_poll()
+
+    # 2. 删 state / messages 文件
+    data_dir = Path(__file__).parent.parent / "data"
+    for fname in (f"ilink_state.{target_user}.json", f"ilink_messages.{target_user}.json"):
+        fp = data_dir / fname
+        if fp.exists():
+            fp.unlink()
+            deleted.append(fname)
+
+    # 3. 清理内存
+    wc._user_ilink_states.pop(target_user, None)
+    wc._user_ilink_messages = getattr(wc, "_user_ilink_messages", {})
+    wc._user_ilink_messages.pop(target_user, None)
+    wc._user_profile_map.pop(target_user, None) if hasattr(wc, "_user_profile_map") else None
+
+    # 4. 停掉对应 profile 的 gateway
+    try:
+        run_cmd(
+            ["wsl", "--", "bash", "-c",
+             f"pkill -f 'hermes.*--profile {target_user}.*gateway' 2>/dev/null; "
+             f"tmux kill-session -t hermes_{target_user} 2>/dev/null; "
+             "echo stopped"],
+            timeout=10,
+        )
+    except Exception as e:
+        print(f"[admin-delete-user] gateway stop error: {e}")
+
+    # 5. 删 hermes profile（如果存在）
+    profile_deleted = False
+    try:
+        r = run_cmd(
+            ["wsl", "--", "bash", "-c", f"{HERMES_BIN} profile delete {target_user} --yes 2>&1 || {HERMES_BIN} profile delete {target_user} 2>&1"],
+            capture_output=True, text=True, timeout=15,
+        )
+        out = (r.stdout or "") + (r.stderr or "")
+        profile_deleted = ("not found" not in out.lower()) and (r.returncode == 0)
+    except Exception as e:
+        print(f"[admin-delete-user] profile delete error: {e}")
+
+    # 6. 兜底：直接删 profile 目录
+    try:
+        run_cmd(
+            ["wsl", "--", "bash", "-c", f"rm -rf $HOME/.hermes/profiles/{target_user} 2>/dev/null; echo done"],
+            timeout=10,
+        )
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "message": f"已彻底删除用户 {target_user}",
+        "user_id": target_user,
+        "deleted_files": deleted,
+        "profile_deleted": profile_deleted,
     }
 
 

@@ -52,11 +52,40 @@ def run_cmd(args, **kwargs):
     return subprocess.run(args, **kwargs)
 
 # ─── Hermes 可执行路径 ───
-# 优先从环境变量读取，其次尝试自动探测
-_DEFAULT_HERMES_BIN = "/home/sunxiaorui/common_env/bin/hermes" # 探测到的路径
-HERMES_BIN = os.environ.get("HERMES_BIN", _DEFAULT_HERMES_BIN)
+# 优先从环境变量读取，其次按候选路径自动探测（在 WSL 中检查文件是否存在）
+_HERMES_BIN_CANDIDATES = [
+    "/home/lizhen/common_env/bin/hermes",
+    "/home/sunxiaorui/common_env/bin/hermes",
+    "/usr/local/bin/hermes",
+    "/usr/bin/hermes",
+]
+
+
+def _detect_hermes_bin() -> str:
+    """在 WSL 中按候选路径探测，返回第一个存在的；找不到回退到 lizhen 路径"""
+    env_val = os.environ.get("HERMES_BIN")
+    if env_val:
+        return env_val
+    for cand in _HERMES_BIN_CANDIDATES:
+        try:
+            r = subprocess.run(
+                ["wsl", "--", "bash", "-c", f"test -x {cand} && echo OK"],
+                capture_output=True, text=True, timeout=5,
+                encoding="utf-8", errors="replace",
+            )
+            if "OK" in (r.stdout or ""):
+                return cand
+        except Exception:
+            continue
+    # 都找不到时回退到默认（让后续命令报错时能看到具体原因）
+    return _HERMES_BIN_CANDIDATES[0]
+
+
+HERMES_BIN = _detect_hermes_bin()
 # 自动推导 Python 路径（假设在同一个 bin 目录下）
 HERMES_PYTHON = os.environ.get("HERMES_PYTHON", str(Path(HERMES_BIN).parent / "python"))
+print(f"[config] HERMES_BIN = {HERMES_BIN}")
+print(f"[config] HERMES_PYTHON = {HERMES_PYTHON}")
 
 # ─── 路径常量 ───
 BASE_DIR = Path(__file__).parent / "data"

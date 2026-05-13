@@ -8,6 +8,7 @@ import {
   adminListWeixinBindings,
   adminCleanupWeixinUser,
   adminCleanupAllWeixin,
+  adminDeleteUser,
   type HermesSession,
   type WeixinBinding,
 } from "@/lib/api";
@@ -128,6 +129,7 @@ function AdminWechatPanel() {
   const [loading, setLoading] = useState(false);
   const [confirmUser, setConfirmUser] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<string | null>(null);
   const [cleaning, setCleaning] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -166,6 +168,19 @@ function AdminWechatPanel() {
       refresh();
     } catch (err: any) {
       toast({ title: "清理失败", description: err.message, variant: "destructive" });
+    }
+    setCleaning(false);
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    setCleaning(true);
+    try {
+      const result = await adminDeleteUser(userId);
+      toast({ title: "用户已删除", description: result.message });
+      setConfirmDeleteUser(null);
+      refresh();
+    } catch (err: any) {
+      toast({ title: "删除失败", description: err.message, variant: "destructive" });
     }
     setCleaning(false);
   };
@@ -258,14 +273,46 @@ function AdminWechatPanel() {
           {unboundUsers.length > 0 && (
             <div className="space-y-1.5">
               <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">未绑定</div>
-              {unboundUsers.map((b) => (
-                <div key={b.user_id} className="rounded-md border border-dashed border-border px-3 py-2 opacity-60">
-                  <div className="flex items-center gap-2">
-                    <WifiOff className="w-3 h-3 text-muted-foreground" />
-                    <span className="text-xs">{b.user_id}</span>
+              {unboundUsers.map((b) => {
+                const isProtected = ["admin", "default", "lizhen"].includes(b.user_id);
+                return (
+                  <div
+                    key={b.user_id}
+                    className={cn(
+                      "rounded-md border px-3 py-2",
+                      b.is_orphan
+                        ? "border-amber-300 bg-amber-50/40 dark:bg-amber-900/10 dark:border-amber-800"
+                        : "border-dashed border-border opacity-80"
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <WifiOff className="w-3 h-3 text-muted-foreground" />
+                        <span className="text-xs">{b.user_id}</span>
+                        {b.is_orphan && (
+                          <span className="text-[8px] px-1 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                            孤儿(无 profile)
+                          </span>
+                        )}
+                        {b.has_profile && (
+                          <span className="text-[8px] px-1 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            profile 存在
+                          </span>
+                        )}
+                      </div>
+                      {!isProtected && (
+                        <button
+                          onClick={() => setConfirmDeleteUser(b.user_id)}
+                          disabled={cleaning}
+                          className="h-6 px-2 rounded text-[10px] font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition disabled:opacity-50 dark:bg-red-900/20 dark:border-red-800 dark:text-red-400"
+                        >
+                          <Trash2 className="w-3 h-3 inline mr-0.5" /> 删除
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -323,6 +370,32 @@ function AdminWechatPanel() {
             <Button variant="outline" size="sm" onClick={() => setConfirmAll(false)} disabled={cleaning}>取消</Button>
             <Button variant="destructive" size="sm" onClick={handleCleanupAll} disabled={cleaning}>
               {cleaning ? "清理中..." : "全部清理"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 确认彻底删除用户对话框 */}
+      <Dialog open={!!confirmDeleteUser} onOpenChange={(v) => !v && setConfirmDeleteUser(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-red-500" />
+              确认彻底删除用户
+            </DialogTitle>
+            <DialogDescription>
+              将彻底删除用户 <span className="font-semibold text-foreground">{confirmDeleteUser}</span>，包括：
+              <br />• 删除 ilink_state / ilink_messages 文件
+              <br />• 删除对应的 hermes profile 与目录
+              <br />• 停掉对应的 gateway 进程
+              <br />• 清理内存映射
+              <br />⚠️ 操作不可恢复，请谨慎确认
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setConfirmDeleteUser(null)} disabled={cleaning}>取消</Button>
+            <Button variant="destructive" size="sm" onClick={() => confirmDeleteUser && handleDeleteUser(confirmDeleteUser)} disabled={cleaning}>
+              {cleaning ? "删除中..." : "彻底删除"}
             </Button>
           </DialogFooter>
         </DialogContent>

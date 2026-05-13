@@ -39,28 +39,40 @@ async def login(body: LoginBody):
 
     # 检查 Hermes profile 是否存在（后台线程执行，避免阻塞事件循环）
     r = await asyncio.to_thread(
-        _run_hermes_cmd, f"hermes profile list | grep -w '{username}'", 10
+        _run_hermes_cmd, f"profile list | grep -w '{username}'", 10
     )
     profile_exists = r.returncode == 0 and username in r.stdout
 
     if not profile_exists:
         # 首次登录：创建 Hermes profile（继承当前 default 配置）
         r2 = await asyncio.to_thread(
-            _run_hermes_cmd, f"hermes profile create {username} --clone", 30
+            _run_hermes_cmd, f"profile create {username} --clone", 30
         )
         if r2.returncode != 0:
             print(f"[auth] Hermes profile create failed: {r2.stderr}")
             # 不阻断登录，继续用 default profile
         else:
             print(f"[auth] Created Hermes profile: {username}")
+            # ★ 新建 profile 后立即注入 V-Staff 必需的 .env 变量
+            try:
+                from routers import wechat
+                await asyncio.to_thread(wechat.inject_profile_env, username)
+            except Exception as e:
+                print(f"[auth] inject_profile_env failed: {e}")
 
     # 切换 Hermes 默认 profile（sticky，影响后续 Hermes 行为）
     r3 = await asyncio.to_thread(
-        _run_hermes_cmd, f"hermes profile use {username}", 10
+        _run_hermes_cmd, f"profile use {username}", 10
     )
     if r3.returncode == 0:
         _active_hermes_profiles[username] = username
         print(f"[auth] Switched Hermes profile to: {username}")
+        # ★ 注册到 wechat 模块，让 _get_hermes_profile() 能找到正确的 profile
+        try:
+            from routers import wechat
+            wechat.set_user_profile(username, username)
+        except Exception as e:
+            print(f"[auth] set_user_profile failed: {e}")
     else:
         print(f"[auth] Hermes profile switch failed: {r3.stderr}")
 
