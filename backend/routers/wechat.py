@@ -13,6 +13,7 @@ import re
 import os
 import asyncio
 import subprocess
+import time
 import random
 
 
@@ -93,12 +94,15 @@ def _save_weixin_account_to_wsl(bot_id: str, token: str, base_url: str, user_id:
     env_lines.append("WEIXIN_DM_POLICY=open")
     env_lines.append("WEIXIN_ALLOW_ALL_USERS=true")
     env_lines.append("WEIXIN_ALLOWED_USERS=")
+    # ★ Hermes 新版要求 gateway 级别白名单开关，否则启动日志报
+    #   "No user allowlists configured. All unauthorized users will be denied"
+    env_lines.append("GATEWAY_ALLOW_ALL_USERS=true")
     env_content = "\n".join(env_lines)
     try:
         # ★ 先用 sed 删除旧的 WEIXIN_ 行（避免追加导致重复）
         run_cmd(
             ["wsl", "--", "bash", "-c",
-             f"sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d' ~/.hermes/profiles/{profile}/.env"],
+             f"sed -i '/^WEIXIN_ACCOUNT_ID=/d; /^WEIXIN_TOKEN=/d; /^WEIXIN_BASE_URL=/d; /^WEIXIN_CDN_BASE_URL=/d; /^WEIXIN_DM_POLICY=/d; /^WEIXIN_ALLOW_ALL_USERS=/d; /^WEIXIN_ALLOWED_USERS=/d; /^GATEWAY_ALLOW_ALL_USERS=/d' ~/.hermes/profiles/{profile}/.env"],
             capture_output=True, text=True, timeout=10,
         )
         run_cmd(
@@ -221,6 +225,7 @@ def _save_user_state(user_id: str):
         "running": state.get("running", False),
         "get_updates_buf": state.get("get_updates_buf", ""),
         "context_tokens": state.get("context_tokens", {}),
+        "bound_at": state.get("bound_at", 0),
     }
     with open(_state_file(user_id), "w", encoding="utf-8") as f:
         json.dump(save_data, f, ensure_ascii=False)
@@ -241,6 +246,7 @@ def _load_user_state(user_id: str):
                 "running": data.get("running", False),
                 "context_tokens": data.get("context_tokens", {}),
                 "get_updates_buf": data.get("get_updates_buf", ""),
+                "bound_at": float(data.get("bound_at", 0) or 0),
                 "poll_task": None,
             }
             print(f"[ilink] Loaded state for user={user_id}, bot_id={data.get('bot_id', '')}")
@@ -407,6 +413,18 @@ def _get_wsl_accounts_dir() -> str:
     return "$HOME/.hermes/weixin/accounts"
 
 
+def _parse_iso_ts(ts) -> float:
+    """把 ISO 字符串 / 数字时间戳转为 unix 秒；失败返回 0"""
+    if not ts:
+        return 0.0
+    if isinstance(ts, (int, float)):
+        return float(ts)
+    try:
+        return datetime.datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
+
+
 async def _get_weixin_messages_from_dashboard() -> List[Dict[str, Any]]:
     """从 Hermes Dashboard API 拉取微信会话消息
     
@@ -434,6 +452,17 @@ async def _get_weixin_messages_from_dashboard() -> List[Dict[str, Any]]:
                 title = str(s.get("title") or "").lower()
                 if any(k in v for k in ["weixin", "wechat", "微信"] for v in [platform, source, sid, title]):
                     weixin_sessions.append(s)
+
+            # ★ 按扫码绑定时刻过滤：重新扫码后的新 bot 不应看到历史 session
+            bound_at = float(_ilink_state.get("bound_at") or 0)
+            if bound_at > 0:
+                before = len(weixin_sessions)
+                weixin_sessions = [
+                    s for s in weixin_sessions
+                    if float(s.get("last_active") or 0) >= bound_at
+                    or _parse_iso_ts(s.get("created_at")) >= bound_at
+                ]
+                print(f"[wechat dashboard] bound_at={bound_at} filtered {before}->{len(weixin_sessions)}")
             
             if not weixin_sessions:
                 print(f"[wechat dashboard] No weixin sessions in {len(sessions)} sessions")
@@ -486,7 +515,7 @@ async def _get_weixin_messages_from_dashboard() -> List[Dict[str, Any]]:
                             ts = datetime.datetime.fromtimestamp(ts).isoformat()
                         
                         messages.append({
-                            "id": str(m.get("id", uuid.uuid4())),
+                            "id": f"{session_id}:{m.get('id', uuid.uuid4())}",
                             "role": role,
                             "content": content,
                             "from_user_id": "",
@@ -1064,14 +1093,19 @@ async def hermes_setup_ws(websocket: WebSocket):
 
     # ── 启动 hermes gateway setup ──
     try:
+        # ★ 平台适配：Windows 走 wsl；Linux/Ubuntu 原生 bash
+        setup_cmd = (
+            "script -qf /dev/null -c '"
+            "/home/lizhen/hermes-agent/.venv/bin/hermes gateway setup"
+            "' 2>&1"
+        )
+        if PLATFORM_IS_WINDOWS:
+            popen_args = ["wsl", "--", "bash", "-c", setup_cmd]
+        else:
+            popen_args = ["bash", "-c", setup_cmd]
+
         _hermes_setup_process = subprocess.Popen(
-            [
-                "wsl", "--", "bash", "-c",
-                # script 分配 PTY，-q 安静，-f 即时刷新，/dev/null 不存日志
-                "script -qf /dev/null -c '"
-                "/home/lizhen/hermes-agent/.venv/bin/hermes gateway setup"
-                "' 2>&1",
-            ],
+            popen_args,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -1252,6 +1286,7 @@ async def hermes_setup_ws(websocket: WebSocket):
             _ilink_state["base_url"] = base_url
             _ilink_state["user_id"] = wx_user_id
             _ilink_state["running"] = True
+            _ilink_state["bound_at"] = time.time()  # 记录扫码绑定时刻，sync-messages 据此过滤历史 session
             _save_ilink_state()
             _sync_globals_to_user(user_id)
 
@@ -1379,6 +1414,7 @@ async def wechat_qrcode_status(request: Request, qrcode: str):
                     _ilink_state["user_id"] = wx_user_id
                     _ilink_state["base_url"] = base_url
                     _ilink_state["running"] = True
+                    _ilink_state["bound_at"] = time.time()  # 扫码绑定时刻
                     _save_ilink_state()
                     data["_setup_step"] = "credentials_saved"
 
@@ -1478,6 +1514,15 @@ async def wechat_sessions(request: Request):
                         dashboard_sessions.append(s)
     except Exception as e:
         print(f"[wechat sessions] Dashboard query failed: {e}")
+
+    # ★ 按扫码绑定时刻过滤：重新扫码的新 bot 不应看到历史 session
+    bound_at = float(state.get("bound_at") or 0)
+    if bound_at > 0 and dashboard_sessions:
+        dashboard_sessions = [
+            s for s in dashboard_sessions
+            if float(s.get("last_active") or 0) >= bound_at
+            or _parse_iso_ts(s.get("created_at")) >= bound_at
+        ]
     
     # 构造与 Hermes session 格式兼容的微信会话
     if dashboard_sessions:
@@ -1530,9 +1575,9 @@ async def wechat_sync_messages(request: Request, since: float = 0, limit: int = 
         user_id = request.state.user_id or "anonymous"
         switch_user(user_id)
 
-        # ★ 如果当前用户没有微信凭证，直接返回空（用户隔离）
-        if not _ilink_state.get("bot_token"):
-            return {"sessions": [], "messages": [], "weixin_connected": False, "has_more": False}
+        # ★ 不再以 V-Staffl 侧 bot_token 判断：Hermes CLI 绑定时凭证只在 Hermes .env，
+        #   但 Dashboard API 已能返回当前 profile 的 weixin session。
+        #   直接走 Dashboard 路径，凭证为空时也能拉取 Hermes 已处理的消息。
 
         # ★ 优先从 Hermes Dashboard API 拉取微信会话消息
         all_messages = await _get_weixin_messages_from_dashboard()
@@ -1586,10 +1631,17 @@ async def wechat_sync_messages(request: Request, since: float = 0, limit: int = 
             "title": "微信对话",
         }
 
+        # ★ 连接状态：V-Staffl 自己 iLink 在跑，或 Dashboard 能拉到消息/会话，都算已连接
+        connected = bool(
+            _ilink_state.get("running")
+            or all_messages
+            or result_messages
+        )
+
         return {
             "sessions": [wx_session],
             "messages": result_messages,
-            "weixin_connected": _ilink_state.get("running", False),
+            "weixin_connected": connected,
             "has_more": has_more,
             "ilink_poll_running": _ilink_state.get("running", False),
         }

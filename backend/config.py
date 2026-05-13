@@ -42,7 +42,13 @@ def run_cmd(args, **kwargs):
         kwargs["capture_output"] = True
     if "text" not in kwargs:
         kwargs["text"] = True
-        
+    # Windows 下子进程默认用 GBK 解码，WSL 输出含 UTF-8（中文/emoji）时会抛
+    # UnicodeDecodeError: 'gbk' codec can't decode...；强制 UTF-8 + 容错替换
+    if kwargs.get("text") and "encoding" not in kwargs:
+        kwargs["encoding"] = "utf-8"
+    if kwargs.get("text") and "errors" not in kwargs:
+        kwargs["errors"] = "replace"
+
     return subprocess.run(args, **kwargs)
 
 # ─── Hermes 可执行路径 ───
