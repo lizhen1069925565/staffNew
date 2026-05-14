@@ -936,12 +936,8 @@ export function AIPanel(props: Props) {
       {/* 附件预览 Dialog */}
       <AttachmentPreviewDialog attachment={previewAttach} onClose={() => setPreviewAttach(null)} />
 
-      {/* Hermes 审批弹窗（对话上下文内） */}
-      <ApprovalDialog
-        open={!!currentApproval}
-        request={currentApproval}
-        onResolve={handleApprovalResolve}
-      />
+      {/* Hermes 审批弹窗（独立模块,详见 src/features/hermes-approval） */}
+      <HermesApprovalProvider />
     </div>
   );
 }
