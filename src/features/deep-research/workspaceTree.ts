@@ -1,53 +1,22 @@
 /**
- * 主工作区树「深度研究覆写」
+ * 主工作区树「深度研究薄壳」
  *
- * 行为:当 DR 设置(wsPath / userId / sessionId)全部就绪,fetchWorkspaceTree
- * 不再请求 /api/workspace/tree?ws=...,而是请求
- * /api/workspace/abs-tree?path={wsPath}/{userId}/{sessionId}
+ * 默认行为:直接调用基调 fetchWorkspaceTree(ws=当前工作区名),
+ * 即 GET /api/workspace/tree?ws={currentWs}。
  *
- * 这样左侧主工作区文档树会直接显示当前深度研究产物,不需要单独分组。
+ * 深度研究产物的目录树由 DeepResearchDocSection 单独加载,
+ * 不再覆写主工作区树,避免污染默认入参。
  *
- * 在基调 Index.tsx 中只需把 `fetchWorkspaceTree` 的 import 来源
- * 从 "@/lib/api" 改成本文件即可。
+ * 这里仍导出同名函数,方便将来需要时统一注入 DR 相关 header/逻辑。
  */
 import { fetchWorkspaceTree as baselineFetch, type WorkspaceTreeResult } from "@/lib/api";
-import {
-  getDeepResearchWorkspacePath,
-  getDeepResearchUserId,
-  getActiveDeepResearchSessionId,
-  EVT_TREE_REFRESH,
-} from "./settings";
+import { EVT_TREE_REFRESH } from "./settings";
 import { useEffect } from "react";
 
 const EVT_SETTINGS = "dr-settings-changed";
 const EVT_SESSION = "dr-session-changed";
 
-function resolveDRPath(): string | null {
-  const wsPath = getDeepResearchWorkspacePath();
-  const userId = getDeepResearchUserId();
-  const sid = getActiveDeepResearchSessionId();
-  if (!wsPath || !userId || !sid) return null;
-  // 后端 /api/workspace/tree 只接受相对名(WORKSPACES_ROOT 下),
-  // 因此只传 {userId}/{sessionId},wsPath 仅作为前端开关用。
-  return `${userId}/${sid}`;
-}
-
-/** 覆写版本:有 DR session 时走 abs-tree,否则回退基调 */
 export async function fetchWorkspaceTree(ws?: string): Promise<WorkspaceTreeResult> {
-  const drPath = resolveDRPath();
-  if (drPath) {
-    // 复用 api.ts 的 request:这里直接 fetch,加 X-User-ID
-    const userId = getDeepResearchUserId();
-    const url = `/api/workspace/tree?ws=${encodeURIComponent(drPath)}`;
-    const res = await fetch(url, {
-      headers: userId ? { "X-User-ID": userId } : undefined,
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => res.statusText);
-      throw new Error(`API ${res.status} [GET ${url}]: ${text}`);
-    }
-    return res.json();
-  }
   return baselineFetch(ws);
 }
 

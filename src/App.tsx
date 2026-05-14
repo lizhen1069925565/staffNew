@@ -5,6 +5,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getCurrentUser, setCurrentUser } from "@/lib/api";
+import { HermesApprovalProvider } from "@/features/hermes-approval";
 import Index from "./pages/Index.tsx";
 import LoginPage from "./pages/Login.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -32,6 +33,7 @@ const App = () => {
       <TooltipProvider>
         <Toaster />
         <Sonner />
+        <HermesApprovalProvider />
         <BrowserRouter>
           <Routes>
             <Route path="/" element={
