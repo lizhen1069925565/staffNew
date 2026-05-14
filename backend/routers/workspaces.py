@@ -594,6 +594,7 @@ async def delete_workspace_item(body: dict):
 
 @router.delete("/api/workspace/tree")
 async def clear_workspace(ws: str = DEFAULT_WS):
+    print(f'获取工作区目录：{ws}')
     """清空工作区"""
     ws_dir = _get_ws_dir(ws)
     if ws_dir.exists():

@@ -540,8 +540,8 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
         const fileCount = (s.scripts?.length ?? 0) + (s.references?.length ?? 0) + (s.assets?.length ?? 0);
         return (
           <Card key={s.id}>
-            <button
-              className="w-full text-left flex items-center gap-2 group"
+            <div
+              className="w-full text-left flex items-center gap-2 group cursor-pointer"
               onClick={() => setEditingId(s.id)}
             >
               <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -573,7 +573,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => duplicate(s)}><Copy className="w-3.5 h-3.5" /></Button>
                 <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(s.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
               </div>
-            </button>
+            </div>
           </Card>
         );
       })}

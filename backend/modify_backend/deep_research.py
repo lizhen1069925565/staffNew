@@ -4,6 +4,8 @@ from fastapi.responses import StreamingResponse
 import httpx
 import uuid
 
+from pathlib import Path
+
 from config import DEEP_RESEARCH_BASE, DEEP_RESEARCH_WORKSPACES_BASE
 
 # 深度研究在服务器上落盘的工作区根目录（通过环境变量 DEEP_RESEARCH_WORKSPACES_BASE 配置，
@@ -31,11 +33,22 @@ async def deep_research_chat(request: Request, body: dict):
     """
     user_id = body.pop("user_id", None)
     session_id = body.pop("session_id", None)
+    save_path = body.pop("save_path", None)
     if not user_id or not session_id:
         raise HTTPException(422, "user_id 和 session_id 为必填字段")
 
-    task_id = uuid.uuid4().hex[:8]
-    workspace = str(DEEP_RESEARCH_WORKSPACES_BASE / user_id / session_id / "DeepResearch" / task_id)
+    import time
+    query = (body.get("messages", [{}])[-1].get("content", "") or "")[:15].replace(" ", "_")
+    print(query)
+    task_id = f"task-{query}-{int(time.time())}"
+
+    if save_path:
+        if save_path.startswith("/"):
+            workspace = str(Path(save_path) / task_id)
+        else:
+            workspace = str(DEEP_RESEARCH_WORKSPACES_BASE / save_path / task_id)
+    else:
+        workspace = str(DEEP_RESEARCH_WORKSPACES_BASE / user_id / session_id / "DeepResearch" / task_id)
     body["task_id"] = task_id
     body["workspace"] = workspace
 
