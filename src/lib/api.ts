@@ -400,6 +400,8 @@ export async function hermesChatStream(
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? ""; // 保留未完成的行
       for (const line of lines) {
+        // 嗅探 hermes 审批请求事件 (独立模块,详见 src/features/hermes-approval)
+        tapHermesSSE(line);
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith(":")) continue; // 空行或注释
         if (trimmed === "data: [DONE]") {
