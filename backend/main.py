@@ -11,6 +11,7 @@ from routers import auth
 from routers import channel
 from routers import hermes
 from routers import local
+from routers import mcpservers
 from routers import onlyoffice
 from routers import quests
 from routers import skills
@@ -56,6 +57,7 @@ app.include_router(auth.router)
 app.include_router(channel.router)
 app.include_router(hermes.router)
 app.include_router(local.router)
+app.include_router(mcpservers.router)
 app.include_router(onlyoffice.router)
 app.include_router(quests.router)
 app.include_router(skills.router)

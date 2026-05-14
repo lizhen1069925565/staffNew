@@ -1,7 +1,7 @@
-import { FileText, BookOpen, CheckSquare, LayoutTemplate, Search, Settings } from "lucide-react";
+import { FileText, BookOpen, CheckSquare, LayoutTemplate, Search, Server, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type ActivityView = "docs" | "wiki" | "quests" | "templates" | "search" | "settings";
+export type ActivityView = "docs" | "wiki" | "quests" | "templates" | "search" | "mcpservers" | "settings";
 
 const items: { id: ActivityView; icon: typeof FileText; label: string }[] = [
   { id: "docs", icon: FileText, label: "文档" },
@@ -9,6 +9,7 @@ const items: { id: ActivityView; icon: typeof FileText; label: string }[] = [
   { id: "quests", icon: CheckSquare, label: "Quest" },
   { id: "templates", icon: LayoutTemplate, label: "模板" },
   { id: "search", icon: Search, label: "搜索" },
+  { id: "mcpservers", icon: Server, label: "MCP" },
 ];
 
 interface Props {

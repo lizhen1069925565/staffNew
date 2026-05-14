@@ -90,12 +90,13 @@ print(f"[config] HERMES_PYTHON = {HERMES_PYTHON}")
 # ─── 路径常量 ───
 BASE_DIR = Path(__file__).parent / "data"
 SKILLS_DIR = BASE_DIR / "skills"
+MCPSERVERS_DIR = BASE_DIR / "mcpservers"
 UPLOADS_DIR = BASE_DIR / "uploads"
 TEMPLATES_DIR = BASE_DIR / "templates"
 WORKSPACES_ROOT = BASE_DIR / "workspaces"
 DEFAULT_WS = "default"
 
-for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
+for d in (SKILLS_DIR, MCPSERVERS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
     d.mkdir(parents=True, exist_ok=True)
 # 确保默认工作区存在
 (WORKSPACES_ROOT / DEFAULT_WS).mkdir(parents=True, exist_ok=True)

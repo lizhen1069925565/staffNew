@@ -10,6 +10,7 @@ import { QuestList } from "@/components/ide/QuestList";
 import { TemplateList } from "@/components/ide/TemplateList";
 import { SearchPanel } from "@/components/ide/SearchPanel";
 import { WechatPanel } from "@/components/ide/WechatPanel";
+import { MCPList } from "@/components/ide/MCPList";
 import { Editor } from "@/components/ide/Editor";
 import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 import { DiffView } from "@/components/ide/DiffView";
@@ -787,6 +788,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
       case "templates": return <TemplateList onPick={insertTemplate} />;
       case "search": return <SearchPanel ws={currentWs} onOpenFile={(path) => { const doc = findDoc(tree, path); if (doc) openDoc(doc); }} />;
+      case "mcpservers": return <MCPList />;
       default: return <WechatPanel currentUser={currentUser} />;
     }
   };
