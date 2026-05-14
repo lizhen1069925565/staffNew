@@ -33,7 +33,6 @@ const App = () => {
       <TooltipProvider>
         <Toaster />
         <Sonner />
-        <HermesApprovalProvider />
         <BrowserRouter>
           <Routes>
             <Route path="/" element={
