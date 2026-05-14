@@ -4,6 +4,8 @@
  * 开发环境下 Vite devServer proxy 负责转发
  */
 
+import { tapHermesSSE } from "@/features/hermes-approval/sseTap";
+
 const API_BASE = "";
 
 /** 获取当前登录用户名 */
@@ -400,6 +402,8 @@ export async function hermesChatStream(
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? ""; // 保留未完成的行
       for (const line of lines) {
+        // 嗅探 hermes 审批请求事件 (独立模块,详见 src/features/hermes-approval)
+        tapHermesSSE(line);
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith(":")) continue; // 空行或注释
         if (trimmed === "data: [DONE]") {
