@@ -4,6 +4,8 @@
  * 开发环境下 Vite devServer proxy 负责转发
  */
 
+import { tapHermesSSE } from "@/features/hermes-approval/sseTap";
+
 const API_BASE = "";
 
 /** 获取当前登录用户名 */
