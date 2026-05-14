@@ -41,30 +41,12 @@ def _get_hermes_profile() -> str:
 
     策略：
     1. 优先查 _user_profile_map（auth.login 成功后写入）
-    2. 其次按用户 ID 映射兼容老用户
-    3. 再其次读 ~/.hermes/active_profile 文件
-    4. 最后回退到用户 ID 本身
+    2. 否则用户 ID 本身即为 profile 名
     """
     mapped = _user_profile_map.get(_active_user_id)
     if mapped:
         return mapped
-    profile_map = {
-        "lizhen": "lizhen",
-        "anonymous": "lizhen",
-    }
-    mapped = profile_map.get(_active_user_id)
-    if mapped:
-        return mapped
-    try:
-        r = run_cmd(
-            ["wsl", "--", "bash", "-c", "cat $HOME/.hermes/active_profile 2>/dev/null || echo ''"],
-            capture_output=True, text=True, timeout=5,
-        )
-        profile = r.stdout.strip()
-        if profile:
-            return profile
-    except Exception:
-        pass
+    # 没有显式映射时，用户 ID 本身即为 profile 名
     return _active_user_id
 
 
@@ -133,7 +115,7 @@ def _save_weixin_account_to_wsl(bot_id: str, token: str, base_url: str, user_id:
     """保存微信账号到 WSL：
     1) ~/.hermes/weixin/accounts/{bot_id}.json
     2) ~/.hermes/profiles/{profile}/.env 环境变量（★ 之前写全局 .env 但 profile 模式下不生效）
-    与 Hermes _setup_weixin() 的保存逻辑一致，确保 hermes gateway run --profile lizhen 能正确连接。
+    与 Hermes _setup_weixin() 的保存逻辑一致，确保 hermes gateway run --profile {profile} 能正确连接。
     """
     if not bot_id:
         return
@@ -209,8 +191,7 @@ def _restart_hermes_gateway(profile: str = None):
     try:
         run_cmd(
             ["wsl", "--", "bash", "-c",
-             "tmux kill-session -t hermes_lizhen 2>/dev/null; "
-             "tmux kill-session -t hermes_lixin 2>/dev/null; "
+             f"tmux kill-session -t hermes_{profile} 2>/dev/null; "
              "tmux kill-session -t hermes_default 2>/dev/null; "
              "pkill -f 'hermes.*gateway run' 2>/dev/null; "
              "pkill -f 'hermes_cli.main.*gateway' 2>/dev/null; "
@@ -1183,7 +1164,7 @@ async def hermes_setup_ws(websocket: WebSocket):
         # ★ 平台适配：Windows 走 wsl；Linux/Ubuntu 原生 bash
         setup_cmd = (
             "script -qf /dev/null -c '"
-            "/home/lizhen/hermes-agent/.venv/bin/hermes gateway setup"
+            f"{HERMES_AGENT_VENV} gateway setup"
             "' 2>&1"
         )
         if PLATFORM_IS_WINDOWS:

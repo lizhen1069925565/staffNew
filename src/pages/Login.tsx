@@ -41,7 +41,7 @@ export default function LoginPage({ onLogin }: { onLogin: (user: string) => void
               id="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="例如: lizhen"
+              placeholder="例如: admin"
               className="mt-1 bg-slate-900 border-slate-700 text-white"
               autoFocus
             />
