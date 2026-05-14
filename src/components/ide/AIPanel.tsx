@@ -450,6 +450,31 @@ export function AIPanel(props: Props) {
     processedExtraCount.current = props.extraReferences?.length ?? 0;
   };
 
+  // ── Hermes 审批队列（嵌入对话面板）──
+  const [approvalQueue, setApprovalQueue] = useState<HermesApprovalRequest[]>([]);
+  useEffect(() => {
+    return onApprovalRequest((req) => {
+      setApprovalQueue((q) => (q.some((x) => x.request_id === req.request_id) ? q : [...q, req]));
+    });
+  }, []);
+  const currentApproval = approvalQueue[0] ?? null;
+  const handleApprovalResolve = async (choice: ApprovalChoice) => {
+    if (!currentApproval) return;
+    try {
+      await submitApproval(currentApproval.request_id, choice);
+      const labels: Record<ApprovalChoice, string> = {
+        approve_once: "已批准本次执行",
+        approve_always: "已加入白名单",
+        deny: "已拒绝执行",
+      };
+      toast({ title: labels[choice] });
+    } catch (e) {
+      toast({ title: "审批提交失败", description: (e as Error).message, variant: "destructive" });
+      return;
+    }
+    setApprovalQueue((q) => q.slice(1));
+  };
+
   return (
     <div className="flex flex-col h-full bg-[hsl(var(--surface))]">
       <div className="flex items-center gap-2 h-10 px-2 border-b border-border">
