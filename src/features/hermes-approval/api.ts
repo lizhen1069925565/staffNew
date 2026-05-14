@@ -10,7 +10,7 @@ export async function submitApproval(
   request_id: string,
   choice: ApprovalChoice,
 ): Promise<void> {
-  const res = await fetch(`/v1/approvals`, {
+  const res = await fetch(`/api/hermes/approval`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ request_id, choice }),
