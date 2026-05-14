@@ -14,7 +14,7 @@ export async function submitApproval(
   const res = await fetch(`${getApiBase()}/api/hermes/approval`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ request_id, choice }),
+    body: JSON.stringify({ request_id, [choice]: true }),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
