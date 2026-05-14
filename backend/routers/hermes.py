@@ -150,7 +150,7 @@ def _build_system_prompt(meta: dict) -> str:
 
     meta 示例：
     {
-        "workspace": "lizhen",
+        "workspace": "default",
         "skills": ["skill-91df9724.skill", ...],
         "tools": ["联网搜索", "执行代码"],
         "docPath": "doc.md"
@@ -475,7 +475,7 @@ async def hermes_tools():
         import subprocess
         try:
             result = subprocess.run(
-                ["wsl", "--", "/home/lizhen/hermes-agent/.venv/bin/hermes", "tools", "list"],
+                ["wsl", "--", f"{HERMES_AGENT_VENV}", "tools", "list"],
                 capture_output=True, text=True, timeout=15, encoding="utf-8",
             )
             output = (result.stdout or "") + (result.stderr or "")
@@ -1032,7 +1032,7 @@ async def admin_delete_user(request: Request, target_user: str):
     """Admin 专用：彻底删除用户（state 文件 + hermes profile + WSL accounts）
 
     用于清理未绑定/孤儿用户。已绑定用户建议先用 cleanup-weixin 再调这里。
-    禁止删除 admin/lizhen/default 这类受保护用户。
+    禁止删除 admin 这类受保护用户。
     """
     from routers import wechat as wc
     from config import HERMES_BIN
@@ -1041,7 +1041,7 @@ async def admin_delete_user(request: Request, target_user: str):
     if user_id != "admin":
         raise HTTPException(403, "仅 admin 用户可访问")
 
-    PROTECTED = {"admin", "default", "lizhen"}
+    PROTECTED = {"admin"}
     if target_user in PROTECTED:
         raise HTTPException(400, f"受保护用户不可删除：{target_user}")
     if target_user == wc._active_user_id:
@@ -1149,11 +1149,7 @@ async def admin_cleanup_weixin_user(request: Request, target_user: str):
         deleted_files.append(str(msgs_file.name))
 
     # 4. 清理 WSL 对应 profile 的 .env 中 WEIXIN 配置
-    profile_map = {
-        "lizhen": "lizhen",
-        "anonymous": "lizhen",
-    }
-    profile = profile_map.get(target_user, target_user)
+    profile = target_user
     try:
         run_cmd(
             ["wsl", "--", "bash", "-c",

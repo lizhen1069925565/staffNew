@@ -274,7 +274,7 @@ function AdminWechatPanel() {
             <div className="space-y-1.5">
               <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">未绑定</div>
               {unboundUsers.map((b) => {
-                const isProtected = ["admin", "default", "lizhen"].includes(b.user_id);
+                const isProtected = ["admin"].includes(b.user_id);
                 return (
                   <div
                     key={b.user_id}
