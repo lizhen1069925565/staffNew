@@ -1,6 +1,10 @@
 import { useState, useRef, useEffect, memo, useCallback } from "react";
 import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, Telescope } from "lucide-react";
 import { DeepResearchView } from "@/features/deep-research";
+import { ApprovalDialog } from "@/features/hermes-approval/ApprovalDialog";
+import { onApprovalRequest } from "@/features/hermes-approval/bus";
+import { submitApproval } from "@/features/hermes-approval/api";
+import type { HermesApprovalRequest, ApprovalChoice } from "@/features/hermes-approval/types";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
@@ -444,6 +448,31 @@ export function AIPanel(props: Props) {
     setAttachments([]);
     // 引用保留，不清空，方便连续对话
     processedExtraCount.current = props.extraReferences?.length ?? 0;
+  };
+
+  // ── Hermes 审批队列（嵌入对话面板）──
+  const [approvalQueue, setApprovalQueue] = useState<HermesApprovalRequest[]>([]);
+  useEffect(() => {
+    return onApprovalRequest((req) => {
+      setApprovalQueue((q) => (q.some((x) => x.request_id === req.request_id) ? q : [...q, req]));
+    });
+  }, []);
+  const currentApproval = approvalQueue[0] ?? null;
+  const handleApprovalResolve = async (choice: ApprovalChoice) => {
+    if (!currentApproval) return;
+    try {
+      await submitApproval(currentApproval.request_id, choice);
+      const labels: Record<ApprovalChoice, string> = {
+        approve_once: "已批准本次执行",
+        approve_always: "已加入白名单",
+        deny: "已拒绝执行",
+      };
+      toast({ title: labels[choice] });
+    } catch (e) {
+      toast({ title: "审批提交失败", description: (e as Error).message, variant: "destructive" });
+      return;
+    }
+    setApprovalQueue((q) => q.slice(1));
   };
 
   return (
@@ -934,6 +963,13 @@ export function AIPanel(props: Props) {
 
       {/* 附件预览 Dialog */}
       <AttachmentPreviewDialog attachment={previewAttach} onClose={() => setPreviewAttach(null)} />
+
+      {/* Hermes 审批弹窗（对话上下文内） */}
+      <ApprovalDialog
+        open={!!currentApproval}
+        request={currentApproval}
+        onResolve={handleApprovalResolve}
+      />
     </div>
   );
 }
