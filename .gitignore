@@ -29,3 +29,6 @@ __pycache__/
 .env
 # backend 数据目录（uploads、workspaces、skills 等运行时生成，不入库）
 backend/data/
+
+# 保留 dist/.gitkeep 让 Docker build 不失败（真正构建产物仍不入库）
+!dist/.gitkeep

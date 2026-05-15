@@ -21,7 +21,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
 
 # 复制前端构建产物（让后端托管 SPA）
-COPY dist /app/dist
+COPY dist /dist
 
 # 创建运行时数据目录
 RUN mkdir -p data/skills data/workspaces data/uploads data/templates data/quests

@@ -28,8 +28,8 @@ services:
       - backend_data:/app/data
     environment:
       # ─── 部署相关 ───
-      - BACKEND_URL=${BACKEND_URL:-http://localhost:8000}
-      - ONLYOFFICE_URL=${ONLYOFFICE_URL:-http://localhost:8088}
+      - BACKEND_URL=${BACKEND_URL:-http://backend:8000}
+      - ONLYOFFICE_URL=${ONLYOFFICE_URL:-http://47.112.30.90:8088}
       # OnlyOffice 容器内回调后端（Docker 内部网络）
       - ONLYOFFICE_CALLBACK_BASE=${ONLYOFFICE_CALLBACK_BASE:-http://backend:8000}
       - ONLYOFFICE_JWT_SECRET=${ONLYOFFICE_JWT_SECRET:-I7Ru9D3ajMOTZ8Q0l0SWNQfnChtXwZRt}
