@@ -1,0 +1,70 @@
+# V-Staff Studio Docker Compose 部署
+# 
+# 快速启动（单机部署）：
+#   1. 构建前端：npm install && npm run build
+#   2. 构建并启动：docker compose up -d --build
+#   3. 访问：http://<服务器IP>:8000
+#
+# 生产部署（nginx 前端代理）：
+#   1. 构建前端镜像 + 后端镜像：docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#   2. 访问：http://<服务器IP>
+#
+# 注：Hermes 需要单独部署（非 Docker 化），详见下方说明
+
+version: "3.9"
+
+services:
+  # ══════════════════════════ 后端 API ══════════════════════════
+  backend:
+    build:
+      context: .           # 项目根目录（需要访问 dist/）
+      dockerfile: backend/Dockerfile
+    container_name: vstaff-backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      # 持久化：技能、工作空间、上传文件等
+      - backend_data:/app/data
+    environment:
+      # ─── 部署相关 ───
+      - BACKEND_URL=${BACKEND_URL:-http://localhost:8000}
+      - ONLYOFFICE_URL=${ONLYOFFICE_URL:-http://localhost:8088}
+      # OnlyOffice 容器内回调后端（Docker 内部网络）
+      - ONLYOFFICE_CALLBACK_BASE=${ONLYOFFICE_CALLBACK_BASE:-http://backend:8000}
+      - ONLYOFFICE_JWT_SECRET=${ONLYOFFICE_JWT_SECRET:-I7Ru9D3ajMOTZ8Q0l0SWNQfnChtXwZRt}
+      # ─── Hermes 配置（若服务端安装有 Hermes） ───
+      - HERMES_BIN=${HERMES_BIN:-}
+      - HERMES_API_KEY=${HERMES_API_KEY:-hermes-local-key}
+      - HERMES_WSL_HOME=${HERMES_WSL_HOME:-}
+      - HERMES_AGENT_VENV=${HERMES_AGENT_VENV:-}
+    networks:
+      - vstaff-net
+
+  # ═══════════════════ OnlyOffice Document Server ═══════════════
+  onlyoffice:
+    image: onlyoffice/documentserver:latest
+    container_name: vstaff-onlyoffice
+    restart: unless-stopped
+    ports:
+      - "${ONLYOFFICE_PORT:-8088}:80"
+    environment:
+      - JWT_SECRET=${ONLYOFFICE_JWT_SECRET:-I7Ru9D3ajMOTZ8Q0l0SWNQfnChtXwZRt}
+      - JWT_ENABLED=true
+    volumes:
+      - onlyoffice_data:/var/www/onlyoffice/Data
+      - onlyoffice_logs:/var/log/onlyoffice
+    networks:
+      - vstaff-net
+
+volumes:
+  backend_data:
+    driver: local
+  onlyoffice_data:
+    driver: local
+  onlyoffice_logs:
+    driver: local
+
+networks:
+  vstaff-net:
+    driver: bridge

@@ -1,0 +1,24 @@
+# V-Staff Studio Docker 环境变量
+# 复制为 .env 后根据实际情况修改
+
+# ─── 服务端口 ───
+BACKEND_PORT=8000
+ONLYOFFICE_PORT=8088
+# 生产模式时 nginx 监听端口
+NGINX_PORT=80
+
+# ─── 外部访问地址（替换为服务器 IP 或域名） ───
+# 后端地址：浏览器通过此地址访问后端 API / 下载 OnlyOffice 文档
+BACKEND_URL=http://192.168.1.100:8000
+# OnlyOffice 地址：浏览器通过此地址加载 OnlyOffice 编辑器
+ONLYOFFICE_URL=http://192.168.1.100:8088
+
+# ─── OnlyOffice 配置 ───
+# 容器内部回调地址（Docker 网络内 OnlyOffice → 后端的通信，不要改）
+ONLYOFFICE_CALLBACK_BASE=http://backend:8000
+ONLYOFFICE_JWT_SECRET=I7Ru9D3ajMOTZ8Q0l0SWNQfnChtXwZRt
+
+# ─── Hermes 配置（如有） ───
+# HERMES_BIN=/usr/local/bin/hermes
+# HERMES_API_KEY=hermes-local-key
+# HERMES_AGENT_VENV=/opt/hermes-agent/.venv/bin/hermes

@@ -1,0 +1,12 @@
+node_modules
+dist-ssr
+.git
+.qoder
+.lovable
+**/__pycache__
+**/.venv
+*.log
+.env
+*.local
+backend/data
+supabase

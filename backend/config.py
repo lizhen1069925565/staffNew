@@ -170,6 +170,9 @@ ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://localhost:8088")
 # 若 BACKEND_URL 未设置，优先用 host.docker.internal（Docker 标准），回退到探测 IP
 _BACKEND_DEFAULT = "http://host.docker.internal:8000" if platform.system() == "Windows" else f"http://{_HOST_IP}:8000"
 BACKEND_URL = os.environ.get("BACKEND_URL", _BACKEND_DEFAULT)
+# OnlyOffice Document Server 回调后端的基础 URL（容器内部网络，如 http://backend:8000）
+# 未设置时回退到 BACKEND_URL
+ONLYOFFICE_CALLBACK_BASE = os.environ.get("ONLYOFFICE_CALLBACK_BASE", BACKEND_URL)
 # JWT 密钥（须与 Document Server 的 JWT_SECRET 一致）
 ONLYOFFICE_JWT_SECRET = os.environ.get("ONLYOFFICE_JWT_SECRET", "I7Ru9D3ajMOTZ8Q0l0SWNQfnChtXwZRt")
 

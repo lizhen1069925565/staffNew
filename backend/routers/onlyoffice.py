@@ -15,6 +15,7 @@ import httpx
 
 from config import (
     WORKSPACES_ROOT, DEFAULT_WS, ONLYOFFICE_URL, BACKEND_URL,
+        ONLYOFFICE_CALLBACK_BASE,
     ONLYOFFICE_JWT_SECRET,
 )
 
@@ -89,13 +90,14 @@ async def get_editor_config(path: str = "", ws: str = DEFAULT_WS, mode: str = "e
     doc_type = _ext_to_doc_type(ext)
     file_key = _file_key(p)
 
-    # 构建 Document Server 回调 / 下载 URL
+    # download_url 用于浏览器加载文档 → 使用外部可达地址
     download_url = (
         f"{BACKEND_URL}/api/onlyoffice/download"
         f"?path={url_quote(path, safe='')}&ws={url_quote(ws, safe='')}"
     )
+    # callback_url 用于 OnlyOffice Document Server 回调 → 使用容器内部地址
     callback_url = (
-        f"{BACKEND_URL}/api/onlyoffice/callback"
+        f"{ONLYOFFICE_CALLBACK_BASE}/api/onlyoffice/callback"
         f"?path={url_quote(path, safe='')}&ws={url_quote(ws, safe='')}"
     )
 

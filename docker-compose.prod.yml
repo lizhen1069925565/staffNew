@@ -1,0 +1,38 @@
+# V-Staff Studio 生产级 Compose 覆盖（nginx 前端代理）
+# 使用方式：docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# nginx 作为统一入口：
+#   - 前端静态文件直接由 nginx 托管
+#   - /api/ 和 /ws/ 代理到 backend 容器
+#   - 浏览器只访问端口 80，无需暴露 8000/8088
+
+version: "3.9"
+
+services:
+  # 覆盖：后端不暴露端口到宿主机（仅 nginx 可访问）
+  backend:
+    ports:
+      - "8000"  # 仅暴露容器内端口，不映射宿主机端口
+
+  # 覆盖：OnlyOffice 不暴露端口到宿主机
+  onlyoffice:
+    ports:
+      - "8088"
+
+  # ══════════════════════════ nginx 前端 + 反向代理 ══════════════
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vstaff-frontend
+    restart: unless-stopped
+    ports:
+      - "${NGINX_PORT:-80}:80"
+    depends_on:
+      - backend
+    networks:
+      - vstaff-net
+
+  # OnlyOffice 需要从浏览器直接访问（加载 JS API 等）
+  # 方案：nginx 额外代理 /onlyoffice/ 到 onlyoffice 容器
+  # 或添加 onlyoffice 的 nginx location 配置
