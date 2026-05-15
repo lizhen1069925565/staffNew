@@ -1,7 +1,7 @@
 # ─── V-Staff Studio Backend（含前端静态文件托管） ───
 # 构建上下文：项目根目录
 # 构建前先执行：npm run build
-FROM python:3.12-slim
+FROM docker.io/library/python:3.12-slim
 
 # 安装系统依赖（hermes 运行时可能需要）
 # 用国内镜像源避免网络问题，加重试

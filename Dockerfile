@@ -1,6 +1,6 @@
 # ─── V-Staff Studio 前端构建 + nginx 部署 ───
 # 阶段 1：构建前端
-FROM node:20-alpine AS build
+FROM docker.io/library/node:20-alpine AS build
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ COPY . .
 RUN npm run build
 
 # ─── 阶段 2：nginx 服务 ───
-FROM nginx:alpine
+FROM docker.io/library/nginx:alpine
 
 # 复制构建产物到 nginx 静态目录
 COPY --from=build /app/dist /usr/share/nginx/html
