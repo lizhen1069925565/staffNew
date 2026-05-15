@@ -459,7 +459,8 @@ export function AIPanel(props: Props) {
           setSetupRunning(false);
           // ★ setup 成功完成 → 通知父组件刷新会话
           if (msg.data === "0" && msg.setup_result?.connected) {
-            toast({ title: "微信绑定成功", description: "微信会话已就绪" });
+            const fallbackMsg = msg.setup_result?.fallback ? "（已通过备用方式启动 gateway）" : "";
+            toast({ title: "微信绑定成功", description: `微信会话已就绪${fallbackMsg}` });
             props.onWechatBound?.();
           }
         } else if (msg.type === "error") {

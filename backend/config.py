@@ -9,7 +9,19 @@ import uuid
 import datetime
 import platform
 import subprocess
+import contextvars
 from urllib.parse import quote as url_quote
+
+# ─── 用户上下文（通过中间件注入，每个请求独立） ───
+_user_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("vstaff_user", default="anonymous")
+
+def get_current_user_id() -> str:
+    """获取当前请求的用户 ID，通过中间件的 X-User-ID header 注入"""
+    return _user_ctx.get()
+
+def set_current_user_id(user_id: str) -> None:
+    """设置当前请求的用户 ID（仅中间件调用）"""
+    _user_ctx.set(user_id)
 
 # ─── OS 与 环境检测 ───
 PLATFORM_IS_WINDOWS = platform.system() == "Windows"
@@ -141,10 +153,14 @@ TEMPLATES_DIR = BASE_DIR / "templates"
 WORKSPACES_ROOT = BASE_DIR / "workspaces"
 DEFAULT_WS = "default"
 
-for d in (SKILLS_DIR, MCPSERVERS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
+def get_user_workspaces_root(user_id: str = "") -> Path:
+    """获取用户专属工作区根目录"""
+    uid = user_id or get_current_user_id()
+    return WORKSPACES_ROOT / uid
+
+for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
     d.mkdir(parents=True, exist_ok=True)
-# 确保默认工作区存在
-(WORKSPACES_ROOT / DEFAULT_WS).mkdir(parents=True, exist_ok=True)
+# 注意：用户专属工作区目录在首次访问时按需创建（_get_ws_dir）
 
 # ─── Hermes Agent 配置 ───
 HERMES_BASE = "http://127.0.0.1:8642"

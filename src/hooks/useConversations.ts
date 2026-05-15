@@ -93,18 +93,29 @@ function hermesMessageToChatMessage(m: HermesSessionMessage): ChatMessage {
 }
 
 function load(): Conversation[] {
-  try {
-    const raw = localStorage.getItem(KEY());
-    if (raw) return JSON.parse(raw) as Conversation[];
-  } catch {/* ignore */}
+  // 两遍读取，防御 HMR 重载时的竞态窗口
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const raw = localStorage.getItem(KEY());
+      if (raw) {
+        const parsed = JSON.parse(raw) as Conversation[];
+        if (parsed.length > 0) return parsed;
+      }
+    } catch {/* ignore */}
+  }
+  // localStorage 确实为空，创建种子会话
+  console.trace('[useConversations] load() 创建种子会话');
+  const ts = Date.now();
   const seed: Conversation = {
-    id: `c-${Date.now()}`,
+    id: `c-${ts}`,
     title: "新对话",
     messages: [],
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
+    createdAt: ts,
+    updatedAt: ts,
     referencedDocs: [],
   };
+  // 立即写入 localStorage，防止后续 load() 重复创建
+  try { localStorage.setItem(KEY(), JSON.stringify([seed])); } catch {/* ignore */}
   return [seed];
 }
 
@@ -128,8 +139,24 @@ export function useConversations() {
   // 合并：本地会话 + Hermes 远程会话（Hermes 会话排在后面）
   const conversations = [...localConversations, ...hermesConversations];
 
+  // 持久化本地会话到 localStorage（防 HMR 热重载时将种子覆盖旧数据）
+  const lastSavedRef = useRef<string>("");
   useEffect(() => {
-    localStorage.setItem(KEY(), JSON.stringify(localConversations));
+    const now = JSON.stringify(localConversations);
+    // 跳过与上次保存内容相同的情况（减少无效写入）
+    if (now === lastSavedRef.current) return;
+    // 如果当前 localStorage 已有更多会话且新状态只有单条无消息种子，说明 HMR 导致状态丢失，拒绝覆盖
+    if (localConversations.length === 1 && localConversations[0]?.messages.length === 0) {
+      try {
+        const existing = localStorage.getItem(KEY());
+        if (existing) {
+          const parsed = JSON.parse(existing) as Conversation[];
+          if (parsed.length > 1) return;
+        }
+      } catch {/* ignore */}
+    }
+    lastSavedRef.current = now;
+    localStorage.setItem(KEY(), now);
   }, [localConversations]);
   useEffect(() => {
     localStorage.setItem(ACTIVE_KEY(), activeId);
@@ -168,9 +195,14 @@ export function useConversations() {
 
       // 过滤掉 V-Staffl 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
       // ★ 同时只保留当前用户的会话（按 user-{username}- 前缀过滤）
+      // ★ 当 Python 后端判定微信未连接时，也过滤掉 Hermes gateway 残留的 wechat 会话
+      const isWeixinConnected = wechatData.weixin_connected;
       const filtered = allSessions.filter((s: HermesSession) => {
         const title = (s.title ?? "").toLowerCase();
         const id = (s.id ?? "").toLowerCase();
+        const platform = (s.platform ?? "").toLowerCase();
+        // 微信未连接时，剔除 gateway 残留的 wechat 会话，避免两侧状态不一致
+        if (!isWeixinConnected && (platform === "wechat" || platform === "weixin")) return false;
         return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-") && _isCurrentUserSession(s);
       });
 
@@ -302,17 +334,31 @@ export function useConversations() {
   }, [active?.hermesSessionId, active?.messages.length, loadHermesMessages]);
 
   // ─── 本地会话操作 ───
+  const newConvCooldownRef = useRef(0);
   const newConversation = useCallback(() => {
+    // 防抖：300ms 内重复调用忽略（防止 HMR 热重载时多次触发创建）
+    const now = Date.now();
+    if (now - newConvCooldownRef.current < 300) {
+      console.log('[useConversations] newConversation 冷却期内跳过', now - newConvCooldownRef.current, 'ms');
+      return;
+    }
+    newConvCooldownRef.current = now;
+    console.trace('[useConversations] newConversation 被调用');
+    
     const c: Conversation = {
-      id: `c-${Date.now()}`,
+      id: `c-${now}`,
       title: "新对话",
       messages: [],
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
       platform: "V-Staffl",
       referencedDocs: [],
     };
-    setLocalConversations((prev) => [c, ...prev]);
+    setLocalConversations((prev) => {
+      // 二次校验：如果已经存在同标题空会话，不重复创建
+      if (prev.some((x) => x.title === "新对话" && x.messages.length === 0)) return prev;
+      return [c, ...prev];
+    });
     setActiveId(c.id);
     return c;
   }, []);

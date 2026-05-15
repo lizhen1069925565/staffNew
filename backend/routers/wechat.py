@@ -1253,7 +1253,21 @@ async def hermes_setup_ws(websocket: WebSocket):
                     **({"setup_result": setup_info} if setup_info else {}),
                 })
             else:
-                await websocket.send_json({"type": "exit", "data": str(exit_code)})
+                # ★ setup 进程退出码非零（如 systemd 启动失败），但凭证可能已就绪
+                #    尝试直接以 nohup 方式启动 gateway 并初始化凭证
+                print(f"[setup] hermes gateway setup exited with code {exit_code}, trying fallback…")
+                setup_info = await _on_setup_complete()
+                if setup_info:
+                    # 凭证就绪，gateway 已通过 _restart_hermes_gateway 后台启动
+                    setup_info["fallback"] = True
+                    await websocket.send_json({
+                        "type": "exit",
+                        "data": "0",
+                        "setup_result": setup_info,
+                    })
+                else:
+                    # 确实失败了
+                    await websocket.send_json({"type": "exit", "data": str(exit_code)})
         except Exception:
             pass
 

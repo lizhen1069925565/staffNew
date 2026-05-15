@@ -21,10 +21,11 @@ router = APIRouter()
 # ══════════════════════════════════════════════
 
 def _get_ws_dir(ws: str) -> Path:
-    """获取工作区目录，带安全检查"""
-    ws_dir = WORKSPACES_ROOT / ws
+    """获取当前用户的工作区目录，带安全检查（不自动创建）"""
+    user_root = get_user_workspaces_root()
+    ws_dir = user_root / ws
     try:
-        ws_dir.resolve().relative_to(WORKSPACES_ROOT.resolve())
+        ws_dir.resolve().relative_to(user_root.resolve())
     except ValueError:
         raise HTTPException(403, "工作区名称非法")
     return ws_dir
@@ -34,24 +35,30 @@ def _get_ws_dir(ws: str) -> Path:
 
 @router.get("/api/workspaces")
 async def list_workspaces():
-    """列出所有工作区"""
+    """列出当前用户的所有工作区"""
+    user_root = get_user_workspaces_root()
     workspaces = []
-    if WORKSPACES_ROOT.exists():
-        for d in sorted(WORKSPACES_ROOT.iterdir()):
+    if user_root.exists():
+        for d in sorted(user_root.iterdir()):
             if d.is_dir() and not d.name.startswith("."):
                 workspaces.append({"name": d.name})
+    # 如果用户还没有任何工作区，自动创建 default
+    if not workspaces:
+        (user_root / DEFAULT_WS).mkdir(parents=True, exist_ok=True)
+        workspaces.append({"name": DEFAULT_WS})
     return {"workspaces": workspaces}
 
 
 @router.post("/api/workspaces")
 async def create_workspace(body: dict):
-    """创建新工作区"""
+    """为当前用户创建新工作区"""
     name = body.get("name", "").strip()
     if not name:
         raise HTTPException(400, "缺少工作区名称")
     if "/" in name or "\\" in name or ".." in name:
         raise HTTPException(400, "名称包含非法字符")
-    ws_dir = WORKSPACES_ROOT / name
+    user_root = get_user_workspaces_root()
+    ws_dir = user_root / name
     if ws_dir.exists():
         raise HTTPException(409, f"工作区已存在: {name}")
     ws_dir.mkdir(parents=True, exist_ok=True)
@@ -80,10 +87,11 @@ async def rename_workspace(ws_name: str, body: dict):
         raise HTTPException(400, "名称包含非法字符")
     if ws_name == DEFAULT_WS:
         raise HTTPException(400, "不能重命名默认工作区")
+    user_root = get_user_workspaces_root()
     ws_dir = _get_ws_dir(ws_name)
     if not ws_dir.exists():
         raise HTTPException(404, f"工作区不存在: {ws_name}")
-    new_dir = WORKSPACES_ROOT / new_name
+    new_dir = user_root / new_name
     if new_dir.exists():
         raise HTTPException(409, f"目标名称已存在: {new_name}")
     ws_dir.rename(new_dir)
@@ -608,7 +616,7 @@ def _workspace_to_tree(dir_path: Path, ws: str = DEFAULT_WS, max_depth: int = 5)
     nodes = []
     try:
         items = sorted(dir_path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
-    except PermissionError:
+    except (PermissionError, FileNotFoundError):
         return nodes
 
     for item in items:

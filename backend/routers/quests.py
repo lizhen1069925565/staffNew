@@ -109,7 +109,7 @@ async def _execute_quest(quest_id: str):
     _write_quest(quest)
 
     # Step 2: Reading - 获取工作区文件列表
-    ws_dir = WORKSPACES_ROOT / ws
+    ws_dir = get_user_workspaces_root() / ws
     files = []
     if ws_dir.exists():
         for f in ws_dir.rglob("*"):
