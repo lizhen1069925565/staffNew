@@ -1120,6 +1120,7 @@ const ChatBubble = memo(({
         description: skillMd.frontmatter.description || "",
         trigger: skillMd.frontmatter.trigger || undefined,
         instructions: skillMd.body,
+        version: skillMd.frontmatter.version || undefined,
         enabled: true,
       });
       toast({ title: `Skill「${skillMd.frontmatter.name}」已保存` });

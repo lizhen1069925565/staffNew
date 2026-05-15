@@ -14,7 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Skill, SkillFile } from "@/lib/agentConfig";
-import { serializeSkillMd, skillToZipBlob } from "@/lib/skillIO";
+import { serializeSkillMd, parseSkillMd, skillToZipBlob } from "@/lib/skillIO";
 import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 
 type Bucket = "scripts" | "references" | "assets";
@@ -137,7 +137,7 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
             <ScrollArea className="flex-1">
               <div className="p-2 space-y-3 text-sm">
                 <TreeRow icon={FileType} label="元信息" active={sel === "meta"} onClick={() => setSel("meta")} />
-                <TreeRow icon={FileText} label="SKILL.md" active={sel === "instructions"} onClick={() => setSel("instructions")} hint="主指令" />
+                <TreeRow icon={FileText} label="SKILL.md" active={sel === "instructions"} onClick={() => setSel("instructions")} hint="完整" />
 
                 <BucketSection
                   label="scripts/"
@@ -183,7 +183,7 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
             {sel === "instructions" && (
               <div className="flex-1 flex flex-col p-4 gap-2 min-h-0">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs text-muted-foreground">SKILL.md 主指令（不含 frontmatter，保存时自动拼接）</Label>
+                  <Label className="text-xs text-muted-foreground">SKILL.md（完整 Markdown，编辑时自由修改 frontmatter 和正文）</Label>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -195,14 +195,28 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
                 </div>
                 {previewing ? (
                   <div className="flex-1 min-h-0 border border-border rounded-md overflow-hidden">
-                    <MarkdownPreview content={d.instructions ?? d.prompt ?? ""} />
+                    <MarkdownPreview content={skillMdPreview} />
                   </div>
                 ) : (
                   <Textarea
-                    value={d.instructions ?? d.prompt ?? ""}
-                    onChange={(e) => patch({ instructions: e.target.value, prompt: e.target.value })}
+                    value={skillMdPreview}
+                    onChange={(e) => {
+                      const parsed = parseSkillMd(e.target.value);
+                      patch({
+                        name: parsed.name,
+                        description: parsed.description,
+                        version: parsed.version,
+                        author: parsed.author,
+                        license: parsed.license,
+                        tags: parsed.tags,
+                        trigger: parsed.trigger,
+                        instructions: parsed.instructions,
+                        prompt: parsed.prompt,
+                        frontmatter: parsed.frontmatter,
+                      });
+                    }}
                     className="flex-1 font-mono text-xs resize-none"
-                    placeholder="# Skill 名\n\n## 何时使用\n...\n\n## 步骤\n..."
+                    placeholder="---\nname: my-skill\ndescription: ...\n---\n\n# 指令正文\n..."
                   />
                 )}
               </div>
