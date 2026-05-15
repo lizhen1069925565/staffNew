@@ -141,6 +141,79 @@ export async function uploadSkillZip(file: File): Promise<Skill> {
   return res.json();
 }
 
+/* ─── MCP Servers ─── */
+
+export interface MCPServerTool {
+  name: string;
+  description: string;
+  inputSchema?: Record<string, unknown>;
+}
+
+export interface MCPServerFile {
+  path: string;
+  content: string;
+  language?: string;
+}
+
+export interface MCPServerData {
+  id: string;
+  name: string;
+  description?: string;
+  language: "python" | "javascript";
+  port: number;
+  enabled: boolean;
+  source?: { kind: "ai-generated" | "manual"; ref?: string };
+  tools: MCPServerTool[];
+  files: MCPServerFile[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export async function fetchMcpServers(): Promise<MCPServerData[]> {
+  return request<MCPServerData[]>("/api/mcpservers");
+}
+
+export async function fetchMcpServer(mcpId: string): Promise<MCPServerData> {
+  return request<MCPServerData>(`/api/mcpservers/${mcpId}`);
+}
+
+export async function createMcpServer(data: Partial<MCPServerData> & { name: string }): Promise<MCPServerData> {
+  return request<MCPServerData>("/api/mcpservers", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateMcpServer(mcpId: string, data: Partial<MCPServerData>): Promise<MCPServerData> {
+  return request<MCPServerData>(`/api/mcpservers/${mcpId}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteMcpServer(mcpId: string): Promise<{ ok: boolean }> {
+  return request(`/api/mcpservers/${mcpId}`, { method: "DELETE" });
+}
+
+export interface McpProcessStatus {
+  running: boolean;
+  pid: number | null;
+  port?: number;
+  startedAt?: string;
+}
+
+export async function startMcpServer(mcpId: string): Promise<McpProcessStatus & { ok: boolean }> {
+  return request(`/api/mcpservers/${mcpId}/start`, { method: "POST" });
+}
+
+export async function stopMcpServer(mcpId: string): Promise<McpProcessStatus & { ok: boolean }> {
+  return request(`/api/mcpservers/${mcpId}/stop`, { method: "POST" });
+}
+
+export async function statusMcpServer(mcpId: string): Promise<McpProcessStatus> {
+  return request(`/api/mcpservers/${mcpId}/status`);
+}
+
 /* ─── Uploads ─── */
 
 export interface UploadedFile {
@@ -595,6 +668,7 @@ export function uploadToWorkspaceWithProgress(
     if (relpath) form.append("relpath", relpath);
 
     xhr.open("POST", `${API_BASE}/api/workspace/upload`);
+    xhr.setRequestHeader("X-User-ID", getCurrentUser() || "anonymous");
 
     if (opts.onProgress) {
       xhr.upload.onprogress = (e) => {

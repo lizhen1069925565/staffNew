@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, User } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, User, Server } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile, createSkill } from "@/lib/api";
+import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile, createSkill, createMcpServer, fetchMcpServers } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
 import type { Skill } from "@/lib/agentConfig";
+import { registerMcpInAgentConfig } from "@/lib/agentConfig";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
@@ -99,6 +100,200 @@ function extractSkillMd(text: string): { frontmatter: Record<string, string>; bo
   if (!name) return null;
   if (!frontmatter.name) frontmatter.name = name;
   return { frontmatter, body, raw };
+}
+
+/* ─── 辅助：检测 AI 是否表达了生成 MCP Server 的意图 ─── */
+function detectMcpServerIntent(text: string): boolean {
+  const intentPatterns = [
+    /帮[你您]?写[了出个]*[了一个个]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+    /帮[你您]?生[成成了]*[了一个个]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+    /为[你您]?写[了出个]*[了一个个]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+    /为[你您]?生[成成了]*[了一个个]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+    /给[你您]?写[了出个]*[了一个个]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+    /这[个是]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+    /以下[是这个]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+    /(?:mcp|MCP)\s*(?:server|服务|服务器)\s*已?[生成写成创建]*/i,
+    /(?:创建|新建|新增)[了出个]*[了一个个]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+    /(?:这是|以下是)[我为给]?[你您]?[创建生成写]*[了]*\s*(?:mcp|MCP)\s*(?:server|服务|服务器)/i,
+  ];
+  return intentPatterns.some((p) => p.test(text));
+}
+
+/* ─── MCP 多文件提取结果类型 ─── */
+interface McpExtractResult {
+  name: string;
+  description: string;
+  language: "python" | "javascript";
+  files: Array<{ path: string; content: string; language: string }>;
+  tools: Array<{ name: string; description: string }>;
+}
+
+/* ─── 辅助：从消息内容中提取 MCP Server 代码（多文件支持）─── */
+function extractMcpServerCode(text: string): McpExtractResult | null {
+  const anyBlockPattern = /```(?:\w*\s*)?\n([\s\S]*?)```/gi;
+  const blocks = Array.from(text.matchAll(anyBlockPattern));
+
+  if (blocks.length === 0) return null;
+
+  const fileEntries: Array<{ path: string; content: string; language: string }> = [];
+  let foundPython = false;
+  let foundJS = false;
+
+  for (const m of blocks) {
+    const rawHeader = m[0].split("\n")[0].replace(/```/g, "").trim().toLowerCase();
+    const code = m[1];
+    const blockIndex = m.index!;
+
+    let lang: string;
+    if (rawHeader === "typescript" || rawHeader === "ts")      { lang = "typescript"; foundJS = true; }
+    else if (rawHeader === "javascript" || rawHeader === "js") { lang = "javascript"; foundJS = true; }
+    else if (rawHeader === "python" || rawHeader === "py")     { lang = "python"; foundPython = true; }
+    else if (rawHeader === "json")        lang = "json";
+    else if (rawHeader === "bash" || rawHeader === "sh") lang = "shell";
+    else if (rawHeader === "yaml" || rawHeader === "yml") lang = "yaml";
+    else if (rawHeader === "markdown" || rawHeader === "md") lang = "markdown";
+    else if (rawHeader === "" || rawHeader === "text" || rawHeader === "txt") {
+      // 无语言标记 → 从内容推测
+      if (code.includes("def ") || (code.includes("import ") && !code.includes("{") && !code.includes("const "))) {
+        lang = "python"; foundPython = true;
+      } else if (code.includes("interface ") || code.includes(": string") || code.includes("import {") || code.includes("import type")) {
+        lang = "typescript"; foundJS = true;
+      } else {
+        lang = "javascript"; foundJS = true;
+      }
+    }
+    else continue; // 跳过不支持的语言标签
+
+    const filename = extractFilename(text, blockIndex, code);
+    const path = classifyPath(filename, lang);
+
+    fileEntries.push({ path, content: code, language: lang });
+  }
+
+  if (fileEntries.length === 0) return null;
+
+  // 检查是否包含 MCP 模式（检查源文件）
+  const hasMcp = fileEntries.some(f => {
+    const checkLang: "python" | "javascript" = f.language === "python" ? "python" : "javascript";
+    return isMcpCode(f.content, checkLang);
+  });
+
+  if (!hasMcp && !detectMcpServerIntent(text)) return null;
+
+  // 提取 tools、名称、描述
+  const allCode = fileEntries.map(f => f.content).join("\n");
+  const tools = extractTools(allCode);
+  const name = extractMcpName(text, allCode);
+  const description = extractMcpDesc(text);
+  const language = foundPython ? "python" : "javascript";
+
+  return { name, description, language, files: fileEntries, tools };
+}
+
+/** 从代码块前的文本中提取文件名 */
+function extractFilename(text: string, blockIndex: number, code: string): string {
+  const before = text.slice(Math.max(0, blockIndex - 500), blockIndex);
+
+  // 1. 反引号内的文件名：\`filename.ext\` 出现在代码块前临近位置
+  const backtickFile = before.match(/\x60([^\n\x60]{2,60}\.\w{1,8})\x60\s*$/);
+  if (backtickFile) return backtickFile[1];
+
+  // 2. Markdown 标题：### N. 描述 \`filename\`
+  const headingFile = before.match(/###\s+\d+\.\s+[^\n]*?\x60([^\x60]+)\x60/);
+  if (headingFile) return headingFile[1];
+
+  // 3. 从代码内容推断知名文件名
+  if (code.includes('"compilerOptions"') && code.includes('"target"')) return "tsconfig.json";
+  if (code.includes('"name"') && code.includes('"dependencies"') && code.includes('"version"')) return "package.json";
+  if (/\b(WEATHER_API_KEY|API_KEY|DATABASE_URL|REDIS_URL)\b/.test(code)) return ".env.example";
+
+  // 4. 兜底：按语言生成
+  if (code.includes("def ") || (code.includes("import ") && !code.includes("{") && !code.includes("const "))) return "server.py";
+  if (code.includes(": string") || code.includes("interface ") || code.includes("import {")) return "index.ts";
+  return "server.js";
+}
+
+/** 根据文件名和语言决定存储路径 */
+function classifyPath(filename: string, lang: string): string {
+  if (filename.includes("/")) return filename; // 已有路径，保持不变
+
+  // 源代码 → src/
+  if (lang === "python" || lang === "typescript" || lang === "javascript") {
+    return `src/${filename}`;
+  }
+
+  // 配置文件、文档 → 根目录
+  return filename;
+}
+
+/** 判断一段代码是否是 MCP server 代码 */
+function isMcpCode(code: string, language: "python" | "javascript"): boolean {
+  // JSON-RPC / 协议级模式
+  if (code.includes("jsonrpc") || code.includes("tools/list") || code.includes("tools/call")) return true;
+  // FastAPI MCP 风格
+  if (language === "python" && code.includes("@app.post(\"/mcp\")")) return true;
+  // Python MCP SDK: from mcp import ..., from mcp.server import ...
+  if (language === "python" && /\bfrom\s+mcp(\.[a-z]+)*\s+import\b/i.test(code)) return true;
+  if (language === "python" && /\bimport\s+mcp\b/i.test(code)) return true;
+  // JavaScript/TypeScript MCP SDK
+  if (language === "javascript" && /\b(createServer|new\s+Server|McpServer|StdioServerTransport|ListToolsRequestSchema|CallToolRequestSchema|server\.setRequestHandler)\b/i.test(code)) return true;
+  // 通用模式：同时包含 tool 和 server 关键词
+  if (/\b[tT]ool[s]?\b.*\b(?:server|app\.post|app\.get|router)\b/i.test(code) ||
+      /\b(?:server|app\.post|app\.get|router)\b.*\b[tT]ool[s]?\b/i.test(code)) return true;
+  // MCP SDK 类型名
+  if (/\b(ListToolsRequest|CallToolRequest|McpServer|StdioServerTransport|ReadResourceRequestSchema)\b/i.test(code)) return true;
+  // package.json 中包含 @modelcontextprotocol/sdk
+  if (code.includes("@modelcontextprotocol/sdk")) return true;
+  return false;
+}
+
+/** 从代码中提取 tools 名称和描述 */
+function extractTools(code: string): Array<{ name: string; description: string }> {
+  const tools: Array<{ name: string; description: string }> = [];
+  const toolNamePattern = /"name"\s*:\s*"([^"]+)"/g;
+  const toolDescPattern = /"description"\s*:\s*"([^"]+)"/g;
+
+  let nm: RegExpExecArray | null;
+  while ((nm = toolNamePattern.exec(code)) !== null) {
+    const dm = toolDescPattern.exec(code);
+    tools.push({ name: nm[1], description: dm ? dm[1] : "" });
+  }
+
+  // 如果 JSON 方式没提取到，尝试 Python SDK 装饰器方式: @mcp.tool()
+  if (tools.length === 0) {
+    const decoratorPattern = /def\s+(\w+)\s*\(/g;
+    let dm: RegExpExecArray | null;
+    while ((dm = decoratorPattern.exec(code)) !== null) {
+      const fnName = dm[1];
+      if (fnName === "main" || fnName === "__init__" || fnName.startsWith("_")) continue;
+      const fnStart = dm.index;
+      const beforeFn = code.slice(Math.max(0, fnStart - 300), fnStart);
+      const docMatch = beforeFn.match(/"""(.*?)"""/s);
+      tools.push({ name: fnName, description: docMatch?.[1]?.trim() || fnName });
+    }
+  }
+
+  return tools;
+}
+
+/** 从文本/代码中提取 MCP Server 名称 */
+function extractMcpName(text: string, code: string): string {
+  // serverInfo.name 在代码中
+  const infoMatch = code.match(/serverInfo["']?\s*:\s*\{[^}]*?["']name["']\s*:\s*["']([^"']+)["']/i);
+  if (infoMatch) return infoMatch[1];
+  // 文本中的中文描述
+  const nameMatch = text.match(/(?:MCP\s*(?:Server|服务器|服务)\s*[：:]*\s*[「"']?\s*)([^\n，。]{2,30}?)(?:\s*[」"'])?(?:\n|$|，|。)/i);
+  if (nameMatch) return nameMatch[1].trim();
+  // 文本中提到"创建了.*MCP" 的模式
+  const createMatch = text.match(/(?:创建|生成|写了?)[了]?\s*[一个]*\s*MCP\s*(?:Server|服务器|服务)?\s*[：:"「]*([^\n，。]{2,30}?)(?:\s*[」"]?)(?:\n|$|，|。)/i);
+  if (createMatch) return createMatch[1].trim();
+  return "新 MCP Server";
+}
+
+/** 从文本中提取描述 */
+function extractMcpDesc(text: string): string {
+  const dm = text.match(/描述[：:]\s*([^\n]+)/);
+  return dm?.[1] || "";
 }
 
 interface Props {
@@ -264,7 +459,8 @@ export function AIPanel(props: Props) {
           setSetupRunning(false);
           // ★ setup 成功完成 → 通知父组件刷新会话
           if (msg.data === "0" && msg.setup_result?.connected) {
-            toast({ title: "微信绑定成功", description: "微信会话已就绪" });
+            const fallbackMsg = msg.setup_result?.fallback ? "（已通过备用方式启动 gateway）" : "";
+            toast({ title: "微信绑定成功", description: `微信会话已就绪${fallbackMsg}` });
             props.onWechatBound?.();
           }
         } else if (msg.type === "error") {
@@ -785,6 +981,10 @@ export function AIPanel(props: Props) {
                   setInput("请用标准 SKILL.md 格式重新输出刚才的 skill（包含 YAML frontmatter 和 markdown 正文）");
                   setTimeout(() => textareaRef.current?.focus(), 0);
                 }}
+                onRequestMcpFormat={() => {
+                  setInput("请用标准 MCP Server 代码格式重新输出（每个文件单独用 ``` 代码块包裹，并标注文件名如 `src/index.ts`）");
+                  setTimeout(() => textareaRef.current?.focus(), 0);
+                }}
               />
             ))}
             {(props.streamingContent || props.streamingReasoning) && (
@@ -1079,6 +1279,7 @@ const ChatBubble = memo(({
   onEdit,
   onSkillSaved,
   onRequestSkillFormat,
+  onRequestMcpFormat,
   existingSkills,
 }: {
   msg: ChatMessage;
@@ -1088,6 +1289,7 @@ const ChatBubble = memo(({
   onEdit?: (id: string) => void;
   onSkillSaved?: () => void;
   onRequestSkillFormat?: () => void;
+  onRequestMcpFormat?: () => void;
   existingSkills?: Skill[];
 }) => {
   const isUser = msg.role === "user";
@@ -1103,6 +1305,12 @@ const ChatBubble = memo(({
   const [skillSaved, setSkillSaved] = useState(false);
   const skillMd = !isUser ? extractSkillMd(msg.content) : null;
   const skillIntent = !isUser ? detectSkillIntent(msg.content) : false;
+
+  // MCP Server 保存
+  const [savingMcp, setSavingMcp] = useState(false);
+  const [mcpSaved, setMcpSaved] = useState(false);
+  const mcpCode = !isUser ? extractMcpServerCode(msg.content) : null;
+  const mcpIntent = !isUser ? detectMcpServerIntent(msg.content) : false;
 
   const handleSaveSkill = async () => {
     if (!skillMd || skillSaved) return;
@@ -1128,6 +1336,56 @@ const ChatBubble = memo(({
       toast({ title: "保存失败", description: String(e), variant: "destructive" });
     } finally {
       setSavingSkill(false);
+    }
+  };
+
+  const handleSaveMcpServer = async () => {
+    if (!mcpCode || mcpSaved) return;
+    // 校验是否已存在同名
+    try {
+      const existing = await fetchMcpServers();
+      const dup = existing.find((s) => s.name === mcpCode.name);
+      if (dup) {
+        toast({ title: `MCP Server「${mcpCode.name}」已存在`, description: "同名 MCP Server 已保存，请勿重复创建" });
+        setMcpSaved(true);
+        return;
+      }
+    } catch { /* 查询失败不阻塞保存 */ }
+    setSavingMcp(true);
+    try {
+      await createMcpServer({
+        name: mcpCode.name,
+        description: mcpCode.description,
+        language: mcpCode.language,
+        port: mcpCode.language === "python" ? 10501 : 3000,
+        enabled: true,
+        source: { kind: "ai-generated" },
+        tools: mcpCode.tools.map((t) => ({ name: t.name, description: t.description, inputSchema: { type: "object", properties: {}, required: [] } })),
+        files: mcpCode.files,
+      });
+      toast({ title: `MCP Server「${mcpCode.name}」已保存（${mcpCode.files.length} 个文件）` });
+      setMcpSaved(true);
+      // 自动注册到 Agent 配置
+      try {
+        // 需要先拿到服务端返回的 id —— 从后端接口返回
+        const allServers = await fetchMcpServers();
+        const saved = allServers.find((s) => s.name === mcpCode.name);
+        if (saved) {
+          const registered = registerMcpInAgentConfig({
+            id: saved.id,
+            name: saved.name,
+            port: saved.port,
+            language: saved.language,
+          });
+          if (registered) {
+            toast({ title: "已自动注册到 Agent 配置", description: `MCP「${saved.name}」已加入 Agent 可用 MCP 列表` });
+          }
+        }
+      } catch { /* 注册失败不阻塞 */ }
+    } catch (e) {
+      toast({ title: "保存 MCP Server 失败", description: String(e), variant: "destructive" });
+    } finally {
+      setSavingMcp(false);
     }
   };
 
@@ -1301,16 +1559,37 @@ const ChatBubble = memo(({
           {savingSkill ? "保存中..." : `保存为 Skill：${skillMd.frontmatter.name}`}
         </button>
       )}
-      {/* {skillIntent && !skillMd && onRequestSkillFormat && (
+      {mcpCode && !mcpSaved && (
+        <button
+          onClick={handleSaveMcpServer}
+          disabled={savingMcp}
+          className="mt-1 h-6 px-2 text-[11px] rounded-md bg-blue-500/10 text-blue-500 hover:bg-blue-500/20 disabled:opacity-50 flex items-center gap-1 transition-colors"
+          title={`保存 MCP Server「${mcpCode.name}」（${mcpCode.files.length} 个文件）到后端`}
+        >
+          <Server className="w-3 h-3" />
+          {savingMcp ? "保存中..." : `保存为 MCP Server：${mcpCode.name}（${mcpCode.files.length} 文件）`}
+        </button>
+      )}
+      {skillIntent && !skillMd && onRequestSkillFormat && (
         <button
           onClick={onRequestSkillFormat}
           className="mt-1 h-6 px-2 text-[11px] rounded-md bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 flex items-center gap-1 transition-colors"
           title="AI 似乎生成了 skill，但格式不标准，点击让 AI 重新输出标准格式"
         >
           <Sparkles className="w-3 h-3" />
-          格式不标准，点击重新生成
+          格式不标准，点击重新生成 Skill
         </button>
-      )} */}
+      )}
+      {mcpIntent && !mcpCode && onRequestMcpFormat && (
+        <button
+          onClick={onRequestMcpFormat}
+          className="mt-1 h-6 px-2 text-[11px] rounded-md bg-cyan-500/10 text-cyan-600 hover:bg-cyan-500/20 flex items-center gap-1 transition-colors"
+          title="AI 似乎生成了 MCP Server，但格式不标准，点击让 AI 重新输出标准格式"
+        >
+          <Server className="w-3 h-3" />
+          格式不标准，点击重新生成 MCP
+        </button>
+      )}
       <span className="text-[10px] text-subtle mt-0.5 px-1">{msg.time}</span>
     </div>
     </div>

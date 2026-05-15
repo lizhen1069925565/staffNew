@@ -64,8 +64,9 @@ def _load_pdf_text(path: Path) -> str:
 
 
 def _list_workspace_tree(ws_name: str) -> list:
-    """列出工作区文件树（不含隐藏文件）"""
-    ws_path = WORKSPACES_ROOT / ws_name
+    """列出工作区文件树（不含隐藏文件，按当前用户隔离）"""
+    user_root = get_user_workspaces_root()
+    ws_path = user_root / ws_name
     if not ws_path.exists():
         return []
     tree = []
@@ -90,11 +91,12 @@ _CONTEXT_HASH_FILE_RE = re.compile(r"[-_][a-zA-Z0-9]{6,}\.(js|css)$")
 
 
 def _collect_workspace_file_contents(ws_name: str, max_files: int = 50, max_chars: int = 40000) -> list:
-    """收集工作区中所有文本文件的内容，用于注入 system prompt
+    """收集工作区中所有文本文件的内容，用于注入 system prompt（按当前用户隔离）
 
     返回 [{"path": "html/index.html", "content": "..."}, ...]
     """
-    ws_path = WORKSPACES_ROOT / ws_name
+    user_root = get_user_workspaces_root()
+    ws_path = user_root / ws_name
     if not ws_path.exists():
         return []
 
@@ -177,7 +179,7 @@ def _build_system_prompt(meta: dict) -> str:
             parts.append("以下是用户引用的文件内容，请直接引用这些内容回答用户问题：")
             parts.append("")
             for ref_path in referenced_docs:
-                full_path = WORKSPACES_ROOT / ws / ref_path
+                full_path = get_user_workspaces_root() / ws / ref_path
                 if full_path.exists():
                     ext = full_path.suffix.lstrip(".").lower()
                     if ext == "pdf":
@@ -263,7 +265,7 @@ def _build_system_prompt(meta: dict) -> str:
     # 4. 当前编辑文档（完整内容，优先级高于上方工作区文件内容中的截断版本）
     doc_path = meta.get("docPath")
     if doc_path and ws:
-        full_path = WORKSPACES_ROOT / ws / doc_path
+        full_path = get_user_workspaces_root() / ws / doc_path
         if full_path.exists():
             content = _load_text(full_path)
             parts.append("## 当前编辑文档（完整版）")
@@ -292,7 +294,7 @@ def _build_system_prompt(meta: dict) -> str:
     # 路径约束：明确限定工作区根目录，防止 Hermes 去查自己的工作目录
     ws = meta.get("workspace")
     if ws:
-        ws_root = str(WORKSPACES_ROOT / ws).replace("\\", "/")
+        ws_root = str(get_user_workspaces_root() / ws).replace("\\", "/")
         data_root = str(BASE_DIR).replace("\\", "/")
         system_prompt += (
             f"\n\n## ⚠️ 路径与文件查询约束（严格遵守）\n"
@@ -340,7 +342,7 @@ def _build_system_prompt(meta: dict) -> str:
     # 路径约束：明确限定工作区根目录，防止 Hermes 去查自己的工作目录
     ws = meta.get("workspace")
     if ws:
-        ws_root = str(WORKSPACES_ROOT / ws).replace("\\", "/")
+        ws_root = str(get_user_workspaces_root() / ws).replace("\\", "/")
         data_root = str(BASE_DIR).replace("\\", "/")
         system_prompt += (
             f"\n\n## ⚠️ 路径与文件查询约束（严格遵守）\n"
@@ -828,6 +830,14 @@ async def hermes_cleanup_weixin():
     """清理 WSL 微信账号文件并重置当前用户的 iLink 状态"""
     from routers import wechat
 
+    # ★ 优先从中间件注入的 contextvars 获取当前用户（更可靠，不会拿到 stale 值）
+    user_id = get_current_user_id()
+    if not user_id or user_id == "anonymous":
+        raise HTTPException(400, "无法识别当前用户，请重新登录")
+
+    # ★ 先切换用户，确保内存中加载的是当前用户的状态
+    wechat.switch_user(user_id)
+
     # 1. 停止 iLink 轮询
     wechat.stop_ilink_poll()
 
@@ -835,13 +845,11 @@ async def hermes_cleanup_weixin():
     cleaned = _cleanup_wsl_weixin_accounts()
 
     # 3. 重置当前用户的 ilink_state
-    user_id = wechat._active_user_id
-    if user_id in wechat._user_ilink_states:
-        wechat._user_ilink_states[user_id] = {
-            "bot_token": "", "user_id": "", "bot_id": "",
-            "base_url": wechat.ILINK_BASE_URL, "context_tokens": {},
-            "get_updates_buf": "", "running": False, "poll_task": None,
-        }
+    wechat._user_ilink_states[user_id] = {
+        "bot_token": "", "user_id": "", "bot_id": "",
+        "base_url": wechat.ILINK_BASE_URL, "context_tokens": {},
+        "get_updates_buf": "", "running": False, "poll_task": None,
+    }
     wechat._ilink_state = {
         "bot_token": "", "user_id": "", "bot_id": "",
         "base_url": wechat.ILINK_BASE_URL, "context_tokens": {},

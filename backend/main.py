@@ -11,6 +11,7 @@ from routers import auth
 from routers import channel
 from routers import hermes
 from routers import local
+from routers import mcpservers
 from routers import onlyoffice
 from routers import quests
 from routers import skills
@@ -18,6 +19,7 @@ from routers import templates
 from routers import uploads
 from routers import wechat
 from routers import workspaces
+from config import set_current_user_id
 
 
 @asynccontextmanager
@@ -38,7 +40,9 @@ app = FastAPI(title="V-Staffl Backend", version="0.1.0", lifespan=lifespan)
 # ★ 用户标识中间件：从 X-User-ID header 读取当前用户
 @app.middleware("http")
 async def user_id_middleware(request: Request, call_next):
-    request.state.user_id = request.headers.get("x-user-id", "anonymous")
+    user_id = request.headers.get("x-user-id", "anonymous")
+    request.state.user_id = user_id
+    set_current_user_id(user_id)  # 注入到 contextvars，供 workspaces 等模块使用
     response = await call_next(request)
     # 暴露 X-User-ID 给前端
     response.headers["Access-Control-Expose-Headers"] = "X-User-ID"
@@ -56,6 +60,7 @@ app.include_router(auth.router)
 app.include_router(channel.router)
 app.include_router(hermes.router)
 app.include_router(local.router)
+app.include_router(mcpservers.router)
 app.include_router(onlyoffice.router)
 app.include_router(quests.router)
 app.include_router(skills.router)

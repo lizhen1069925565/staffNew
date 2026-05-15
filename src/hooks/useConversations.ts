@@ -195,9 +195,14 @@ export function useConversations() {
 
       // 过滤掉 V-Staffl 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
       // ★ 同时只保留当前用户的会话（按 user-{username}- 前缀过滤）
+      // ★ 当 Python 后端判定微信未连接时，也过滤掉 Hermes gateway 残留的 wechat 会话
+      const isWeixinConnected = wechatData.weixin_connected;
       const filtered = allSessions.filter((s: HermesSession) => {
         const title = (s.title ?? "").toLowerCase();
         const id = (s.id ?? "").toLowerCase();
+        const platform = (s.platform ?? "").toLowerCase();
+        // 微信未连接时，剔除 gateway 残留的 wechat 会话，避免两侧状态不一致
+        if (!isWeixinConnected && (platform === "wechat" || platform === "weixin")) return false;
         return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-") && _isCurrentUserSession(s);
       });
 

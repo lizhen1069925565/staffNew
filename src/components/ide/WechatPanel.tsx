@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import {
-  Smartphone, RefreshCw, Wifi, WifiOff, X, Trash2, AlertTriangle, Shield, Users,
+  Smartphone, RefreshCw, Wifi, WifiOff, X, Trash2, AlertTriangle, Shield, Users, Loader2, LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   fetchWechatSessions,
+  cleanupWeixin,
+  setupWeixin,
   adminListWeixinBindings,
   adminCleanupWeixinUser,
   adminCleanupAllWeixin,
@@ -25,7 +27,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 /* ─── 微信连接状态面板（普通用户） ─── */
-function WechatStatusPanel({ onClose }: { onClose?: () => void }) {
+function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => void; onSyncConversations?: () => Promise<void> }) {
   const [weixinConnected, setWeixinConnected] = useState(false);
   const [ilinkRunning, setIlinkRunning] = useState(false);
   const [wechatSession, setWechatSession] = useState<HermesSession | null>(null);
@@ -46,6 +48,29 @@ function WechatStatusPanel({ onClose }: { onClose?: () => void }) {
     }
     setLoading(false);
   }, []);
+
+  const [rebinding, setRebinding] = useState(false);
+
+  const handleRebind = async () => {
+    setRebinding(true);
+    try {
+      await cleanupWeixin();
+      toast({ title: "已清理微信绑定", description: "正在重新启动扫码…" });
+      await setupWeixin();
+      toast({ title: "已启动微信扫码", description: "请在新终端中扫码登录" });
+      refresh();
+      // ★ 同步历史会话列表中的微信状态（必须 await，确保 setActiveId 在列表刷新后执行）
+      if (onSyncConversations) await onSyncConversations();
+    } catch (err: any) {
+      toast({
+        title: "重新绑定失败",
+        description: err.message,
+        variant: "destructive",
+      });
+    } finally {
+      setRebinding(false);
+    }
+  };
 
   useEffect(() => {
     refresh();
@@ -111,6 +136,23 @@ function WechatStatusPanel({ onClose }: { onClose?: () => void }) {
                 <div>最后活跃: {wechatSession.updated_at ?? "-"}</div>
               </div>
             </div>
+          )}
+
+          {/* 已绑定微信时：显示重新绑定按钮 */}
+          {weixinConnected && (
+            <button
+              onClick={handleRebind}
+              disabled={rebinding}
+              className="w-full h-8 rounded-md border border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground flex items-center justify-center gap-1.5 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
+              title="清理当前绑定并重新扫码登录"
+            >
+              {rebinding ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <LogOut className="w-3 h-3" />
+              )}
+              {rebinding ? "重新绑定中…" : "重新扫码登录"}
+            </button>
           )}
 
           <div className="text-[10px] text-muted-foreground px-1">
@@ -405,9 +447,9 @@ function AdminWechatPanel() {
 }
 
 /* ─── 主面板：根据用户角色切换 ─── */
-export function WechatPanel({ onClose, currentUser }: { onClose?: () => void; currentUser?: string }) {
+export function WechatPanel({ onClose, currentUser, onSyncConversations }: { onClose?: () => void; currentUser?: string; onSyncConversations?: () => Promise<void> }) {
   if (currentUser === "admin") {
     return <AdminWechatPanel />;
   }
-  return <WechatStatusPanel onClose={onClose} />;
+  return <WechatStatusPanel onClose={onClose} onSyncConversations={onSyncConversations} />;
 }

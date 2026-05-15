@@ -608,3 +608,33 @@ export function buildSkillFromHub(entry: HubSkillEntry): Skill {
     source: { kind: "hub", ref: entry.slug },
   };
 }
+
+/** 保存 MCP Server 后自动注册到 Agent 配置 */
+export function registerMcpInAgentConfig(
+  mcpServer: { id: string; name: string; port: number; language?: string },
+  workspace = "main"
+) {
+  const bundle = loadScope("user", workspace);
+  // 已存在则跳过
+  if (bundle.mcps.some((m) => m.id === mcpServer.id)) return false;
+  if (bundle.agents[0]?.mcpIds.includes(mcpServer.id)) return false;
+
+  const url = `http://localhost:${mcpServer.port}`;
+  const entry: MCPServer = {
+    id: mcpServer.id,
+    name: mcpServer.name,
+    url,
+    transport: "http",
+    enabled: true,
+    description: `自动注册的 ${mcpServer.language === "javascript" ? "Node.js" : "Python"} MCP Server（端口 ${mcpServer.port}）`,
+  };
+  const next = {
+    ...bundle,
+    mcps: [...bundle.mcps, entry],
+    agents: bundle.agents.map((a, i) =>
+      i === 0 ? { ...a, mcpIds: [...a.mcpIds, mcpServer.id] } : a
+    ),
+  };
+  saveScope("user", workspace, next);
+  return true;
+}

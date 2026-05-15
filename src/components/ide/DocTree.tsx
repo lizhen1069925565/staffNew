@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronRight, FilePlus, FolderPlus, MoreHorizontal, Sparkles, Upload,
   Pencil, Trash2, Download, Check, X, FolderOpen, Folder, Import, FileIcon,
-  MessageSquare,
+  MessageSquare, Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DocNode } from "@/data/mock";
@@ -16,6 +16,7 @@ import { toast } from "sonner";
 
 interface Props {
   tree: DocNode[];
+  loading?: boolean;
   activeId: string | null;
   ws: string;
   onOpen: (doc: DocNode) => void;
@@ -449,7 +450,7 @@ function collectFolderIds(nodes: DocNode[]): string[] {
   return ids;
 }
 
-export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder, onAddToChat }: Props) {
+export function DocTree({ tree, loading, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder, onAddToChat }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -866,8 +867,18 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
       )}
 
       <div className="flex-1 overflow-y-auto scrollbar-thin py-1 px-1">
-        {tree.map((n) => (
-          <NodeRow
+        {loading && tree.length === 0 ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : tree.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+            <FolderOpen className="w-8 h-8 mb-2 opacity-30" />
+            <span className="text-xs">暂无文件</span>
+          </div>
+        ) : (
+          tree.map((n) => (
+            <NodeRow
             key={n.id} node={n} depth={0}
             activeId={activeId} onOpen={onOpen}
             expanded={expandedIds.has(n.id)}
@@ -880,7 +891,7 @@ export function DocTree({ tree, activeId, ws, onOpen, onUpload, onRename, onDele
             expandedIds={expandedIds}
             selectedIds={selectedIds} onToggleSelect={toggleSelect} onClearSelect={clearSelect}
           />
-        ))}
+        )))}
       </div>
 
       {/* ★ Ctrl 多选：批量引用操作栏 */}
