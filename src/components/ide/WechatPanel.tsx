@@ -27,7 +27,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 /* ─── 微信连接状态面板（普通用户） ─── */
-function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => void; onSyncConversations?: () => void }) {
+function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => void; onSyncConversations?: () => Promise<void> }) {
   const [weixinConnected, setWeixinConnected] = useState(false);
   const [ilinkRunning, setIlinkRunning] = useState(false);
   const [wechatSession, setWechatSession] = useState<HermesSession | null>(null);
@@ -59,8 +59,8 @@ function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => v
       await setupWeixin();
       toast({ title: "已启动微信扫码", description: "请在新终端中扫码登录" });
       refresh();
-      // ★ 同步历史会话列表中的微信状态
-      onSyncConversations?.();
+      // ★ 同步历史会话列表中的微信状态（必须 await，确保 setActiveId 在列表刷新后执行）
+      if (onSyncConversations) await onSyncConversations();
     } catch (err: any) {
       toast({
         title: "重新绑定失败",
@@ -447,7 +447,7 @@ function AdminWechatPanel() {
 }
 
 /* ─── 主面板：根据用户角色切换 ─── */
-export function WechatPanel({ onClose, currentUser, onSyncConversations }: { onClose?: () => void; currentUser?: string; onSyncConversations?: () => void }) {
+export function WechatPanel({ onClose, currentUser, onSyncConversations }: { onClose?: () => void; currentUser?: string; onSyncConversations?: () => Promise<void> }) {
   if (currentUser === "admin") {
     return <AdminWechatPanel />;
   }

@@ -796,7 +796,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
       case "templates": return <TemplateList onPick={insertTemplate} />;
       case "search": return <SearchPanel ws={currentWs} onOpenFile={(path) => { const doc = findDoc(tree, path); if (doc) openDoc(doc); }} />;
-      default: return <WechatPanel currentUser={currentUser} onSyncConversations={conv.syncHermesSessions} />;
+      default: return <WechatPanel currentUser={currentUser} onSyncConversations={async () => { await conv.syncHermesSessions(); await new Promise(r => setTimeout(r, 0)); conv.setActiveId("hermes-weixin-unbound"); }} />;
     }
   };
 
