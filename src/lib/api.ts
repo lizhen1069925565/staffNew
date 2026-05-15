@@ -595,6 +595,7 @@ export function uploadToWorkspaceWithProgress(
     if (relpath) form.append("relpath", relpath);
 
     xhr.open("POST", `${API_BASE}/api/workspace/upload`);
+    xhr.setRequestHeader("X-User-ID", getCurrentUser() || "anonymous");
 
     if (opts.onProgress) {
       xhr.upload.onprogress = (e) => {

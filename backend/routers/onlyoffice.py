@@ -14,17 +14,19 @@ import hashlib
 import httpx
 
 from config import (
-    WORKSPACES_ROOT, DEFAULT_WS, ONLYOFFICE_URL, BACKEND_URL,
+    DEFAULT_WS, ONLYOFFICE_URL, BACKEND_URL,
     ONLYOFFICE_JWT_SECRET,
+    get_user_workspaces_root, get_current_user_id,
 )
 
 router = APIRouter(prefix="/api/onlyoffice", tags=["onlyoffice"])
 
 
 def _get_ws_dir(ws: str) -> Path:
-    ws_dir = WORKSPACES_ROOT / ws
+    user_root = get_user_workspaces_root()
+    ws_dir = user_root / ws
     try:
-        ws_dir.resolve().relative_to(WORKSPACES_ROOT.resolve())
+        ws_dir.resolve().relative_to(user_root.resolve())
     except ValueError:
         raise HTTPException(403, "工作区名称非法")
     return ws_dir
@@ -67,8 +69,12 @@ def _ext_to_doc_type(ext: str) -> str:
 # ─── 文件下载端点（供 OnlyOffice Document Server 拉取文件） ───
 
 @router.get("/download")
-async def download_for_onlyoffice(path: str = "", ws: str = DEFAULT_WS):
+async def download_for_onlyoffice(path: str = "", ws: str = DEFAULT_WS, user_id: str = ""):
     """供 OnlyOffice Document Server 下载文件的端点"""
+    # OnlyOffice 容器内请求不带 X-User-ID，需从 URL 参数显式传入
+    if user_id:
+        from config import set_current_user_id
+        set_current_user_id(user_id)
     p = _resolve_file(ws, path)
     return FileResponse(p, filename=p.name)
 
@@ -89,14 +95,17 @@ async def get_editor_config(path: str = "", ws: str = DEFAULT_WS, mode: str = "e
     doc_type = _ext_to_doc_type(ext)
     file_key = _file_key(p)
 
-    # 构建 Document Server 回调 / 下载 URL
+    user_id = get_current_user_id()
+    # 构建 Document Server 回调 / 下载 URL（附加 user_id，因为容器内请求不带 X-User-ID）
     download_url = (
         f"{BACKEND_URL}/api/onlyoffice/download"
         f"?path={url_quote(path, safe='')}&ws={url_quote(ws, safe='')}"
+        f"&user_id={url_quote(user_id, safe='')}"
     )
     callback_url = (
         f"{BACKEND_URL}/api/onlyoffice/callback"
         f"?path={url_quote(path, safe='')}&ws={url_quote(ws, safe='')}"
+        f"&user_id={url_quote(user_id, safe='')}"
     )
 
     config = {
@@ -157,12 +166,16 @@ async def get_editor_config(path: str = "", ws: str = DEFAULT_WS, mode: str = "e
 # ─── 保存回调 ───
 
 @router.post("/callback")
-async def onlyoffice_callback(request: Request, path: str = "", ws: str = DEFAULT_WS):
+async def onlyoffice_callback(request: Request, path: str = "", ws: str = DEFAULT_WS, user_id: str = ""):
     """
     OnlyOffice Document Server 编辑完成后回调此端点。
     status == 2: 文档已准备好保存
     status == 6: 强制保存
     """
+    # OnlyOffice 容器内请求不带 X-User-ID，需从 URL 参数显式传入
+    if user_id:
+        from config import set_current_user_id
+        set_current_user_id(user_id)
     try:
         body = await request.json()
     except Exception:

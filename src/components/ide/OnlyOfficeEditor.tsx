@@ -146,90 +146,35 @@ export function OnlyOfficeEditor({ workspacePath, ws, name, onCite, onSendToChat
     return "";
   };
 
-  // 显示手动粘贴弹窗
-  const showPasteDialog = (): Promise<string> => {
-    return new Promise((resolve) => {
-      const text = window.prompt(
-        "请在编辑器中选中文本并复制 (Ctrl+C)，然后在下方粘贴 (Ctrl+V)：",
-        "",
-      );
-      resolve(text?.trim() || "");
-    });
-  };
-
-  // 获取选中文本：Connector → 剪贴板 → 手动粘贴
-  const getSelectedText = async (callback: (text: string) => void) => {
-    // 1. 先尝试 Connector API
-    let text = await tryConnectorGetText();
-    if (text.trim()) { callback(text.trim()); return; }
-
-    // 2. Connector 不可用时的最后手段：尝试剪贴板（不再弹出 prompt，除非绝对必要）
-    text = await tryClipboardRead();
-    if (text.trim()) { 
-      callback(text.trim()); 
-      return; 
-    }
-
-    toast.error("无法直接获取内容，请先在 Word 中执行【复制 (Ctrl+C)】操作后再试", { duration: 5000 });
-  };
-
-  const [clipboardReady, setClipboardReady] = useState(false);
-
-  // 从剪贴板读取并执行回调（二次点击模式）
-  const readClipboardAndAct = async (callback: (text: string) => void) => {
-    let text = await tryClipboardRead();
-    if (text.trim()) {
-      callback(text.trim());
-      setClipboardReady(false);
-      return;
-    }
-    // 剪贴板也失败，弹窗
-    text = await showPasteDialog();
-    if (text.trim()) {
-      callback(text.trim());
-    } else {
-      toast.info("未获取到文本");
-    }
-    setClipboardReady(false);
-  };
-
+  // 引用到对话：Connector → 剪贴板 → 提示
   const handleCiteToChat = async () => {
-    // 先尝试 Connector
-    const text = await tryConnectorGetText();
+    // 1. 尝试 OnlyOffice Connector API
+    let text = await tryConnectorGetText();
+    if (!text.trim()) {
+      // 2. Connector 不可用 → 直接读剪贴板
+      text = await tryClipboardRead();
+    }
     if (text.trim()) {
       onCite?.(text.trim());
       toast.success("已添加引用到对话", { description: `「${text.trim().slice(0, 40)}${text.trim().length > 40 ? "…" : ""}」` });
       return;
     }
-    // Connector 不可用：提示用户复制后再次点击
-    if (!clipboardReady) {
-      toast.info("请先在编辑器中选中并复制文本 (Ctrl+C)，然后再次点击此按钮", { duration: 4000 });
-      setClipboardReady(true);
-      return;
-    }
-    // 第二次点击：从剪贴板读取
-    await readClipboardAndAct((t) => {
-      onCite?.(t);
-      toast.success("已添加引用到对话", { description: `「${t.slice(0, 40)}${t.length > 40 ? "…" : ""}」` });
-    });
+    // 3. 都拿不到 → 提示用户选中并复制
+    toast.info("请在编辑器中选中文本并复制 (Ctrl+C) 后，再点此按钮");
   };
 
+  // 发送到 AI：Connector → 剪贴板 → 提示
   const handleSendToChat = async () => {
-    const text = await tryConnectorGetText();
+    let text = await tryConnectorGetText();
+    if (!text.trim()) {
+      text = await tryClipboardRead();
+    }
     if (text.trim()) {
       onSendToChat?.(text.trim());
       toast.success("已发送到 AI 对话");
       return;
     }
-    if (!clipboardReady) {
-      toast.info("请先在编辑器中选中并复制文本 (Ctrl+C)，然后再次点击此按钮", { duration: 4000 });
-      setClipboardReady(true);
-      return;
-    }
-    await readClipboardAndAct((t) => {
-      onSendToChat?.(t);
-      toast.success("已发送到 AI 对话");
-    });
+    toast.info("请在编辑器中选中文本并复制 (Ctrl+C) 后，再点此按钮");
   };
 
   // 初始化编辑器
@@ -358,30 +303,20 @@ export function OnlyOfficeEditor({ workspacePath, ws, name, onCite, onSendToChat
           {onCite && (
             <button
               onClick={handleCiteToChat}
-              className={cn(
-                "h-6 px-2 text-[11px] rounded flex items-center gap-1 transition-colors",
-                clipboardReady
-                  ? "bg-primary/20 text-primary animate-pulse"
-                  : "bg-[hsl(var(--surface-2))] text-muted-foreground hover:bg-primary/10 hover:text-primary",
-              )}
-              title={clipboardReady ? "已复制？点击此按钮粘贴引用" : "选中并复制文本 (Ctrl+C) 后点击"}
+              className="h-6 px-2 text-[11px] rounded flex items-center gap-1 transition-colors bg-[hsl(var(--surface-2))] text-muted-foreground hover:bg-primary/10 hover:text-primary"
+              title="选中文本并复制 (Ctrl+C) 后点击"
             >
-              <Quote className="w-3 h-3" /> {clipboardReady ? "点击粘贴引用" : "引用到对话"}
+              <Quote className="w-3 h-3" /> 引用到对话
             </button>
           )}
           {/* 发送到 AI 按钮 */}
           {onSendToChat && (
             <button
               onClick={handleSendToChat}
-              className={cn(
-                "h-6 px-2 text-[11px] rounded flex items-center gap-1 transition-colors",
-                clipboardReady
-                  ? "bg-primary/20 text-primary animate-pulse"
-                  : "bg-[hsl(var(--surface-2))] text-muted-foreground hover:bg-primary/10 hover:text-primary",
-              )}
-              title={clipboardReady ? "已复制？点击发送到AI" : "选中并复制文本 (Ctrl+C) 后点击"}
+              className="h-6 px-2 text-[11px] rounded flex items-center gap-1 transition-colors bg-[hsl(var(--surface-2))] text-muted-foreground hover:bg-primary/10 hover:text-primary"
+              title="选中文本并复制 (Ctrl+C) 后点击"
             >
-              <Sparkles className="w-3 h-3" /> {clipboardReady ? "点击发送AI" : "发送到AI"}
+              <Sparkles className="w-3 h-3" /> 发送到AI
             </button>
           )}
           <button

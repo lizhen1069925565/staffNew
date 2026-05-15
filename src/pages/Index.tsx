@@ -77,7 +77,11 @@ function setFileData(tree: DocNode[], id: string, dataUrl: string): DocNode[] {
 
 const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () => void }) => {
   const [tree, setTree] = useState<DocNode[]>([]);
-  const [currentWs, setCurrentWs] = useState<string>(() => localStorage.getItem("quill-ws") || "default");
+    const [treeLoading, setTreeLoading] = useState(false);
+  const [currentWs, setCurrentWs] = useState<string>(() => {
+      const key = `quill-ws-${currentUser}`;
+      return localStorage.getItem(key) || "default";
+    });
   const [wsList, setWsList] = useState<string[]>(["default"]);
   const [workspaceRoot, setWorkspaceRoot] = useState<string>("");
   const [activeView, setActiveView] = useState<ActivityView>("docs");
@@ -209,6 +213,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   }, []);
 
   useEffect(() => {
+    setTreeLoading(true);
     fetchWorkspaceTree(currentWs)
       .then((data) => {
         if (data.tree && data.tree.length > 0) {
@@ -217,7 +222,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           setTree([]);
         }
       })
-      .catch((e) => console.warn("加载工作区失败", e));
+      .catch((e) => console.warn("加载工作区失败", e))
+      .finally(() => setTreeLoading(false));
   }, [currentWs]);
 
   // 检测 Hermes 连接状态
@@ -288,10 +294,12 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   };
 
   const refreshWorkspace = async () => {
+    setTreeLoading(true);
     try {
       const data = await fetchWorkspaceTree(currentWs);
       if (data.tree) setTree(data.tree);
     } catch {}
+    finally { setTreeLoading(false); }
   };
 
   const handleUploadFile = async (file: File) => {
@@ -770,6 +778,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       case "docs": return (
         <DocTree
           tree={tree}
+          loading={treeLoading}
           activeId={activeTabId}
           ws={currentWs}
           onOpen={openDoc}
@@ -787,7 +796,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
       case "templates": return <TemplateList onPick={insertTemplate} />;
       case "search": return <SearchPanel ws={currentWs} onOpenFile={(path) => { const doc = findDoc(tree, path); if (doc) openDoc(doc); }} />;
-      default: return <WechatPanel currentUser={currentUser} />;
+      default: return <WechatPanel currentUser={currentUser} onSyncConversations={conv.syncHermesSessions} />;
     }
   };
 
@@ -800,7 +809,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         wsList={wsList}
         onSwitchWorkspace={(ws) => {
           setCurrentWs(ws);
-          localStorage.setItem("quill-ws", ws);
+          localStorage.setItem(`quill-ws-${currentUser}`, ws);
           setTabs([]);
           setActiveTabId(null);
           setWorkspaceRoot("");
@@ -811,7 +820,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             const data = await listWorkspaces();
             setWsList(data.workspaces.map((w) => w.name));
             setCurrentWs(name);
-            localStorage.setItem("quill-ws", name);
+            localStorage.setItem(`quill-ws-${currentUser}`, name);
             setTabs([]);
             setActiveTabId(null);
             toast.success(`已创建工作区 ${name}`);
@@ -826,7 +835,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             setWsList(data.workspaces.map((w) => w.name));
             if (currentWs === oldName) {
               setCurrentWs(newName);
-              localStorage.setItem("quill-ws", newName);
+              localStorage.setItem(`quill-ws-${currentUser}`, newName);
               setTabs([]);
               setActiveTabId(null);
             }
@@ -846,7 +855,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
               const fallback = names.includes("default") ? "default" : names[0];
               if (fallback) {
                 setCurrentWs(fallback);
-                localStorage.setItem("quill-ws", fallback);
+                localStorage.setItem(`quill-ws-${currentUser}`, fallback);
               }
               setTabs([]);
               setActiveTabId(null);
