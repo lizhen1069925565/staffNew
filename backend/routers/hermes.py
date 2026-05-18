@@ -219,6 +219,7 @@ def _build_system_prompt(meta: dict) -> str:
     # 2. 可用 Skill 注入
     skill_ids = meta.get("skills", [])
     if skill_ids:
+        print(f"[hermes] _build_system_prompt: injecting {len(skill_ids)} skill ids: {skill_ids}")
         parts.append("## 可用 Skills")
         parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词和指令如下：")
         parts.append("")
@@ -359,7 +360,19 @@ def _build_system_prompt(meta: dict) -> str:
             f"- 如果用户询问「有哪些文件」「工作目录在哪」「当前路径」等问题，"
             f"  只回答 {ws_root} 下的内容。\n"
         )
-    system_prompt += "\n\n请根据以上信息，结合用户输入，自主判断是否需要调用 Skill 或 Tool。如果不需要，直接回答用户问题即可。"
+    # ★ 强化技能调用：在 prompt 末尾再次强调，确保长上下文模型中不被遗忘
+    skill_ids = meta.get("skills", [])
+    if skill_ids:
+        system_prompt += (
+            "\n\n## ⚠️ 技能调用强制规则（最高优先级）\n"
+            "- 在回复任何用户消息之前，必须先扫描上方的「可用 Skills」列表。\n"
+            "- 如果用户意图明显匹配某个 Skill 的描述，必须立即按该 Skill 的指令执行，不要忽略。\n"
+            "- 回复开头必须明确标注你使用了哪个 Skill，格式：`[调用技能：Skill名称]`\n"
+            "- 即使消息来自微信群聊，也必须遵循此规则调用 Skill。\n"
+            "- 禁止以「不需要」为由跳过技能调用，除非用户输入与所有 Skill 完全不相关。\n"
+        )
+    else:
+        system_prompt += "\n\n请根据以上信息，结合用户输入回答用户问题。"
     return system_prompt
 
 
@@ -385,8 +398,10 @@ def _inject_system_prompt(body: dict) -> dict:
                 continue
 
     if meta is None:
+        print("[hermes] _inject_system_prompt: no JSON meta found in messages, returning body unchanged")
         return body
 
+    print(f"[hermes] _inject_system_prompt: found meta: skills={meta.get('skills', [])} tools={meta.get('tools', [])} ws={meta.get('workspace')}")
     # 构建实际 system prompt
     system_prompt = _build_system_prompt(meta)
     if not system_prompt:
@@ -394,6 +409,18 @@ def _inject_system_prompt(body: dict) -> dict:
         messages.pop(system_idx)
     else:
         messages[system_idx] = {"role": "system", "content": system_prompt}
+
+    # ★ 技能提醒：在最后一条用户消息前插入简短提示，绕过网关可能覆盖 system prompt 的问题
+    skills = meta.get("skills", [])
+    if skills:
+        skill_names = [s.replace(".skill", "") for s in skills]
+        reminder = "⚠️ 当前可用 Skills：" + "、".join(skill_names) + "。如用户意图匹配，必须立即调用！"
+        # 从后往前找最后一条 user 消息，在它前面插入提醒
+        for i in range(len(messages) - 1, -1, -1):
+            if messages[i].get("role") == "user":
+                messages.insert(i, {"role": "system", "content": reminder})
+                print(f"[hermes] ★ 在 messages[{i}] 前插入技能提醒: {reminder}")
+                break
 
     body["messages"] = messages
     return body
@@ -575,6 +602,14 @@ async def hermes_chat(body: dict, request: Request):
 
     # 注入 system prompt（读取 workspace/skills/tools 文件内容）
     body = _inject_system_prompt(body)
+
+    # ★ 诊断：打印实际发给 Hermes 的 system message 头部 + 尾部
+    sys_msg = next((m for m in body.get("messages", []) if m.get("role") == "system"), None)
+    if sys_msg:
+        content = str(sys_msg.get("content", ""))
+        print(f"[hermes_chat] forwarding to Hermes, system prompt ({len(content)} chars)")
+        print(f"[hermes_chat] HEAD(300ch): {content[:300]}")
+        print(f"[hermes_chat] TAIL(300ch): {content[-300:]}")
 
     stream = body.get("stream", False)
     headers = {

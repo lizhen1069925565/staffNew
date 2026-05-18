@@ -499,6 +499,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     }
     history.push({ role: "user", content: userContent });
     // ★ system prompt 只传元数据，文件内容/skills/tools 指令由后端 hermes_chat 注入
+    const convPlatform = conv.active?.platform ?? "unknown";
+    console.log(`📚 [sendChat] 会话类型: ${convPlatform}, 活跃ID: ${lockedConvId}`);
     const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
     console.log("📚 [sendChat] 可用 Skills:", enabledSkills.map((s) => `${s.name}${s.trigger ? ` (/${s.trigger})` : ""}`));
     const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
@@ -1079,7 +1081,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                     await conv.syncHermesSessions();
                     // 刷新后切换到微信会话
                     setTimeout(() => {
-                      const wxConv = conv.conversations.find(c => c.platform === "wechat" && c.hermesSessionId === "weixin-persist");
+                      const wxConv = conv.conversations.find(c => c.platform === "wechat" && c.hermesSessionId?.startsWith("weixin-") && c.hermesSessionId !== "weixin-unbound");
                       if (wxConv) conv.setActiveId(wxConv.id);
                     }, 500);
                   }}
