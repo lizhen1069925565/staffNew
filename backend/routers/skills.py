@@ -86,6 +86,7 @@ def _write_skill_files(sd: Path, body: dict, meta: dict):
     for bucket in ("scripts", "references", "assets"):
         files = body.get(bucket)
         if not files or not isinstance(files, list):
+            print(f"[_write_skill_files] {bucket}: skipped (not in body or empty)")
             continue
         # 先清空旧文件
         bucket_dir = sd / bucket
@@ -95,6 +96,7 @@ def _write_skill_files(sd: Path, body: dict, meta: dict):
         file_list = []
         for f in files:
             if not isinstance(f, dict) or not f.get("path"):
+                print(f"[_write_skill_files] {bucket}: skipping invalid entry: {f}")
                 continue
             rel_path = f["path"]
             # 前端 SkillFile.path 可能携带 bucket 前缀（如 "scripts/run.py"），需去掉
@@ -104,6 +106,7 @@ def _write_skill_files(sd: Path, body: dict, meta: dict):
                 continue
             content = f.get("content", "")
             encoding = f.get("encoding", "utf8")
+            print(f"[_write_skill_files] {bucket}/{rel_path}: encoding={encoding}, content_len={len(content)}, first_80={repr(content[:80])}")
             # 写文件到磁盘
             out_path = bucket_dir / rel_path
             out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -328,6 +331,13 @@ async def update_skill(skill_id: str, body: dict):
     meta = _read_skill_meta(skill_id)
     if not meta:
         raise HTTPException(404, "Skill 元数据不存在")
+    print(f"[update_skill] skill={skill_id}, body keys={list(body.keys())}")
+    for b in ("scripts", "references", "assets"):
+        val = body.get(b)
+        if val:
+            print(f"[update_skill]   {b}: {len(val)} files, paths={[f.get('path','?') for f in val[:5]]}")
+        else:
+            print(f"[update_skill]   {b}: NOT in body (will skip)")
     # 合并更新元信息
     for key in ("name", "description", "trigger", "instructions", "prompt",
                 "version", "author", "tags", "enabled", "source", "frontmatter"):
