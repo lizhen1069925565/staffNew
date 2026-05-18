@@ -897,6 +897,63 @@ async def _ilink_send_message(text: str, context_token: str = None, to_user_id: 
 #  iLink Bot 长轮询 Background Task
 # ══════════════════════════════════════════════
 
+def _build_wechat_system_prompt() -> str:
+    """为微信 inbound 消息构建包含 skills 的 system prompt
+
+    微信消息通过 iLink 长轮询直达 Hermes，绕过了 hermes_chat 的 _inject_system_prompt，
+    因此需要在此单独扫描 SKILLS_DIR 并注入 skills 指令。
+    """
+    parts = []
+    skill_count = 0
+    if SKILLS_DIR.exists():
+        skill_dirs = sorted([d for d in SKILLS_DIR.iterdir() if d.is_dir()])
+        skill_count = len(skill_dirs)
+        if skill_dirs:
+            parts.append("## 可用 Skills")
+            parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词和指令如下：")
+            parts.append("")
+            for skill_dir in skill_dirs:
+                try:
+                    meta_path = skill_dir / "meta.json"
+                    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+                except Exception:
+                    continue
+                name = meta.get("name", skill_dir.name)
+                trigger = meta.get("trigger", "")
+                desc = meta.get("description", "")
+                parts.append(f"### Skill：{name}")
+                if trigger:
+                    parts.append(f"- 触发词：/{trigger}")
+                if desc:
+                    parts.append(f"- 描述：{desc}")
+                skill_md_path = skill_dir / "SKILL.md"
+                if skill_md_path.exists():
+                    try:
+                        skill_md = skill_md_path.read_text(encoding="utf-8")
+                        parts.append("- 指令：")
+                        parts.append(skill_md)
+                    except Exception:
+                        pass
+                parts.append("")
+
+    if not parts:
+        return ""
+
+    prompt = "你是 V-Staffl Studio 的智能助手。\n\n"
+    prompt += "\n".join(parts)
+    # ★ 强化技能调用：末尾强调，确保微信场景下也不忘
+    prompt += (
+        "\n\n## ⚠️ 技能调用强制规则（最高优先级）\n"
+        "- 在回复任何用户消息之前，必须先扫描上方的「可用 Skills」列表。\n"
+        "- 如果用户意图明显匹配某个 Skill 的描述，必须立即按该 Skill 的指令执行，不要忽略。\n"
+        "- 回复开头必须明确标注你使用了哪个 Skill，格式：`[调用技能：Skill名称]`\n"
+        "- 即使消息来自微信群聊，也必须遵循此规则调用 Skill。\n"
+        "- 禁止以「不需要」为由跳过技能调用，除非用户输入与所有 Skill 完全不相关。\n"
+    )
+    print(f"[wechat] _build_wechat_system_prompt: found {skill_count} skill dirs, prompt len={len(prompt)}")
+    return prompt
+
+
 async def _ilink_poll_loop():
     """iLink Bot 长轮询循环：接收微信 inbound 消息，转发给 Hermes AI，回复推回微信"""
     _ilink_state["running"] = True
@@ -970,12 +1027,36 @@ async def _ilink_poll_loop():
                     # ★ 转发给 Hermes AI，获取回复后通过 iLink sendmessage 推回微信
                     try:
                         print(f"[ilink poll #{_poll_iteration}] Calling Hermes AI...")
+                        # ★ 构建包含 skills 的 system prompt（微信路径绕过 hermes_chat 注入）
+                        system_prompt = _build_wechat_system_prompt()
+                        messages = []
+                        if system_prompt:
+                            messages.append({"role": "system", "content": system_prompt})
+                        # ★ 技能提醒：用户消息前插入简短提示，防止网关覆盖 system prompt
+                        if SKILLS_DIR.exists():
+                            skill_dirs = sorted([d for d in SKILLS_DIR.iterdir() if d.is_dir() and (d / "meta.json").exists()])
+                            if skill_dirs:
+                                try:
+                                    names = []
+                                    for sd in skill_dirs:
+                                        try:
+                                            m = json.loads((sd / "meta.json").read_text(encoding="utf-8"))
+                                            if m.get("enabled", True):
+                                                names.append(m.get("name", sd.name))
+                                        except Exception:
+                                            pass
+                                    if names:
+                                        reminder = "⚠️ 当前可用 Skills：" + "、".join(names) + "。如用户意图匹配，必须立即调用！"
+                                        messages.append({"role": "system", "content": reminder})
+                                except Exception:
+                                    pass
+                        messages.append({"role": "user", "content": content})
                         async with httpx.AsyncClient(timeout=120.0) as ai_client:
                             ai_resp = await ai_client.post(
                                 f"{HERMES_ILINK}/v1/chat/completions",
                                 json={
                                     "model": "hermes-agent",
-                                    "messages": [{"role": "user", "content": content}],
+                                    "messages": messages,
                                     "stream": False,
                                 },
                                 headers={

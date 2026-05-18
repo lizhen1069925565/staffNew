@@ -147,6 +147,20 @@ def _collect_workspace_file_contents(ws_name: str, max_files: int = 50, max_char
     return result
 
 
+def _to_wsl_path(win_path: str) -> str:
+    """将 Windows 路径转换为 WSL 可访问的路径
+
+    E:/project/... → /mnt/e/project/...
+    """
+    path = win_path.replace("\\", "/")
+    m = re.match(r'^([A-Za-z]):[/\\]?(.*)', path)
+    if m:
+        drive = m.group(1).lower()
+        rest = m.group(2)
+        return f"/mnt/{drive}/{rest}"
+    return path
+
+
 def _build_system_prompt(meta: dict) -> str:
     """根据前端传来的元数据构建 system prompt
 
@@ -219,6 +233,7 @@ def _build_system_prompt(meta: dict) -> str:
     # 2. 可用 Skill 注入
     skill_ids = meta.get("skills", [])
     if skill_ids:
+        print(f"[hermes] _build_system_prompt: injecting {len(skill_ids)} skill ids: {skill_ids}")
         parts.append("## 可用 Skills")
         parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词和指令如下：")
         parts.append("")
@@ -289,28 +304,6 @@ def _build_system_prompt(meta: dict) -> str:
     if not parts:
         return ""
 
-    system_prompt = "你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：\n\n"
-    system_prompt += "\n".join(parts)
-    # 路径约束：明确限定工作区根目录，防止 Hermes 去查自己的工作目录
-    ws = meta.get("workspace")
-    if ws:
-        ws_root = str(get_user_workspaces_root() / ws).replace("\\", "/")
-        data_root = str(BASE_DIR).replace("\\", "/")
-        system_prompt += (
-            f"\n\n## ⚠️ 路径与文件查询约束（严格遵守）\n"
-            f"- 用户当前选择的工作区是：{ws}\n"
-            f"- 工作区根目录是：{ws_root}\n"
-            f"- 工作区所有文件的内容已经在上方的「工作区文件内容」部分完整注入，"
-            f"  回答关于文件内容的问题时，直接引用上方已注入的内容即可，"
-            f"  禁止使用 read_file、search 等文件系统工具去查找文件。\n"
-            f"- 如果用户提及的文件不在上方注入的文件列表中，"
-            f"  说明该文件不存在于当前工作区，不要去其他目录搜索。\n"
-            f"- backend 数据总目录是：{data_root}\n"
-            f"- 禁止查询或操作你自身（Hermes Agent）的运行目录、系统临时目录（如 /tmp）、"
-            f"  或其他任何不在上述工作区根目录下的路径。\n"
-            f"- 如果用户询问「有哪些文件」「工作目录在哪」「当前路径」等问题，"
-            f"  只回答 {ws_root} 下的内容。\n"
-        )
     # 6. Skill 生成提示：告诉 AI 可以为用户创建新 skill，并输出标准格式
     parts.append("## Skill 生成规则")
     parts.append("如果你判断用户需要一个新的 Skill（例如用户说'帮我写一个 skill 做 X'、'创建一个技能'等），")
@@ -343,11 +336,13 @@ def _build_system_prompt(meta: dict) -> str:
     ws = meta.get("workspace")
     if ws:
         ws_root = str(get_user_workspaces_root() / ws).replace("\\", "/")
+        ws_wsl_root = _to_wsl_path(ws_root)
         data_root = str(BASE_DIR).replace("\\", "/")
         system_prompt += (
-            f"\n\n## ⚠️ 路径与文件查询约束（严格遵守）\n"
+            f"\n\n## ⚠️ 路径与文件操作约束（严格遵守）\n"
             f"- 用户当前选择的工作区是：{ws}\n"
-            f"- 工作区根目录是：{ws_root}\n"
+            f"- 工作区根目录（Windows 路径）：{ws_root}\n"
+            f"- 工作区根目录（WSL 可写路径）：{ws_wsl_root}\n"
             f"- 工作区所有文件的内容已经在上方的「工作区文件内容」部分完整注入，"
             f"  回答关于文件内容的问题时，直接引用上方已注入的内容即可，"
             f"  禁止使用 read_file、search 等文件系统工具去查找文件。\n"
@@ -358,8 +353,41 @@ def _build_system_prompt(meta: dict) -> str:
             f"  或其他任何不在上述工作区根目录下的路径。\n"
             f"- 如果用户询问「有哪些文件」「工作目录在哪」「当前路径」等问题，"
             f"  只回答 {ws_root} 下的内容。\n"
+            f"\n"
+            f"## 📁 文件保存到工作区规则\n"
+            f"- 当对话中用户明确要求「保存」「生成文件」「输出到工作区」「写入」等操作时，"
+            f"  你必须将生成的内容保存为文件到当前工作区目录。\n"
+            f"- ⚠️ **最高优先级硬性约束：必须先调用 write_file 工具完成实际文件写入，"
+            f"  然后再在回复文本中提到保存结果。绝对禁止在未调用 write_file 的情况下，"
+            f"  仅在回复中用「已保存」「✅ 文件已生成」等文字假装操作已完成。"
+            f"  如果你因任何原因无法调用 write_file 工具，必须如实告知用户"
+            f"  「当前无法保存文件」，切勿虚构保存成功。**\n"
+            f"- 保存文件时，使用 WSL 可写路径：{ws_wsl_root}/＜文件名＞\n"
+            f"- 使用 write_file 或等效工具写入文件，编码统一为 UTF-8。\n"
+            f"- 保存完成后，在回复中明确告知用户文件已保存及完整路径（使用 {ws_root}/＜文件名＞ 格式展示给用户）。\n"
+            f"- 如果工作区中已存在同名文件，先询问用户是否覆盖，不要直接覆盖。\n"
+            f"- ⚠️ **文件删除硬性约束：当用户要求「删除」「移除」工作区中的文件时，"
+            f"  你必须先回复确认消息，明确列出待删除的文件名，"
+            f"  等待用户明确同意（如「确认」「好的」「是」）后再执行删除操作。"
+            f"  绝对禁止在用户未确认的情况下直接删除任何文件。**\n"
+            f"- 常见场景示例：\n"
+            f"  · 用户说「帮我把这段代码保存到工作区」→ 推断合适的文件名，写入 {ws_wsl_root}/\n"
+            f"  · 用户说「生成一个 README.md」→ 写入 {ws_wsl_root}/README.md\n"
+            f"  · 用户说「创建一个 index.html」→ 写入 {ws_wsl_root}/index.html\n"
         )
-    system_prompt += "\n\n请根据以上信息，结合用户输入，自主判断是否需要调用 Skill 或 Tool。如果不需要，直接回答用户问题即可。"
+    # ★ 强化技能调用：在 prompt 末尾再次强调，确保长上下文模型中不被遗忘
+    skill_ids = meta.get("skills", [])
+    if skill_ids:
+        system_prompt += (
+            "\n\n## ⚠️ 技能调用强制规则（最高优先级）\n"
+            "- 在回复任何用户消息之前，必须先扫描上方的「可用 Skills」列表。\n"
+            "- 如果用户意图明显匹配某个 Skill 的描述，必须立即按该 Skill 的指令执行，不要忽略。\n"
+            "- 回复开头必须明确标注你使用了哪个 Skill，格式：`[调用技能：Skill名称]`\n"
+            "- 即使消息来自微信群聊，也必须遵循此规则调用 Skill。\n"
+            "- 禁止以「不需要」为由跳过技能调用，除非用户输入与所有 Skill 完全不相关。\n"
+        )
+    else:
+        system_prompt += "\n\n请根据以上信息，结合用户输入回答用户问题。"
     return system_prompt
 
 
@@ -385,8 +413,10 @@ def _inject_system_prompt(body: dict) -> dict:
                 continue
 
     if meta is None:
+        print("[hermes] _inject_system_prompt: no JSON meta found in messages, returning body unchanged")
         return body
 
+    print(f"[hermes] _inject_system_prompt: found meta: skills={meta.get('skills', [])} tools={meta.get('tools', [])} ws={meta.get('workspace')}")
     # 构建实际 system prompt
     system_prompt = _build_system_prompt(meta)
     if not system_prompt:
@@ -394,6 +424,18 @@ def _inject_system_prompt(body: dict) -> dict:
         messages.pop(system_idx)
     else:
         messages[system_idx] = {"role": "system", "content": system_prompt}
+
+    # ★ 技能提醒：在最后一条用户消息前插入简短提示，绕过网关可能覆盖 system prompt 的问题
+    skills = meta.get("skills", [])
+    if skills:
+        skill_names = [s.replace(".skill", "") for s in skills]
+        reminder = "⚠️ 当前可用 Skills：" + "、".join(skill_names) + "。如用户意图匹配，必须立即调用！"
+        # 从后往前找最后一条 user 消息，在它前面插入提醒
+        for i in range(len(messages) - 1, -1, -1):
+            if messages[i].get("role") == "user":
+                messages.insert(i, {"role": "system", "content": reminder})
+                print(f"[hermes] ★ 在 messages[{i}] 前插入技能提醒: {reminder}")
+                break
 
     body["messages"] = messages
     return body
@@ -575,6 +617,14 @@ async def hermes_chat(body: dict, request: Request):
 
     # 注入 system prompt（读取 workspace/skills/tools 文件内容）
     body = _inject_system_prompt(body)
+
+    # ★ 诊断：打印实际发给 Hermes 的 system message 头部 + 尾部
+    sys_msg = next((m for m in body.get("messages", []) if m.get("role") == "system"), None)
+    if sys_msg:
+        content = str(sys_msg.get("content", ""))
+        print(f"[hermes_chat] forwarding to Hermes, system prompt ({len(content)} chars)")
+        print(f"[hermes_chat] HEAD(300ch): {content[:300]}")
+        print(f"[hermes_chat] TAIL(300ch): {content[-300:]}")
 
     stream = body.get("stream", False)
     headers = {

@@ -5,6 +5,8 @@ import { TopBar } from "@/components/ide/TopBar";
 import { ActivityBar, type ActivityView } from "@/components/ide/ActivityBar";
 import { StatusBar } from "@/components/ide/StatusBar";
 import { DocTree } from "@/components/ide/DocTree";
+import { SkillTree } from "@/components/ide/SkillTree";
+import { SkillEditor } from "@/components/ide/SkillEditor";
 import { KnowledgeWiki } from "@/components/ide/KnowledgeWiki";
 import { QuestList } from "@/components/ide/QuestList";
 import { TemplateList } from "@/components/ide/TemplateList";
@@ -19,14 +21,14 @@ import { AIPanel } from "@/components/ide/AIPanel";
 import { CommandPalette } from "@/components/ide/CommandPalette";
 import { QuestDrawer } from "@/components/ide/QuestDrawer";
 import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
-import { loadEffective, dispatchToChannel, type AgentConfigBundle, BUILTIN_TOOLS, DEFAULT_CUSTOM_TOOLS } from "@/lib/agentConfig";
+import { loadEffective, dispatchToChannel, type AgentConfigBundle, type Skill, type SkillFile, BUILTIN_TOOLS, DEFAULT_CUSTOM_TOOLS } from "@/lib/agentConfig";
 import { ViewSwitcher, type ViewMode } from "@/components/ide/ViewSwitcher";
 import { FilePreview, detectKind } from "@/components/ide/FilePreview";
 import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -110,6 +112,11 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [agentConfigOpen, setAgentConfigOpen] = useState(false);
+  const [skillEditorOpen, setSkillEditorOpen] = useState(false);
+  const [editingSkill, setEditingSkill] = useState<Skill | null>(null);
+  // ★ 嵌入式技能视图（中间区域展示，非 Dialog）
+  const [embeddedSkill, setEmbeddedSkill] = useState<Skill | null>(null);
+  const [embeddedSkillSel, setEmbeddedSkillSel] = useState<string | undefined>(undefined);
   const workspace = "main";
   const [agentConfig, setAgentConfig] = useState<AgentConfigBundle>(() => loadEffective(workspace));
   const activeAgent = agentConfig.agents.find((a) => a.id === agentConfig.activeAgentId) ?? agentConfig.agents[0];
@@ -199,6 +206,82 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
   }, []);
 
+  // ★ 技能树操作
+  const handleOpenSkill = useCallback(async (skill: Skill) => {
+    // 从后端拉取完整 skill（含文件内容），嵌入到中间区域
+    try {
+      const full = await fetchSkill(skill.id) as Skill;
+      setEmbeddedSkill(full);
+      setEmbeddedSkillSel(undefined);
+    } catch {
+      setEmbeddedSkill(skill);
+      setEmbeddedSkillSel(undefined);
+    }
+    // 关闭当前打开的文档
+    setActiveTabId(null);
+    setTabs([]);
+  }, []);
+
+  const handleSaveSkill = useCallback(async (saved: Skill) => {
+    // 同步到后端
+    try {
+      const body = {
+        name: saved.name,
+        description: saved.description,
+        trigger: saved.trigger,
+        instructions: saved.instructions ?? saved.prompt,
+        prompt: saved.instructions ?? saved.prompt,
+        version: saved.version,
+        author: saved.author,
+        tags: saved.tags,
+        enabled: saved.enabled,
+        source: saved.source,
+        scripts: saved.scripts ?? [],
+        references: saved.references ?? [],
+        assets: saved.assets ?? [],
+      };
+      console.log("[handleSaveSkill] sending body keys:", Object.keys(body));
+      for (const b of ["scripts", "references", "assets"] as const) {
+        const arr = body[b];
+        console.log(`[handleSaveSkill]   ${b}: ${arr.length} files, paths=`, arr.map((f: any) => f.path));
+      }
+      await updateSkill(saved.id, body);
+      toast.success("技能已保存");
+    } catch (e) {
+      console.warn("Skill 同步后端失败", e);
+    }
+    // 更新本地 agentConfig
+    setAgentConfig((prev) => ({
+      ...prev,
+      skills: prev.skills.map((s) => (s.id === saved.id ? saved : s)),
+    }));
+    // 嵌入式模式下更新 embeddedSkill，否则关闭弹窗
+    if (embeddedSkill && saved.id === embeddedSkill.id) {
+      setEmbeddedSkill(saved);
+    } else {
+      setSkillEditorOpen(false);
+      setEditingSkill(null);
+    }
+  }, [embeddedSkill]);
+
+  /** 关闭嵌入式技能视图 */
+  const handleCloseEmbeddedSkill = useCallback(() => {
+    setEmbeddedSkill(null);
+    setEmbeddedSkillSel(undefined);
+  }, []);
+
+  const handleToggleSkillEnabled = useCallback(async (skill: Skill) => {
+    const nextEnabled = skill.enabled === false;
+    const updated = { ...skill, enabled: nextEnabled };
+    try {
+      await updateSkill(skill.id, { enabled: nextEnabled });
+    } catch { /* ignore */ }
+    setAgentConfig((prev) => ({
+      ...prev,
+      skills: prev.skills.map((s) => (s.id === skill.id ? updated : s)),
+    }));
+  }, []);
+
   useEffect(() => {
     refreshSkills();
   }, []);
@@ -268,6 +351,36 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setDiffData(null);
     setTabs((prev) => (prev.find((t) => t.id === doc.id) ? prev : [...prev, { id: doc.id, name: doc.name, emoji: doc.emoji, dirty: doc.status === "unsaved" }]));
   };
+
+  const handleOpenSkillFile = useCallback(async (file: SkillFile, skill: Skill) => {
+    // 嵌入式打开：获取完整 skill，直接定位到对应文件
+    try {
+      const full = await fetchSkill(skill.id) as Skill;
+      // 找到 file 在 full 中的索引
+      for (const b of ["scripts", "references", "assets"] as const) {
+        const arr = full[b] ?? [];
+        const idx = arr.findIndex((f: SkillFile) => f.path === file.path);
+        if (idx >= 0) {
+          setEmbeddedSkillSel(`${b}:${idx}`);
+          break;
+        }
+      }
+      setEmbeddedSkill(full);
+    } catch {
+      // 降级：用列表中的 skill 数据
+      for (const b of ["scripts", "references", "assets"] as const) {
+        const arr = skill[b] ?? [];
+        const idx = arr.findIndex((f: SkillFile) => f.path === file.path);
+        if (idx >= 0) {
+          setEmbeddedSkillSel(`${b}:${idx}`);
+          break;
+        }
+      }
+      setEmbeddedSkill(skill);
+    }
+    setActiveTabId(null);
+    setTabs([]);
+  }, []);
 
   const handleAddToChat = (doc: DocNode) => {
     if (doc.type !== "doc") return;
@@ -500,6 +613,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     }
     history.push({ role: "user", content: userContent });
     // ★ system prompt 只传元数据，文件内容/skills/tools 指令由后端 hermes_chat 注入
+    const convPlatform = conv.active?.platform ?? "unknown";
+    console.log(`📚 [sendChat] 会话类型: ${convPlatform}, 活跃ID: ${lockedConvId}`);
     const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
     console.log("📚 [sendChat] 可用 Skills:", enabledSkills.map((s) => `${s.name}${s.trigger ? ` (/${s.trigger})` : ""}`));
     const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
@@ -588,6 +703,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
               })
             ).catch((err) => console.error("dispatch error", err));
           }
+          // ★ AI 回复完成后刷新工作区列表（AI 可能已保存文件到工作区）
+          refreshWorkspace();
         },
         // onError
         (err) => {
@@ -606,7 +723,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         },
         {
           signal: abort.signal,
-          conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`,
+          // ★ 微信会话使用不含 weixin 的 conversation ID，避免 Hermes 路由到 weixin 平台适配器导致 write_file 受限
+          conversation: convPlatform === "wechat"
+            ? `vstaff-wechat-${currentUser}`
+            : (conv.active?.hermesSessionId ?? `quill-${conv.activeId}`),
           workspace: currentWs,
           doc_path: activeDoc?.workspacePath,
           onReasoning: (delta) => {
@@ -774,6 +894,16 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     }
   };
 
+  // ★ 保存 AI 生成的代码到工作区
+  const handleSaveToWorkspace = useCallback(async (filename: string, content: string) => {
+    const node = await createWorkspaceFile(filename, currentWs);
+    if (node.workspacePath) {
+      await saveWorkspaceFile(node.workspacePath, content, currentWs);
+    }
+    await refreshWorkspace();
+    toast.success(`已保存到工作区：${filename}`);
+  }, [currentWs, refreshWorkspace]);
+
   const renderLeft = () => {
     switch (activeView) {
       case "docs": return (
@@ -792,6 +922,22 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           onCreateFolder={async () => { await refreshWorkspace(); }}
           onAddToChat={handleAddToChat}
         />
+      );
+      case "skills": return (
+        <div className="flex flex-col h-full">
+          <div className="flex items-center justify-between px-3 h-9 border-b border-border">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">技能列表</span>
+          </div>
+          <div className="flex-1 overflow-y-auto scrollbar-thin py-1 px-2">
+            <SkillTree
+              skills={agentConfig.skills}
+              onOpenSkill={handleOpenSkill}
+              onToggleEnabled={handleToggleSkillEnabled}
+              onOpenFile={handleOpenSkillFile}
+              onImport={() => setAgentConfigOpen(true)}
+            />
+          </div>
+        </div>
       );
       case "wiki": return <KnowledgeWiki tree={tree} onOpenFile={(doc) => openDoc(doc)} />;
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
@@ -912,7 +1058,21 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                 onSelect={(id) => { setActiveTabId(id); setViewMode("edit"); setDiffData(null); }}
                 onClose={closeTab}
               />
-              {activeDoc ? (
+              {embeddedSkill ? (
+                <SkillEditor
+                  open={true}
+                  skill={embeddedSkill}
+                  onOpenChange={(v) => { if (!v) { setEmbeddedSkill(null); setEmbeddedSkillSel(undefined); } }}
+                  onSave={handleSaveSkill}
+                  onToggleEnabled={(enabled) => {
+                    if (embeddedSkill) {
+                      handleToggleSkillEnabled({ ...embeddedSkill, enabled });
+                    }
+                  }}
+                  embedded
+                  initialSel={embeddedSkillSel as any}
+                />
+              ) : activeDoc ? (
                 <>
                   <div className="flex items-center justify-between px-3 h-9 border-b border-border bg-[hsl(var(--surface))]">
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -1081,7 +1241,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                     await conv.syncHermesSessions();
                     // 刷新后切换到微信会话
                     setTimeout(() => {
-                      const wxConv = conv.conversations.find(c => c.platform === "wechat" && c.hermesSessionId === "weixin-persist");
+                      const wxConv = conv.conversations.find(c => c.platform === "wechat" && c.hermesSessionId?.startsWith("weixin-") && c.hermesSessionId !== "weixin-unbound");
                       if (wxConv) conv.setActiveId(wxConv.id);
                     }, 500);
                   }}
@@ -1095,6 +1255,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   onRemoveExtraReference={handleRemoveExtraReference}
                   onRefreshSkills={refreshSkills}
                   skills={agentConfig.skills}
+                  onSaveToWorkspace={handleSaveToWorkspace}
+                  currentWs={currentWs}
                 />
               </ResizablePanel>
         </ResizablePanelGroup>
@@ -1126,6 +1288,17 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         onOpenChange={setAgentConfigOpen}
         workspace={workspace}
         onApply={(bundle) => setAgentConfig(bundle)}
+      />
+      <SkillEditor
+        open={skillEditorOpen}
+        skill={editingSkill}
+        onOpenChange={(v) => { setSkillEditorOpen(v); if (!v) setEditingSkill(null); }}
+        onSave={handleSaveSkill}
+        onToggleEnabled={(enabled) => {
+          if (editingSkill) {
+            handleToggleSkillEnabled({ ...editingSkill, enabled });
+          }
+        }}
       />
     </div>
   );

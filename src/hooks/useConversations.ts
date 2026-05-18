@@ -49,7 +49,7 @@ function hermesSessionToConversation(s: HermesSession): Conversation {
     createdAt: createdTs,
     updatedAt: typeof s.last_active === "number" && s.last_active > 0 ? s.last_active * 1000 : ts,
     platform: isWechat ? "wechat" : (s.platform ?? "hermes"),
-    hermesSessionId: isWechat ? (isUnbound ? "weixin-unbound" : "weixin-persist") : s.id,
+    hermesSessionId: isWechat ? (isUnbound ? "weixin-unbound" : "weixin-persist-v2") : s.id,
   };
 }
 
@@ -257,7 +257,7 @@ export function useConversations() {
   // ★ 微信会话使用 wechatSyncMessages 替代 fetchHermesSessionMessages
   const loadHermesMessages = useCallback(async (sessionId: string): Promise<ChatMessage[]> => {
     try {
-      const isWeixin = sessionId === "weixin-persist";
+      const isWeixin = sessionId?.startsWith("weixin-") && sessionId !== "weixin-unbound";
       const isUnbound = sessionId === "weixin-unbound";
 
       // 未绑定的微信会话不拉取消息
@@ -329,7 +329,7 @@ export function useConversations() {
     }
     const interval = setInterval(() => {
       loadHermesMessages(active.hermesSessionId!);
-    }, active.hermesSessionId === "weixin-persist" ? 5000 : 10000); // 微信会话5秒轮询，其他10秒
+    }, active.hermesSessionId?.startsWith("weixin-") ? 5000 : 10000); // 微信会话5秒轮询，其他10秒
     return () => clearInterval(interval);
   }, [active?.hermesSessionId, active?.messages.length, loadHermesMessages]);
 
