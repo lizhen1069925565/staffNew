@@ -70,7 +70,17 @@ def _read_skill_meta(skill_id: str) -> Optional[dict]:
         return None
     meta_path = sd / "meta.json"
     if meta_path.exists():
-        return json.loads(meta_path.read_text(encoding="utf-8"))
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        # ★ 清理旧数据中可能残留的 bucket 前缀路径
+        for bucket in ("scripts", "references", "assets"):
+            files = meta.get(bucket)
+            if not files:
+                continue
+            for f in files:
+                p = (f.get("path", "") or "").replace("\\", "/")
+                if p.lower().startswith(f"{bucket}/"):
+                    f["path"] = p[len(bucket) + 1:]
+        return meta
     # fallback: 解析 SKILL.md
     skill_md = sd / "SKILL.md"
     if skill_md.exists():
@@ -291,10 +301,15 @@ async def upload_skill_zip(file: UploadFile = File(...)):
                 else:
                     bucket = "assets"
 
+                # ★ 如果 rel 已带 bucket 前缀，去掉，避免嵌套为 assets/assets/xxx
+                rel_stripped = rel
+                if rel.lower().startswith(f"{bucket}/"):
+                    rel_stripped = rel[len(bucket) + 1:]
+
                 # 保存文件
-                bucket_dir = sd / bucket / Path(rel).parent
+                bucket_dir = sd / bucket / Path(rel_stripped).parent
                 bucket_dir.mkdir(parents=True, exist_ok=True)
-                out_path = sd / bucket / rel
+                out_path = sd / bucket / rel_stripped
                 data = zf.read(entry)
                 out_path.write_bytes(data)
 
@@ -303,8 +318,11 @@ async def upload_skill_zip(file: UploadFile = File(...)):
                     "py": "python", "js": "javascript", "ts": "typescript",
                     "tsx": "typescript", "md": "markdown", "sh": "shell",
                 }
+                # ★ 同时存入 content，方便前端直接展示
+                content_data = data.decode("utf-8") if is_text else base64.b64encode(data).decode("ascii")
                 meta[bucket].append({
-                    "path": rel,
+                    "path": rel_stripped,
+                    "content": content_data,
                     "encoding": "utf8" if is_text else "base64",
                     "language": lang_map.get(ext, "plaintext"),
                 })
