@@ -6,13 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import {
-  Upload, FileArchive, Github, Globe, Star, Download, FileText,
+  FileArchive, Github, Globe, Star, Download, FileText,
   Loader2, AlertCircle, CheckCircle2, Eye, X, Check,
 } from "lucide-react";
 import { toast } from "sonner";
 import { type Skill, HUB_SKILLS, buildSkillFromHub, type HubSkillEntry } from "@/lib/agentConfig";
 import { skillFromPaste, skillFromGithub, parseSkillMd } from "@/lib/skillIO";
-import { uploadSkillZip } from "@/lib/api";
+import { uploadSkillZip, fetchSkill } from "@/lib/api";
 
 interface Props {
   open: boolean;
@@ -111,21 +111,36 @@ export function SkillImportDialog({ open, onOpenChange, onImport }: Props) {
     if (!files || files.length === 0) return;
     setZipLoading(true);
     const skills: Skill[] = [];
+    let failed = 0;
     for (const f of Array.from(files)) {
       try {
-        // 直接上传到服务端，服务端负责解析和持久化
+        // 上传到服务端解析和持久化
         const raw = await uploadSkillZip(f);
-        // api.ts 的 Skill.source.kind 是 string，需转为 agentConfig.Skill 兼容类型
-        const skill = raw as unknown as Skill;
+        // 补拉完整 skill 详情（含文件内容），确保 SkillEditor 可直接渲染
+        let skill: Skill;
+        try {
+          skill = await fetchSkill(raw.id) as unknown as Skill;
+        } catch {
+          // fetchSkill 不可用时回退到上传返回的数据
+          skill = raw as unknown as Skill;
+        }
         skills.push(skill);
         toast.success(`已导入：${skill.name}`);
       } catch (e) {
-        toast.error(`${f.name} 导入失败`, { description: (e as Error).message });
+        failed++;
+        toast.error(`${f.name} 导入失败`, { description: (e as Error).message || "请检查压缩包是否包含 SKILL.md" });
       }
     }
     setZipLoading(false);
-    // skipSync=true：服务端已创建，无需再次 POST /api/skills
-    if (skills.length) { onImport(skills, true); onOpenChange(false); }
+    if (skills.length) {
+      onImport(skills, true);
+      if (failed > 0) {
+        toast.warning(`${failed} 个文件导入失败，已成功 ${skills.length} 个`);
+      }
+    } else if (failed > 0) {
+      toast.error("所有文件导入失败，请检查压缩包格式");
+    }
+    if (skills.length) onOpenChange(false);
   };
 
   /* GitHub */
@@ -261,42 +276,56 @@ export function SkillImportDialog({ open, onOpenChange, onImport }: Props) {
 
           {/* ========== ZIP ========== */}
           <TabsContent value="zip" className="mt-4">
+            <input
+              type="file"
+              ref={fileRef}
+              accept=".zip,.tar.gz,.tgz"
+              multiple
+              className="hidden"
+              onChange={(e) => handleFiles(e.target.files)}
+            />
             <div
-              className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer
-                ${isDragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"}`}
+              className={`border-2 border-dashed rounded-xl p-10 text-center transition-all duration-200 cursor-pointer select-none
+                ${isDragging ? "border-green-400 bg-green-500/10 scale-[1.02] shadow-lg shadow-green-500/10" : zipLoading ? "border-primary/40 bg-primary/5" : "border-border hover:border-green-400/60 hover:bg-green-50/30"}`}
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
               onDragLeave={() => setIsDragging(false)}
               onDrop={(e) => { e.preventDefault(); setIsDragging(false); handleFiles(e.dataTransfer.files); }}
             >
               {zipLoading ? (
-                <>
-                  <Loader2 className="w-8 h-8 text-primary mx-auto mb-2 animate-spin" />
-                  <div className="text-sm font-medium">正在解析压缩包…</div>
-                </>
+                <div className="space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-primary/10 grid place-items-center mx-auto">
+                    <Loader2 className="w-6 h-6 text-primary animate-spin" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-sm font-semibold text-primary">正在解析并导入…</div>
+                    <div className="text-xs text-muted-foreground">解压压缩包并提取 SKILL.md 及子文件</div>
+                  </div>
+                </div>
               ) : isDragging ? (
-                <>
-                  <Download className="w-8 h-8 text-primary mx-auto mb-2" />
-                  <div className="text-sm font-medium text-primary">松开即可导入</div>
-                </>
+                <div className="space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-green-500/15 grid place-items-center mx-auto">
+                    <Download className="w-6 h-6 text-green-500" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-sm font-semibold text-green-600">松开即可导入</div>
+                    <div className="text-xs text-muted-foreground">支持 .zip · .tar.gz · 批量导入</div>
+                  </div>
+                </div>
               ) : (
-                <>
-                  <Upload className="w-8 h-8 text-subtle mx-auto mb-2" />
-                  <div className="text-sm font-medium mb-1">点击选择或拖入压缩包</div>
-                  <div className="text-xs text-subtle">支持 .zip · 包内须包含 SKILL.md</div>
-                </>
+                <div className="space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-muted grid place-items-center mx-auto">
+                    <FileArchive className="w-6 h-6 text-muted-foreground" />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-sm font-medium">点击选择或拖入压缩包</div>
+                    <div className="text-xs text-muted-foreground">支持 .zip · .tar.gz · 批量导入</div>
+                  </div>
+                </div>
               )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".zip"
-                multiple
-                className="hidden"
-                onChange={(e) => handleFiles(e.target.files)}
-              />
             </div>
-            <p className="mt-3 text-[10px] text-subtle">
-              结构会自动按目录分类：scripts/、references/、assets/。支持同时拖入多个 .zip 文件。
+            <p className="text-[10px] text-muted-foreground mt-2 text-center">
+              根目录须包含 SKILL.md · 可选子目录 scripts/ · references/ · assets/
             </p>
           </TabsContent>
 

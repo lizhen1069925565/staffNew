@@ -495,6 +495,11 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
         await syncToBackend(s, true);
       }
     }
+    // ★ 导入完成后重新从后端拉取完整列表
+    try {
+      const remote = await fetchSkills();
+      setAll(remote);
+    } catch { /* 拉取失败则保留当前本地状态 */ }
   };
   const editing = editingId ? (bundle.skills.find((s) => s.id === editingId) ?? null) : null;
 

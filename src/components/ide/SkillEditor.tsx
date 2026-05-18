@@ -14,7 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import type { Skill, SkillFile } from "@/lib/agentConfig";
-import { serializeSkillMd, skillToZipBlob } from "@/lib/skillIO";
+import { serializeSkillMd, parseSkillMd, skillToZipBlob } from "@/lib/skillIO";
 import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 
 type Bucket = "scripts" | "references" | "assets";
@@ -27,23 +27,27 @@ interface Props {
   onSave: (s: Skill) => void;
   /** 启用开关即时切换，不走 draft */
   onToggleEnabled?: (enabled: boolean) => void;
+  /** 嵌入式模式：不弹 Dialog，嵌在父容器里，隐藏左侧文件树 */
+  embedded?: boolean;
+  /** 嵌入式模式下初始选中的文件（如 "scripts:0"） */
+  initialSel?: SelKey;
 }
 
-export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled }: Props) {
+export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled, embedded, initialSel }: Props) {
   const [draft, setDraft] = useState<Skill | null>(null);
-  const [sel, setSel] = useState<SelKey>("instructions");
+  const [sel, setSel] = useState<SelKey>(initialSel ?? "instructions");
   const [previewing, setPreviewing] = useState(true);
 
   // skill 变化时同步 draft（不依赖 key，直接同步）
   useEffect(() => {
     if (skill) {
       setDraft(skill);
-      setSel("instructions");
+      setSel(initialSel ?? "instructions");
       setPreviewing(true);
     } else {
       setDraft(null);
     }
-  }, [skill?.id]);
+  }, [skill?.id, initialSel]);
 
   // draft 为 null 时回退到 skill prop
   const d = draft ?? skill;
@@ -102,6 +106,79 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
 
   const skillMdPreview = serializeSkillMd(d);
 
+  // ★ 嵌入式模式：无 Dialog、无左侧栏，直接渲染在父容器中
+  if (embedded) {
+    return (
+      <div className="h-full flex flex-col bg-background">
+        {/* 嵌入式顶栏 */}
+        <div className="flex items-center gap-3 px-4 h-10 border-b border-border shrink-0">
+          <Sparkles className="w-4 h-4 text-primary" />
+          <span className="text-sm font-semibold truncate flex-1">{d.name}</span>
+          {d.version && <Badge variant="secondary" className="text-[10px]">v{d.version}</Badge>}
+          <Button size="sm" variant="outline" onClick={handleExportZip} className="h-7 gap-1 text-xs">
+            <Download className="w-3 h-3" />导出
+          </Button>
+          <Button size="sm" onClick={handleSave} className="h-7 gap-1 text-xs">
+            <Save className="w-3 h-3" />保存
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)} className="h-7 text-xs">
+            <X className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+        {/* 嵌入式编辑区：无左侧栏，全宽 */}
+        <div className="flex-1 min-h-0">
+          {sel === "meta" && <MetaEditor skill={d} onChange={patch} onToggleEnabled={onToggleEnabled} sourceEnabled={skill?.enabled} preview={skillMdPreview} />}
+          {sel === "instructions" && (
+            <div className="flex-1 flex flex-col p-4 gap-2 h-full min-h-0">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs text-muted-foreground">SKILL.md</Label>
+                <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => setPreviewing(!previewing)}>
+                  {previewing ? <><PenLine className="w-3.5 h-3.5" />编辑</> : <><Eye className="w-3.5 h-3.5" />预览</>}
+                </Button>
+              </div>
+              {previewing ? (
+                <div className="flex-1 min-h-0 border border-border rounded-md overflow-hidden">
+                  <MarkdownPreview content={skillMdPreview} />
+                </div>
+              ) : (
+                <Textarea
+                  value={skillMdPreview}
+                  onChange={(e) => {
+                    const parsed = parseSkillMd(e.target.value);
+                    patch({
+                      name: parsed.name, description: parsed.description,
+                      version: parsed.version, author: parsed.author,
+                      license: parsed.license, tags: parsed.tags,
+                      trigger: parsed.trigger, instructions: parsed.instructions,
+                      prompt: parsed.prompt, frontmatter: parsed.frontmatter,
+                    });
+                  }}
+                  className="flex-1 font-mono text-xs resize-none"
+                  placeholder="---\nname: my-skill\ndescription: ...\n---\n\n# 指令正文\n..."
+                />
+              )}
+            </div>
+          )}
+          {sel.includes(":") && (() => {
+            const [b, idxStr] = sel.split(":") as [Bucket, string];
+            const i = Number(idxStr);
+            const file = d[b]?.[i];
+            if (!file) return <div className="p-4 text-sm text-muted-foreground">文件不存在</div>;
+            return (
+              <FileEditor
+                file={file}
+                onChange={(p) => updateFile(b, i, p)}
+                previewing={previewing}
+                onTogglePreview={() => setPreviewing(!previewing)}
+              />
+            );
+          })()}
+        </div>
+      </div>
+    );
+  }
+
+  // ★ 弹窗模式（默认）
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[1100px] w-[95vw] h-[88vh] p-0 flex flex-col gap-0">
@@ -137,7 +214,7 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
             <ScrollArea className="flex-1">
               <div className="p-2 space-y-3 text-sm">
                 <TreeRow icon={FileType} label="元信息" active={sel === "meta"} onClick={() => setSel("meta")} />
-                <TreeRow icon={FileText} label="SKILL.md" active={sel === "instructions"} onClick={() => setSel("instructions")} hint="主指令" />
+                <TreeRow icon={FileText} label="SKILL.md" active={sel === "instructions"} onClick={() => setSel("instructions")} hint="完整" />
 
                 <BucketSection
                   label="scripts/"
@@ -183,7 +260,7 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
             {sel === "instructions" && (
               <div className="flex-1 flex flex-col p-4 gap-2 min-h-0">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs text-muted-foreground">SKILL.md 主指令（不含 frontmatter，保存时自动拼接）</Label>
+                  <Label className="text-xs text-muted-foreground">SKILL.md（完整 Markdown，编辑时自由修改 frontmatter 和正文）</Label>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -195,14 +272,28 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
                 </div>
                 {previewing ? (
                   <div className="flex-1 min-h-0 border border-border rounded-md overflow-hidden">
-                    <MarkdownPreview content={d.instructions ?? d.prompt ?? ""} />
+                    <MarkdownPreview content={skillMdPreview} />
                   </div>
                 ) : (
                   <Textarea
-                    value={d.instructions ?? d.prompt ?? ""}
-                    onChange={(e) => patch({ instructions: e.target.value, prompt: e.target.value })}
+                    value={skillMdPreview}
+                    onChange={(e) => {
+                      const parsed = parseSkillMd(e.target.value);
+                      patch({
+                        name: parsed.name,
+                        description: parsed.description,
+                        version: parsed.version,
+                        author: parsed.author,
+                        license: parsed.license,
+                        tags: parsed.tags,
+                        trigger: parsed.trigger,
+                        instructions: parsed.instructions,
+                        prompt: parsed.prompt,
+                        frontmatter: parsed.frontmatter,
+                      });
+                    }}
                     className="flex-1 font-mono text-xs resize-none"
-                    placeholder="# Skill 名\n\n## 何时使用\n...\n\n## 步骤\n..."
+                    placeholder="---\nname: my-skill\ndescription: ...\n---\n\n# 指令正文\n..."
                   />
                 )}
               </div>
