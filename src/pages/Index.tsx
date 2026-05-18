@@ -702,6 +702,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
               })
             ).catch((err) => console.error("dispatch error", err));
           }
+          // ★ AI 回复完成后刷新工作区列表（AI 可能已保存文件到工作区）
+          refreshWorkspace();
         },
         // onError
         (err) => {
@@ -720,7 +722,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         },
         {
           signal: abort.signal,
-          conversation: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`,
+          // ★ 微信会话使用不含 weixin 的 conversation ID，避免 Hermes 路由到 weixin 平台适配器导致 write_file 受限
+          conversation: convPlatform === "wechat"
+            ? `vstaff-wechat-${currentUser}`
+            : (conv.active?.hermesSessionId ?? `quill-${conv.activeId}`),
           workspace: currentWs,
           doc_path: activeDoc?.workspacePath,
           onReasoning: (delta) => {
@@ -887,6 +892,16 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       toast.success(`已基于「${t.name}」创建新文档（本地模式）`);
     }
   };
+
+  // ★ 保存 AI 生成的代码到工作区
+  const handleSaveToWorkspace = useCallback(async (filename: string, content: string) => {
+    const node = await createWorkspaceFile(filename, currentWs);
+    if (node.workspacePath) {
+      await saveWorkspaceFile(node.workspacePath, content, currentWs);
+    }
+    await refreshWorkspace();
+    toast.success(`已保存到工作区：${filename}`);
+  }, [currentWs, refreshWorkspace]);
 
   const renderLeft = () => {
     switch (activeView) {
@@ -1238,6 +1253,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   onRemoveExtraReference={handleRemoveExtraReference}
                   onRefreshSkills={refreshSkills}
                   skills={agentConfig.skills}
+                  onSaveToWorkspace={handleSaveToWorkspace}
+                  currentWs={currentWs}
                 />
               </ResizablePanel>
         </ResizablePanelGroup>

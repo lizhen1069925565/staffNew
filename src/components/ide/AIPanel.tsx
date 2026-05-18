@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, User } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, User, Save, FolderOpen } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile, createSkill } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
@@ -7,6 +7,11 @@ import type { Skill } from "@/lib/agentConfig";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { WechatPanel } from "./WechatPanel";
+import { AttachPopover } from "./AttachPopover";
 import type { ChatMessage, ChatAttachment, Citation, Conversation, DocNode } from "@/data/mock";
 import { ConversationList } from "./ConversationList";
 import { CitationStack } from "./CitationStack";
@@ -23,6 +28,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from "@/components/ui/dialog";
 
 /* ─── 辅助：File 读取为 data URL ─── */
@@ -101,6 +107,17 @@ function extractSkillMd(text: string): { frontmatter: Record<string, string>; bo
   return { frontmatter, body, raw };
 }
 
+/* ─── 辅助：从消息内容中提取代码块 ─── */
+function extractCodeBlocks(text: string): { language: string; code: string }[] {
+  const blocks: { language: string; code: string }[] = [];
+  const re = /```(\w*)\n([\s\S]*?)```/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    blocks.push({ language: m[1] || "", code: m[2].trim() });
+  }
+  return blocks;
+}
+
 interface Props {
   messages: ChatMessage[];
   activeDoc: string;
@@ -155,6 +172,10 @@ interface Props {
   onRefreshSkills?: () => void;
   /** 当前已有的 skill 列表（用于保存时去重判断） */
   skills?: Skill[];
+  /** 保存内容到当前工作区 */
+  onSaveToWorkspace?: (filename: string, content: string) => Promise<void>;
+  /** 当前工作区名称 */
+  currentWs?: string;
 }
 
 function findDocInTree(nodes: DocNode[], id: string): DocNode | undefined {
@@ -782,6 +803,8 @@ export function AIPanel(props: Props) {
                 }}
                 onSkillSaved={props.onRefreshSkills}
                 existingSkills={props.skills}
+                onSaveToWorkspace={props.onSaveToWorkspace}
+                currentWs={props.currentWs}
                 onRequestSkillFormat={() => {
                   setInput("请用标准 SKILL.md 格式重新输出刚才的 skill（包含 YAML frontmatter 和 markdown 正文）");
                   setTimeout(() => textareaRef.current?.focus(), 0);
@@ -1081,6 +1104,8 @@ const ChatBubble = memo(({
   onSkillSaved,
   onRequestSkillFormat,
   existingSkills,
+  onSaveToWorkspace,
+  currentWs,
 }: {
   msg: ChatMessage;
   onApply: (s: string) => void;
@@ -1090,6 +1115,8 @@ const ChatBubble = memo(({
   onSkillSaved?: () => void;
   onRequestSkillFormat?: () => void;
   existingSkills?: Skill[];
+  onSaveToWorkspace?: (filename: string, content: string) => Promise<void>;
+  currentWs?: string;
 }) => {
   const isUser = msg.role === "user";
   const isMeta = msg.role === "system" || msg.role === "tool" || msg.role === "thinking";
@@ -1102,8 +1129,39 @@ const ChatBubble = memo(({
   });
   const [savingSkill, setSavingSkill] = useState(false);
   const [skillSaved, setSkillSaved] = useState(false);
+  const [savingWs, setSavingWs] = useState(false);
+  const [savedWs, setSavedWs] = useState(false);
+  const [saveWsOpen, setSaveWsOpen] = useState(false);
+  const [saveWsFilename, setSaveWsFilename] = useState("");
   const skillMd = !isUser ? extractSkillMd(msg.content) : null;
   const skillIntent = !isUser ? detectSkillIntent(msg.content) : false;
+
+  // 代码块检测
+  const codeBlocks = !isUser ? extractCodeBlocks(msg.content) : [];
+  const hasCodeBlock = codeBlocks.length > 0;
+
+  const handleSaveToWorkspace = async () => {
+    const block = codeBlocks[0];
+    if (!block || !onSaveToWorkspace) return;
+    const ext = block.language || "txt";
+    setSaveWsFilename(`generated.${ext}`);
+    setSaveWsOpen(true);
+  };
+
+  const confirmSaveToWorkspace = async () => {
+    const block = codeBlocks[0];
+    if (!block || !onSaveToWorkspace || !saveWsFilename.trim()) return;
+    setSavingWs(true);
+    try {
+      await onSaveToWorkspace(saveWsFilename.trim(), block.code);
+      setSavedWs(true);
+      setSaveWsOpen(false);
+    } catch (e) {
+      toast({ title: "保存失败", description: String(e), variant: "destructive" });
+    } finally {
+      setSavingWs(false);
+    }
+  };
 
   const handleSaveSkill = async () => {
     if (!skillMd || skillSaved) return;
@@ -1303,6 +1361,67 @@ const ChatBubble = memo(({
           {savingSkill ? "保存中..." : `保存为 Skill：${skillMd.frontmatter.name}`}
         </button>
       )}
+      {hasCodeBlock && onSaveToWorkspace && !savedWs && (
+        <button
+          onClick={handleSaveToWorkspace}
+          disabled={savingWs}
+          className="mt-1 h-6 px-2 text-[11px] rounded-md bg-green-500/10 text-green-600 hover:bg-green-500/20 disabled:opacity-50 flex items-center gap-1 transition-colors"
+          title="保存代码到当前工作区"
+        >
+          <Save className="w-3 h-3" />
+          {savingWs ? "保存中..." : `保存到工作区`}
+        </button>
+      )}
+      <Dialog open={saveWsOpen} onOpenChange={(v) => { if (!v) setSaveWsOpen(false); }}>
+        <DialogContent className="sm:max-w-md overflow-hidden">
+          <DialogHeader>
+            <div className="w-10 h-10 rounded-lg bg-gradient-to-br from-green-500/20 to-emerald-500/20 grid place-items-center mb-2">
+              <FolderOpen className="w-5 h-5 text-green-500" />
+            </div>
+            <DialogTitle>保存到工作区</DialogTitle>
+            <p className="text-xs text-muted-foreground">
+              将 AI 生成的代码保存为文件
+              {codeBlocks[0]?.language && (
+                <span className="ml-1.5 inline-flex items-center px-1.5 py-px rounded text-[10px] bg-muted text-muted-foreground font-mono">
+                  {codeBlocks[0].language}
+                </span>
+              )}
+            </p>
+          </DialogHeader>
+          <div className="space-y-3 overflow-hidden">
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-muted-foreground">文件名</label>
+              <Input
+                value={saveWsFilename}
+                onChange={(e) => setSaveWsFilename(e.target.value)}
+                placeholder="generated.txt"
+                className="h-9 text-sm font-mono w-full"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") confirmSaveToWorkspace();
+                }}
+              />
+            </div>
+            {codeBlocks[0] && (
+              <div className="space-y-1 min-w-0">
+                <label className="text-xs font-medium text-muted-foreground">内容预览</label>
+                <ScrollArea className="h-20 rounded-md border border-border bg-[hsl(var(--surface-2))]">
+                  <pre className="text-[11px] font-mono text-muted-foreground whitespace-pre-wrap break-all px-3 py-2 overflow-x-hidden">
+                    {codeBlocks[0].code.slice(0, 200)}{codeBlocks[0].code.length > 200 ? "\n…" : ""}
+                  </pre>
+                </ScrollArea>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" size="sm" onClick={() => setSaveWsOpen(false)}>取消</Button>
+            <Button size="sm" onClick={confirmSaveToWorkspace} disabled={savingWs || !saveWsFilename.trim()} className="gap-1">
+              <Save className="w-3.5 h-3.5" />
+              {savingWs ? "保存中..." : "保存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* {skillIntent && !skillMd && onRequestSkillFormat && (
         <button
           onClick={onRequestSkillFormat}
