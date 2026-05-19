@@ -140,6 +140,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     conv.newConversation();
   }, [currentWs]);
   const streamingAbortRef = useRef<AbortController | null>(null);
+  const deepResearchAbortRef = useRef<AbortController | null>(null);
   const abortedRef = useRef(false); // 标记用户是否已手动终止
   const [saveLabel, setSaveLabel] = useState("已保存");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -761,6 +762,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     abortedRef.current = true; // 标记已终止，阻止 onDone/onError/catch 重复写入
     streamingAbortRef.current?.abort();
     streamingAbortRef.current = null;
+    deepResearchAbortRef.current?.abort();
+    deepResearchAbortRef.current = null;
     // 保留已生成的内容为一条 assistant 消息（带"已终止"标记）
     const partial = streamingContent;
     const partialReasoning = streamingReasoning;
@@ -1256,7 +1259,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                       runDeepResearch(text, {
                         conv: { appendMessage: conv.appendMessage, updateMessage: conv.updateMessage },
                         setBusy: setAgentBusy,
-                        abortRef: { current: null },
+                        abortRef: deepResearchAbortRef,
                         session_id: conv.active?.hermesSessionId ?? conv.activeId,
                         user_id: getCurrentUser() ?? undefined,
                       });
