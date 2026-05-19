@@ -1,0 +1,246 @@
+"""Hermes system prompt 补丁 — 重写 _build_system_prompt：路径展示 + 精准文件注入"""
+import os
+import time
+import re
+from pathlib import Path
+import routers.hermes as hermes_module
+from routers.hermes import (
+    WORKSPACES_ROOT,
+    SKILLS_DIR,
+    BASE_DIR,
+    _list_workspace_tree,
+    _load_json,
+    _load_text,
+    _load_pdf_text,
+)
+
+# 从原 hermes.py 复制过来的辅助常量
+_TEXT_EXTS = {
+    "py", "js", "ts", "tsx", "jsx", "mjs", "cjs",
+    "html", "css", "scss", "sass", "less",
+    "json", "jsonc", "yaml", "yml", "toml", "xml",
+    "md", "rst", "txt", "log",
+    "sh", "bash", "zsh", "fish",
+    "sql", "graphql", "env",
+    "vue", "svelte",
+    "c", "cpp", "h", "hpp", "java", "kt", "go", "rs", "cs",
+    "rb", "php", "swift", "dart",
+    "gradle", "properties",
+    "dockerfile", "makefile", "cmake", "tf", "tflite",
+    "ipynb",
+}
+_SKIP_DIRS = {
+    "node_modules", "dist", "build", ".nuxt", ".next", ".output", "out",
+    "__pycache__", ".git", ".qoder", ".vscode", ".idea",
+    "fgyz", "cache", "coverage",
+}
+_SKIP_FILES = {
+    "package-lock.json", "yarn.lock", "bun.lock", "bun.lockb", "pnpm-lock.yaml",
+}
+_HASH_RE = re.compile(r"[-_][a-zA-Z0-9]{6,}\.(js|css)$")
+
+
+def _get_recent_files(ws_path: Path, doc_path: str = "") -> list:
+    """获取最近修改的 3 个文本文件路径（排除 docPath 和大文件）
+
+    返回 [{"path": "...", "mtime": float}, ...]
+    """
+    cutoff = time.time() - 7 * 24 * 3600  # 7 天内的文件
+    recent = []
+    doc_path_normalized = doc_path.replace("\\", "/").lstrip("./")
+
+    for f in ws_path.rglob("*"):
+        if not f.is_file():
+            continue
+        if f.name.startswith("."):
+            continue
+        if f.name in _SKIP_FILES or _HASH_RE.search(f.name):
+            continue
+        try:
+            rel = f.relative_to(ws_path)
+            for part in rel.parts:
+                if part in _SKIP_DIRS:
+                    break
+            else:
+                rel_str = str(rel).replace("\\", "/")
+                ext = f.suffix.lstrip(".").lower()
+                if ext not in _TEXT_EXTS:
+                    continue
+                if rel_str == doc_path_normalized:
+                    continue
+                mtime = f.stat().st_mtime
+                if mtime >= cutoff:
+                    recent.append({"path": rel_str, "mtime": mtime})
+        except ValueError:
+            continue
+
+    recent.sort(key=lambda x: x["mtime"], reverse=True)
+    return recent[:3]
+
+
+def _load_file_content(full_path: Path, max_chars: int = 3000) -> str:
+    """加载文件内容，截断过长文件"""
+    ext = full_path.suffix.lstrip(".").lower()
+    if ext == "pdf":
+        content = _load_pdf_text(full_path)
+    else:
+        content = _load_text(full_path)
+    if not content:
+        return "(文件内容为空或无法提取)"
+    if len(content) > max_chars:
+        content = content[:max_chars] + f"\n... (内容过长已截断，完整内容 {len(content)} 字符)"
+    return content
+
+
+def _format_mtime(mtime: float) -> str:
+    """将 mtime 转换为易读字符串"""
+    import datetime
+    try:
+        dt = datetime.datetime.fromtimestamp(mtime)
+        now = datetime.datetime.now()
+        delta = now - dt
+        if delta.days == 0:
+            return "今天"
+        elif delta.days == 1:
+            return "昨天"
+        elif delta.days < 7:
+            return f"{delta.days}天前"
+        else:
+            return dt.strftime("%m-%d")
+    except Exception:
+        return ""
+
+
+def _build_system_prompt(meta: dict) -> str:
+    """根据前端传来的元数据构建 system prompt（重写版）
+
+    变更：
+    - 工作区标题改为绝对路径
+    - 只注入 docPath + 最近修改的 3 个文件的内容
+    - 其余文件只给路径，不注入内容
+    """
+    parts = []
+    ws = meta.get("workspace")
+    doc_path = meta.get("docPath", "")
+    doc_path_norm = doc_path.replace("\\", "/").lstrip("./")
+
+    # ── 1. 工作区信息（路径）──────────────────────────────────────────────
+    if ws:
+        ws_abs = str(WORKSPACES_ROOT / ws).replace("\\", "/")
+        parts.append(f"## 当前工作区\n**路径：{ws_abs}**\n")
+        tree = _list_workspace_tree(ws)
+        if tree:
+            parts.append("### 文件列表")
+            for p in tree[:200]:
+                parts.append(f"- {p}")
+            if len(tree) > 200:
+                parts.append(f"- ... (共 {len(tree)} 个文件)")
+        parts.append("")
+
+        # ── 2. 精准文件内容注入 ────────────────────────────────────────
+        ws_path = WORKSPACES_ROOT / ws
+
+        # 收集需要注入内容的文件路径
+        priority_paths = []
+        if doc_path_norm:
+            priority_paths.append(doc_path_norm)
+
+        recent = _get_recent_files(ws_path, doc_path_norm)
+        for item in recent:
+            if item["path"] not in priority_paths:
+                priority_paths.append(item["path"])
+
+        # 标注来源
+        doc_label = "当前打开的文件" if doc_path_norm else None
+        recent_labels = {r["path"]: f"最近修改（{_format_mtime(r['mtime'])}）" for r in recent}
+
+        if priority_paths:
+            parts.append("### 文件内容（已注入）")
+            parts.append("以下文件的内容已完整注入，请直接引用：")
+            parts.append("")
+            for p in priority_paths:
+                label = doc_label if p == doc_path_norm and doc_label else recent_labels.get(p, "")
+                full = ws_path / p
+                content = _load_file_content(full) if full.exists() else "(文件不存在)"
+                parts.append(f"#### {p} {('— ' + label) if label else ''}")
+                parts.append("```")
+                parts.append(content)
+                parts.append("```")
+                parts.append("")
+        else:
+            parts.append("### 文件内容")
+            parts.append("（当前工作区没有可注入的文本文件）\n")
+
+    # ── 3. 可用 Skill 注入 ─────────────────────────────────────────────
+    skill_ids = meta.get("skills", [])
+    if skill_ids:
+        parts.append("## 可用 Skills")
+        parts.append("你可以根据用户意图自主调用以下 Skill：")
+        parts.append("")
+        for sid in skill_ids:
+            clean_id = sid.replace(".skill", "")
+            skill_dir = SKILLS_DIR / clean_id
+            if not skill_dir.exists():
+                continue
+            skill_meta = _load_json(skill_dir / "meta.json")
+            skill_md = _load_text(skill_dir / "SKILL.md")
+            name = skill_meta.get("name", clean_id)
+            trigger = skill_meta.get("trigger", "")
+            desc = skill_meta.get("description", "")
+            parts.append(f"### Skill：{name}")
+            if trigger:
+                parts.append(f"- 触发词：/{trigger}")
+            if desc:
+                parts.append(f"- 描述：{desc}")
+            if skill_md:
+                parts.append("- 指令：")
+                parts.append(skill_md)
+            parts.append("")
+
+    # ── 4. 可用 Tool 注入 ───────────────────────────────────────────────
+    tool_names = meta.get("tools", [])
+    if tool_names:
+        tools_json = _load_json(BASE_DIR / "tools.json")
+        parts.append("## 可用 Tools")
+        parts.append("你可以根据用户意图自主调用以下工具：")
+        parts.append("")
+        for tool_def in tools_json:
+            if tool_def.get("name") in tool_names and tool_def.get("enabled"):
+                name = tool_def["name"]
+                desc = tool_def.get("description", "")
+                instr = tool_def.get("instructions", "")
+                parts.append(f"### Tool：{name}")
+                if desc:
+                    parts.append(f"- 描述：{desc}")
+                if instr:
+                    parts.append(f"- 调用说明：{instr}")
+                parts.append("")
+
+    # ── 5. 路径约束 ────────────────────────────────────────────────────
+    if ws:
+        ws_root = str(WORKSPACES_ROOT / ws).replace("\\", "/")
+        data_root = str(BASE_DIR).replace("\\", "/")
+        injected = priority_paths if priority_paths else []
+        injected_str = "、".join(injected) if injected else "无"
+        parts.append(
+            f"## ⚠️ 路径与文件查询约束（严格遵守）\n"
+            f"- 工作区根目录是：{ws_root}\n"
+            f"- 已注入内容的文件：{injected_str}，回答这些问题时直接引用上方内容即可。\n"
+            f"- 其余文件只在上方「文件列表」中列出，回答前请先确认文件是否在已注入列表中。\n"
+            # f"- 禁止使用 read_file、search 等文件系统工具查找文件。\n"
+            f"- backend 数据总目录是：{data_root}\n"
+            f"- 禁止查询或操作 Hermes 自身运行目录、系统临时目录（如 /tmp）等。\n"
+            f"- 如果用户询问「有哪些文件」「工作目录在哪」等问题，只回答 {ws_root} 下的内容。\n"
+        )
+
+    if not parts:
+        return ""
+
+    prompt = "你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：\n\n"
+    prompt += "\n".join(parts)
+    prompt += "\n\n请根据以上信息，结合用户输入，自主判断是否需要调用 Skill 或 Tool。如果不需要，直接回答用户问题即可。"
+    return prompt
+
+
+def apply():
+    hermes_module._build_system_prompt = _build_system_prompt

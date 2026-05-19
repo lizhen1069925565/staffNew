@@ -61,6 +61,8 @@ export interface ChatMessage {
   attachments?: ChatAttachment[];
   /** 该消息引用的工作区文件路径（由 @ 引用或自动引用产生） */
   referencedDocs?: string[];
+  /** 深度研究状态(由 features/deep-research 注入) */
+  deepResearch?: import("@/features/deep-research").DeepResearchState;
   time: string;
 }
 

@@ -165,6 +165,17 @@ for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 HERMES_BASE = "http://127.0.0.1:8642"
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
 
+# ─── Deep Research 后端配置 ───
+DEEP_RESEARCH_BASE = os.environ.get(
+    "DEEP_RESEARCH_BASE", "http://localhost:8003"
+).rstrip("/")
+DEEP_RESEARCH_WORKSPACES_BASE = Path(
+    os.environ.get(
+        "DEEP_RESEARCH_WORKSPACES_BASE",
+        str(BASE_DIR / "workspaces"),
+    )
+)
+
 # ─── OnlyOffice Document Server 配置 ───
 def _get_host_ip():
     """获取本机 IP 用于 Docker 中的 OnlyOffice 回调"""

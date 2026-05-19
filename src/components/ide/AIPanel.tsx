@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, User, Save, FolderOpen } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, Telescope, User, Save, FolderOpen } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile, createSkill } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
@@ -7,6 +7,7 @@ import type { Skill } from "@/lib/agentConfig";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
+import { DeepResearchView } from "@/features/deep-research";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -168,6 +169,8 @@ interface Props {
   onReferencedDocsChange?: (docs: string[]) => void;
   /** 删除引用时回调，同步清理外部注入状态 */
   onRemoveExtraReference?: (path: string) => void;
+  /** 触发深度研究(features/deep-research 注入) */
+  onDeepResearch?: (text: string) => void;
   /** Skill 创建/修改后刷新列表 */
   onRefreshSkills?: () => void;
   /** 当前已有的 skill 列表（用于保存时去重判断） */
@@ -958,6 +961,22 @@ export function AIPanel(props: Props) {
                   {polishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
                   润色
                 </button>
+                {props.onDeepResearch && (
+                  <button
+                    title="对当前问题发起深度研究(独立流程,不发送普通问答)"
+                    onClick={() => {
+                      const text = input.trim();
+                      if (!text || busy) return;
+                      props.onDeepResearch?.(text);
+                      setInput("");
+                    }}
+                    disabled={!input.trim() || busy}
+                    className="h-7 px-2 rounded text-[11px] flex items-center gap-1 text-violet-600 hover:bg-[hsl(var(--surface-2))] disabled:opacity-40 disabled:hover:bg-transparent transition-colors"
+                  >
+                    <Telescope className="w-3.5 h-3.5" />
+                    深度研究
+                  </button>
+                )}
 
                 <div className="flex-1" />
                 {input.length > 0 && (
@@ -1304,6 +1323,10 @@ const ChatBubble = memo(({
               </button>
             )}
           </>
+        ) : msg.deepResearch ? (
+          <div className="w-full">
+            <DeepResearchView state={msg.deepResearch} />
+          </div>
         ) : (
           <div className="doc-prose !text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>

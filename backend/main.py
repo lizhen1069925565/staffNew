@@ -18,6 +18,7 @@ from routers import templates
 from routers import uploads
 from routers import wechat
 from routers import workspaces
+from modify_backend import deep_research
 from config import set_current_user_id
 
 
@@ -66,6 +67,7 @@ app.include_router(templates.router)
 app.include_router(uploads.router)
 app.include_router(wechat.router)
 app.include_router(workspaces.router)
+app.include_router(deep_research.router)
 
 
 @app.get("/api/health")
