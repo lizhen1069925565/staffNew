@@ -13,6 +13,7 @@ from routers.hermes import (
     _load_text,
     _load_pdf_text,
 )
+from config import get_current_user_id, get_user_skills_root
 
 # 从原 hermes.py 复制过来的辅助常量
 _TEXT_EXTS = {
@@ -179,7 +180,8 @@ def _build_system_prompt(meta: dict) -> str:
         parts.append("")
         for sid in skill_ids:
             clean_id = sid.replace(".skill", "")
-            skill_dir = SKILLS_DIR / clean_id
+            user_root = get_user_skills_root()
+            skill_dir = user_root / clean_id
             if not skill_dir.exists():
                 continue
             skill_meta = _load_json(skill_dir / "meta.json")

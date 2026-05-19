@@ -897,16 +897,17 @@ async def _ilink_send_message(text: str, context_token: str = None, to_user_id: 
 #  iLink Bot 长轮询 Background Task
 # ══════════════════════════════════════════════
 
-def _build_wechat_system_prompt() -> str:
+def _build_wechat_system_prompt(user_id: str = "") -> str:
     """为微信 inbound 消息构建包含 skills 的 system prompt
 
     微信消息通过 iLink 长轮询直达 Hermes，绕过了 hermes_chat 的 _inject_system_prompt，
-    因此需要在此单独扫描 SKILLS_DIR 并注入 skills 指令。
+    因此需要在此单独扫描用户 skills 目录并注入 skills 指令。
     """
     parts = []
     skill_count = 0
-    if SKILLS_DIR.exists():
-        skill_dirs = sorted([d for d in SKILLS_DIR.iterdir() if d.is_dir()])
+    user_root = get_user_skills_root(user_id) if user_id else get_user_skills_root()
+    if user_root.exists():
+        skill_dirs = sorted([d for d in user_root.iterdir() if d.is_dir()])
         skill_count = len(skill_dirs)
         if skill_dirs:
             parts.append("## 可用 Skills")
@@ -1028,13 +1029,14 @@ async def _ilink_poll_loop():
                     try:
                         print(f"[ilink poll #{_poll_iteration}] Calling Hermes AI...")
                         # ★ 构建包含 skills 的 system prompt（微信路径绕过 hermes_chat 注入）
-                        system_prompt = _build_wechat_system_prompt()
+                        system_prompt = _build_wechat_system_prompt(from_user)
                         messages = []
                         if system_prompt:
                             messages.append({"role": "system", "content": system_prompt})
                         # ★ 技能提醒：用户消息前插入简短提示，防止网关覆盖 system prompt
-                        if SKILLS_DIR.exists():
-                            skill_dirs = sorted([d for d in SKILLS_DIR.iterdir() if d.is_dir() and (d / "meta.json").exists()])
+                        user_skill_root = get_user_skills_root(from_user)
+                        if user_skill_root.exists():
+                            skill_dirs = sorted([d for d in user_skill_root.iterdir() if d.is_dir() and (d / "meta.json").exists()])
                             if skill_dirs:
                                 try:
                                     names = []

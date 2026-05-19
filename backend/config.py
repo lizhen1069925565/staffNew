@@ -157,17 +157,22 @@ def get_user_workspaces_root(user_id: str = "") -> Path:
     uid = user_id or get_current_user_id()
     return WORKSPACES_ROOT / uid
 
+def get_user_skills_root(user_id: str = "") -> Path:
+    """获取用户专属 skills 根目录"""
+    uid = user_id or get_current_user_id()
+    return SKILLS_DIR / uid
+
 for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
     d.mkdir(parents=True, exist_ok=True)
 # 注意：用户专属工作区目录在首次访问时按需创建（_get_ws_dir）
 
 # ─── Hermes Agent 配置 ───
-HERMES_BASE = "http://127.0.0.1:8642"
+HERMES_BASE = "http://localhost:8642"
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
 
 # ─── Deep Research 后端配置 ───
 DEEP_RESEARCH_BASE = os.environ.get(
-    "DEEP_RESEARCH_BASE", "http://localhost:8003"
+    "DEEP_RESEARCH_BASE", "http://192.168.10.132:8003"
 ).rstrip("/")
 DEEP_RESEARCH_WORKSPACES_BASE = Path(
     os.environ.get(

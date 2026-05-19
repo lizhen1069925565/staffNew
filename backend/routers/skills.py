@@ -21,7 +21,9 @@ router = APIRouter()
 # ══════════════════════════════════════════════
 
 def _skill_dir(skill_id: str) -> Path:
-    return SKILLS_DIR / skill_id
+    user_root = get_user_skills_root()
+    user_root.mkdir(parents=True, exist_ok=True)
+    return user_root / skill_id
 
 
 def _parse_skill_md(text: str) -> dict:
@@ -141,9 +143,12 @@ def _write_skill_files(sd: Path, body: dict, meta: dict):
 
 @router.get("/api/skills")
 async def list_skills():
-    """列出所有 skills"""
+    """列出当前用户的 skills"""
     skills = []
-    for d in SKILLS_DIR.iterdir():
+    user_root = get_user_skills_root()
+    if not user_root.exists():
+        return skills
+    for d in user_root.iterdir():
         if d.is_dir():
             meta = _read_skill_meta(d.name)
             if meta:
