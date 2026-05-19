@@ -373,6 +373,7 @@ async def hermes_chat(body: dict, request: Request):
     stream=false 时返回完整 JSON 响应
     stream=true 时返回 SSE 流式响应
     """
+    print(f'hermes_chat请求 body: {body}')
     # 确保有 model 字段
     if "model" not in body:
         body["model"] = "hermes-agent"
@@ -405,8 +406,8 @@ async def hermes_chat(body: dict, request: Request):
                         headers=headers,
                     ) as resp:
                         async for chunk in resp.aiter_bytes():
+                            # print(chunk)
                             yield chunk
-
             return StreamingResponse(
                 stream_generator(),
                 media_type="text/event-stream",

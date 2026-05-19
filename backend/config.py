@@ -24,7 +24,7 @@ for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 
 # ─── Hermes Agent 配置 ───
 HERMES_BASE = "http://127.0.0.1:8642"
-HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
+HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41")
 
 # ─── Deep Research 后端配置 ───
 DEEP_RESEARCH_BASE = os.environ.get(

@@ -227,7 +227,7 @@ def _build_system_prompt(meta: dict) -> str:
             f"- 工作区根目录是：{ws_root}\n"
             f"- 已注入内容的文件：{injected_str}，回答这些问题时直接引用上方内容即可。\n"
             f"- 其余文件只在上方「文件列表」中列出，回答前请先确认文件是否在已注入列表中。\n"
-            f"- 禁止使用 read_file、search 等文件系统工具查找文件。\n"
+            # f"- 禁止使用 read_file、search 等文件系统工具查找文件。\n"
             f"- backend 数据总目录是：{data_root}\n"
             f"- 禁止查询或操作 Hermes 自身运行目录、系统临时目录（如 /tmp）等。\n"
             f"- 如果用户询问「有哪些文件」「工作目录在哪」等问题，只回答 {ws_root} 下的内容。\n"

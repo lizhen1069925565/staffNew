@@ -353,6 +353,7 @@ export async function hermesChatStream(
   }
   if (options?.workspace) body.workspace = options.workspace;
   if (options?.doc_path) body.doc_path = options.doc_path;
+  console.log(`${API_BASE}/api/hermes/chat`,  'hermesChatStream请求 body: ', body, '请求api：  ${API_BASE}/api/hermes/chat');
   const res = await fetch(`${API_BASE}/api/hermes/chat`, withUserHeaders({
     method: "POST",
     headers: { "Content-Type": "application/json" },

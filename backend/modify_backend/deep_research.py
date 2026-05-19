@@ -31,6 +31,7 @@ async def deep_research_chat(request: Request, body: dict):
         }
     task_id 由后端自动生成（8位十六进制字符串），workspace 路径会自动拼接。
     """
+    print(f'请求深度研究报告 body: {body}')
     user_id = body.pop("user_id", None)
     session_id = body.pop("session_id", None)
     save_path = body.pop("save_path", None)
