@@ -167,18 +167,18 @@ for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 # 注意：用户专属工作区目录在首次访问时按需创建（_get_ws_dir）
 
 # ─── Hermes Agent 配置 ───
-HERMES_BASE = "http://localhost:8642"
-HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "hermes-local-key")
+HERMES_BASE = "http://192.168.10.132:8642"
+HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41")
 
 # ─── Deep Research 后端配置 ───
 DEEP_RESEARCH_BASE = os.environ.get(
-    "DEEP_RESEARCH_BASE", "http://192.168.10.132:8003"
+"DEEP_RESEARCH_BASE", "http://192.168.10.132:8003"
 ).rstrip("/")
 DEEP_RESEARCH_WORKSPACES_BASE = Path(
-    os.environ.get(
-        "DEEP_RESEARCH_WORKSPACES_BASE",
-        str(BASE_DIR / "workspaces"),
-    )
+os.environ.get(
+"DEEP_RESEARCH_WORKSPACES_BASE",
+str(BASE_DIR / "workspaces"),
+)
 )
 
 # ─── OnlyOffice Document Server 配置 ───

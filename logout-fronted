@@ -2,75 +2,11 @@
 > vite_react_shadcn_ts@0.0.0 dev
 > vite
 
+Port 8080 is in use, trying another one...
+Port 8081 is in use, trying another one...
 
-  VITE v5.4.21  ready in 464 ms
+  VITE v5.4.21  ready in 3227 ms
 
-  ➜  Local:   http://localhost:8080/
-  ➜  Network: http://172.23.250.141:8080/
-  ➜  Network: http://172.17.0.1:8080/
-7:06:14 AM [vite] http proxy error: /api/hermes/dashboard/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:06:14 AM [vite] http proxy error: /api/hermes/health
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:06:14 AM [vite] http proxy error: /api/wechat/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:06:14 AM [vite] http proxy error: /api/quests
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:30 AM [vite] http proxy error: /api/quests
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:33 AM [vite] http proxy error: /api/hermes/dashboard/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:33 AM [vite] http proxy error: /api/wechat/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:33 AM [vite] http proxy error: /api/hermes/health
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:40 AM [vite] http proxy error: /api/quests
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:51 AM [vite] http proxy error: /api/hermes/dashboard/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:51 AM [vite] http proxy error: /api/wechat/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:51 AM [vite] http proxy error: /api/quests
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:13:51 AM [vite] http proxy error: /api/hermes/health
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:03 AM [vite] http proxy error: /api/quests
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:03 AM [vite] http proxy error: /api/hermes/dashboard/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:03 AM [vite] http proxy error: /api/hermes/health
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:03 AM [vite] http proxy error: /api/wechat/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:12 AM [vite] http proxy error: /api/quests
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:19 AM [vite] http proxy error: /api/hermes/dashboard/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:19 AM [vite] http proxy error: /api/hermes/health
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:19 AM [vite] http proxy error: /api/wechat/sessions
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
-7:14:19 AM [vite] http proxy error: /api/quests
-Error: connect ECONNREFUSED 127.0.0.1:8000
-    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
+  ➜  Local:   http://localhost:8082/
+  ➜  Network: http://192.168.10.119:8082/
+  ➜  Network: http://172.17.0.1:8082/
