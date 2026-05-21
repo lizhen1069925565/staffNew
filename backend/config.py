@@ -145,7 +145,9 @@ print(f"[config] HERMES_AGENT_VENV = {HERMES_AGENT_VENV}")
 print(f"[config] HERMES_PYTHON = {HERMES_PYTHON}")
 
 # ─── 路径常量 ───
-BASE_DIR = Path(__file__).parent / "data"
+# DATA_DIR 可配置数据根目录，默认 backend/data（兼容旧部署）
+DATA_DIR = Path(os.environ.get("DATA_DIR", str(Path(__file__).parent / "data")))
+BASE_DIR = DATA_DIR
 UPLOADS_DIR = BASE_DIR / "uploads"
 TEMPLATES_DIR = BASE_DIR / "templates"
 WORKSPACES_ROOT = BASE_DIR / "workspaces"
@@ -168,6 +170,8 @@ for d in (UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 # ─── Hermes Agent 配置 ───
 HERMES_BASE = "http://192.168.10.132:8642"
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41")
+# Hermes 可访问的 skills 根路径（宿主机路径，默认跟随 DATA_DIR）
+HERMES_SKILLS_BASE = os.environ.get("HERMES_SKILLS_BASE", str(WORKSPACES_ROOT))
 
 # ─── Deep Research 后端配置 ───
 DEEP_RESEARCH_BASE = os.environ.get(

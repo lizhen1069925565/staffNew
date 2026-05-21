@@ -565,3 +565,243 @@ Error: connect ECONNREFUSED 127.0.0.1:8600
 6:04:04 PM [vite] hmr update /src/components/ide/AgentConfigDrawer.tsx, /src/index.css
 6:04:05 PM [vite] hmr update /src/components/ide/AIPanel.tsx, /src/index.css
 6:06:15 PM [vite] hmr update /src/pages/Index.tsx, /src/index.css
+10:15:49 AM [vite] vite.config.ts changed, restarting server...
+10:15:49 AM [vite] server restarted.
+10:24:19 AM [vite] hmr update /src/index.css, /src/App.tsx, /src/pages/Login.tsx, /src/pages/Index.tsx, /src/components/ide/SearchPanel.tsx, /src/components/ide/TemplateList.tsx, /src/components/ide/DocTree.tsx, /src/components/ide/WechatPanel.tsx, /src/components/ide/AgentConfigDrawer.tsx, /src/components/ide/SkillEditor.tsx, /src/components/ide/SkillImportDialog.tsx, /src/components/ide/ChannelsSection.tsx, /src/components/ide/OnlyOfficeEditor.tsx, /src/components/ide/AIPanel.tsx
+10:24:52 AM [vite] hmr update /src/pages/Index.tsx, /src/index.css
+10:25:16 AM [vite] hmr update /src/pages/Index.tsx, /src/index.css
+10:26:19 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:19 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:19 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:19 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:19 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:19 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:34 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:34 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:34 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:34 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:34 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:26:34 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:30:48 AM [vite] hmr update /src/index.css, /src/App.tsx, /src/pages/Login.tsx, /src/pages/Index.tsx, /src/components/ide/SearchPanel.tsx, /src/components/ide/TemplateList.tsx, /src/components/ide/DocTree.tsx, /src/components/ide/WechatPanel.tsx, /src/components/ide/AgentConfigDrawer.tsx, /src/components/ide/SkillEditor.tsx, /src/components/ide/SkillImportDialog.tsx, /src/components/ide/ChannelsSection.tsx, /src/components/ide/OnlyOfficeEditor.tsx, /src/components/ide/AIPanel.tsx
+10:30:48 AM [vite] hmr update /src/pages/Index.tsx, /src/index.css
+10:33:12 AM [vite] hmr update /src/pages/Index.tsx, /src/index.css
+10:33:18 AM [vite] hmr update /src/pages/Index.tsx, /src/index.css
+10:34:10 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:11 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:19 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:19 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:19 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:19 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:21 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:21 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:21 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:27 AM [vite] http proxy error: /api/hermes/chat
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:29 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:34 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:34 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:34 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:36 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:36 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:36 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:40 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:49 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:49 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:49 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:50 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:34:59 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:35:02 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:35:02 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:35:02 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:35:02 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:35:04 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:35:04 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:35:05 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:35:09 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+10:59:55 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:00 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:00 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:00 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:05 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:15 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:15 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:15 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:15 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:25 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:30 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:30 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:30 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:35 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:45 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:45 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:45 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:45 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:00:55 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:00 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:00 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:00 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:03 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:03 AM [vite] http proxy error: /api/wechat/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:03 AM [vite] http proxy error: /api/hermes/sync-skills-config
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:03 AM [vite] http proxy error: /api/hermes/dashboard/sessions
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:03 AM [vite] http proxy error: /api/templates
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:03 AM [vite] http proxy error: /api/skills?ws=newwork
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:04 AM [vite] http proxy error: /api/workspaces
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:04 AM [vite] http proxy error: /api/hermes/health
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:04 AM [vite] http proxy error: /api/workspace/tree?ws=newwork
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:07 AM [vite] http proxy error: /api/hermes/chat
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:09 AM [vite] http proxy error: /api/skills?ws=main
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)
+11:01:13 AM [vite] http proxy error: /api/quests
+Error: connect ECONNREFUSED 127.0.0.1:8600
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1549:16)

@@ -1337,8 +1337,8 @@ async def sync_skills_config_to_hermes(user_id: str, ws: str) -> dict:
     将容器内路径 /data/workspaces/<user>/<ws>/skills 上传到 Hermes
     的 skills config（env_value / yaml_value / external_dir_value）。
     """
-    # Hermes 预期路径格式：/data/workspaces/<user>/<ws>/skills
-    skills_path = f"/data/workspaces/{user_id}/{ws}/skills"
+    # Hermes 可访问的宿主机路径（由 HERMES_SKILLS_BASE 环境变量控制）
+    skills_path = f"{HERMES_SKILLS_BASE}/{user_id}/{ws}/skills"
     print(f"[hermes] sync_skills_config: user={user_id}, ws={ws}, path={skills_path}")
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:

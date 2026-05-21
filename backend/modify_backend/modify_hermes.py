@@ -13,7 +13,7 @@ from routers.hermes import (
     _load_text,
     _load_pdf_text,
 )
-from config import get_current_user_id, get_user_skills_root
+from config import get_current_user_id, get_user_skills_root, DEFAULT_WS
 
 # 从原 hermes.py 复制过来的辅助常量
 _TEXT_EXTS = {
