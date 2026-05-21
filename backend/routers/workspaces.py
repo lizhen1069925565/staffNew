@@ -31,6 +31,17 @@ def _get_ws_dir(ws: str) -> Path:
     return ws_dir
 
 
+def _resolve_file_path(path: str, ws: str) -> Path:
+    """解析文件路径（skills 现在是 workspace 内的普通子文件夹）"""
+    user_root = get_user_workspaces_root()
+    ws_dir = user_root / ws
+    try:
+        ws_dir.resolve().relative_to(user_root.resolve())
+    except ValueError:
+        raise HTTPException(403, "工作区名称非法")
+    return ws_dir / path
+
+
 # ─── 工作区管理 ───
 
 @router.get("/api/workspaces")
@@ -153,11 +164,11 @@ async def create_workspace_file(body: dict):
     ws = body.get("ws", DEFAULT_WS)
     if not path:
         raise HTTPException(400, "缺少文件路径")
-    ws_dir = _get_ws_dir(ws)
-    p = ws_dir / path
+    p = _resolve_file_path(path, ws)
     # 安全检查
+    user_root = get_user_workspaces_root()
     try:
-        p.resolve().relative_to(ws_dir.resolve())
+        p.resolve().relative_to(user_root.resolve())
     except ValueError:
         raise HTTPException(403, "路径越界")
     if p.exists():
@@ -166,17 +177,19 @@ async def create_workspace_file(body: dict):
     p.write_text("", encoding="utf-8")
     ext = p.suffix.lstrip(".").lower()
     emoji = EMOJI_MAP.get(ext, "📄")
-    rel_path = str(p.relative_to(ws_dir)).replace("\\", "/")
+    is_skill = p.name.endswith(".skill.md")
+    # ★ 路径相对于工作区目录，兼容 _resolve_file_path
+    rel_path = str(p.relative_to(_get_ws_dir(ws))).replace("\\", "/")
     is_md = ext in ("md", "markdown")
     node = {
         "id": f"ws-{rel_path}",
         "name": p.name,
         "type": "doc",
-        "emoji": emoji,
+        "emoji": "🔧" if is_skill else emoji,
         "status": "saved",
         "content": "",
         "kind": "markdown" if is_md else "file",
-        "tags": [],
+        "tags": ["skill"] if is_skill else [],
         "updatedAt": "刚刚",
         "workspacePath": rel_path,
     }
@@ -192,16 +205,16 @@ async def create_workspace_folder(body: dict):
     ws = body.get("ws", DEFAULT_WS)
     if not path:
         raise HTTPException(400, "缺少文件夹路径")
-    ws_dir = _get_ws_dir(ws)
-    p = ws_dir / path
+    p = _resolve_file_path(path, ws)
+    user_root = get_user_workspaces_root()
     try:
-        p.resolve().relative_to(ws_dir.resolve())
+        p.resolve().relative_to(user_root.resolve())
     except ValueError:
         raise HTTPException(403, "路径越界")
     if p.exists():
         raise HTTPException(409, f"文件夹已存在: {path}")
     p.mkdir(parents=True, exist_ok=True)
-    rel_path = str(p.relative_to(ws_dir)).replace("\\", "/")
+    rel_path = str(p.relative_to(_get_ws_dir(ws))).replace("\\", "/")
     return {
         "id": f"ws-{rel_path}",
         "name": p.name,
@@ -503,11 +516,10 @@ async def read_workspace_file(path: str = "", ws: str = DEFAULT_WS):
     """读取工作区文件内容"""
     if not path:
         raise HTTPException(400, "缺少文件路径")
-    ws_dir = _get_ws_dir(ws)
-    p = ws_dir / path
-    # 安全检查：不允许路径穿越
+    p = _resolve_file_path(path, ws)
+    user_root = get_user_workspaces_root()
     try:
-        p.resolve().relative_to(ws_dir.resolve())
+        p.resolve().relative_to(user_root.resolve())
     except ValueError:
         raise HTTPException(403, "路径越界")
     if not p.exists() or not p.is_file():
@@ -531,14 +543,14 @@ async def save_workspace_file(body: dict):
     ws = body.get("ws", DEFAULT_WS)
     if not path:
         raise HTTPException(400, "缺少文件路径")
-    ws_dir = _get_ws_dir(ws)
-    p = ws_dir / path
+    p = _resolve_file_path(path, ws)
     try:
-        p.resolve().relative_to(ws_dir.resolve())
+        p.resolve().relative_to(get_user_workspaces_root().resolve())
     except ValueError:
         raise HTTPException(403, "路径越界")
+    # ★ 文件不存在时自动创建父目录和文件
     if not p.exists():
-        raise HTTPException(404, f"文件不存在: {path}")
+        p.parent.mkdir(parents=True, exist_ok=True)
     try:
         p.write_text(content, encoding="utf-8")
         return {"ok": True}
@@ -554,10 +566,10 @@ async def rename_workspace_item(body: dict):
     ws = body.get("ws", DEFAULT_WS)
     if not old_path or not new_name:
         raise HTTPException(400, "缺少路径或新名称")
-    ws_dir = _get_ws_dir(ws)
-    p = ws_dir / old_path
+    p = _resolve_file_path(old_path, ws)
+    user_root = get_user_workspaces_root()
     try:
-        p.resolve().relative_to(ws_dir.resolve())
+        p.resolve().relative_to(user_root.resolve())
     except ValueError:
         raise HTTPException(403, "路径越界")
     if not p.exists():
@@ -567,7 +579,7 @@ async def rename_workspace_item(body: dict):
         raise HTTPException(409, f"名称已存在: {new_name}")
     try:
         p.rename(new_p)
-        new_rel = str(new_p.relative_to(ws_dir)).replace("\\", "/")
+        new_rel = str(new_p.relative_to(user_root)).replace("\\", "/")
         return {"ok": True, "newPath": new_rel}
     except Exception as e:
         raise HTTPException(500, f"重命名失败: {e}")
@@ -580,11 +592,9 @@ async def delete_workspace_item(body: dict):
     ws = body.get("ws", DEFAULT_WS)
     if not path:
         raise HTTPException(400, "缺少路径")
-    ws_dir = _get_ws_dir(ws)
-    p = ws_dir / path
-    # 安全检查：不允许路径穿越
+    p = _resolve_file_path(path, ws)
     try:
-        p.resolve().relative_to(ws_dir.resolve())
+        p.resolve().relative_to(get_user_workspaces_root().resolve())
     except ValueError:
         raise HTTPException(403, "路径越界")
     if not p.exists():
@@ -609,10 +619,16 @@ async def clear_workspace(ws: str = DEFAULT_WS):
     return {"ok": True}
 
 
-def _workspace_to_tree(dir_path: Path, ws: str = DEFAULT_WS, max_depth: int = 5) -> list:
-    """将工作区目录转为 DocNode 树"""
+def _workspace_to_tree(dir_path: Path, ws: str = DEFAULT_WS, max_depth: int = 5,
+                       base_dir: Path = None, path_prefix: str = "") -> list:
+    """将工作区目录转为 DocNode 树
+    base_dir: 用于计算相对路径的基准目录（默认取 ws 工作区目录）
+    path_prefix: 拼接在 rel_path 前面的路径前缀（用于 skills/ 等跨目录情况）
+    """
     if max_depth <= 0:
         return []
+    if base_dir is None:
+        base_dir = _get_ws_dir(ws)
     nodes = []
     try:
         items = sorted(dir_path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
@@ -623,27 +639,32 @@ def _workspace_to_tree(dir_path: Path, ws: str = DEFAULT_WS, max_depth: int = 5)
         if item.name.startswith("."):
             continue
 
-        # 相对于工作区根目录的路径
-        ws_dir = _get_ws_dir(ws)
-        rel_path = str(item.relative_to(ws_dir)).replace("\\", "/")
+        # 相对于 base_dir 的路径
+        rel_path = str(item.relative_to(base_dir)).replace("\\", "/")
+        # 拼上前缀得到完整虚拟路径
+        full_path = f"{path_prefix}/{rel_path}" if path_prefix else rel_path
 
         if item.is_dir():
-            children = _workspace_to_tree(item, ws, max_depth - 1)
+            children = _workspace_to_tree(item, ws, max_depth - 1, base_dir=base_dir, path_prefix=path_prefix)
+            # ★ skills/ 文件夹加特殊标识
+            is_skills = item.name == "skills"
             node = {
-                "id": f"ws-{rel_path}",
+                "id": f"ws-{full_path}",
                 "name": item.name,
                 "type": "folder",
-                "emoji": "📁",
+                "emoji": "🔧" if is_skills else "📁",
                 "children": children,
-                "tags": [],
+                "tags": ["skills"] if is_skills else [],
                 "updatedAt": datetime.datetime.fromtimestamp(item.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
-                "workspacePath": rel_path,
+                "workspacePath": full_path,
             }
             nodes.append(node)
         elif item.is_file():
             ext = item.suffix.lstrip(".").lower()
             file_kind = FILE_KIND_MAP.get(ext)
             emoji = EMOJI_MAP.get(ext, "📄")
+            # ★ .skill.md 文件识别为 Skill
+            is_skill = item.name.endswith(".skill.md")
 
             content = None
             if ext in TEXT_EXTS:
@@ -653,14 +674,14 @@ def _workspace_to_tree(dir_path: Path, ws: str = DEFAULT_WS, max_depth: int = 5)
                     content = None
 
             node = {
-                "id": f"ws-{rel_path}",
+                "id": f"ws-{full_path}",
                 "name": item.name,
                 "type": "doc",
-                "emoji": emoji,
+                "emoji": "🔧" if is_skill else emoji,
                 "status": "saved",
-                "tags": [],
+                "tags": ["skill"] if is_skill else [],
                 "updatedAt": datetime.datetime.fromtimestamp(item.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
-                "workspacePath": rel_path,
+                "workspacePath": full_path,
             }
             if content is not None:
                 node["content"] = content
@@ -672,11 +693,11 @@ def _workspace_to_tree(dir_path: Path, ws: str = DEFAULT_WS, max_depth: int = 5)
             elif file_kind:
                 node["kind"] = "file"
                 node["fileKind"] = file_kind
-                node["dataUrl"] = f"/api/workspace/file?path={url_quote(rel_path, safe='')}&ws={url_quote(ws, safe='')}"
+                node["dataUrl"] = f"/api/workspace/file?path={url_quote(full_path, safe='')}&ws={url_quote(ws, safe='')}"
             else:
                 node["kind"] = "file"
                 node["fileKind"] = "file"
-                node["dataUrl"] = f"/api/workspace/file?path={url_quote(rel_path, safe='')}&ws={url_quote(ws, safe='')}"
+                node["dataUrl"] = f"/api/workspace/file?path={url_quote(full_path, safe='')}&ws={url_quote(ws, safe='')}"
             nodes.append(node)
     return nodes
 

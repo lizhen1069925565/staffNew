@@ -66,8 +66,14 @@ function hermesMessageToChatMessage(m: HermesSessionMessage): ChatMessage {
   if (content && content.trim().startsWith("{")) {
     try {
       const obj = JSON.parse(content);
+      // ★ hermes.tool.process / 命令扫描结果 → 保留原始 JSON + tool 角色
+      if ((obj.tool && obj.emoji && obj.toolCallId && obj.status) ||
+          (obj.command && obj.pattern_key !== undefined && obj.description && obj.request_id)) {
+        role = "tool";
+        // 保持原始 JSON 内容不变
+      }
       // 如果是 memory/profile 类型的结构化数据，格式化显示
-      if (obj.success !== undefined || obj.entries || obj.message || obj.target) {
+      else if (obj.success !== undefined || obj.entries || obj.message || obj.target) {
         role = "thinking";
         const parts: string[] = [];
         if (obj.message) parts.push(obj.message);

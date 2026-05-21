@@ -4,6 +4,8 @@
  * 开发环境下 Vite devServer proxy 负责转发
  */
 
+import { tapHermesSSE } from "@/features/hermes-approval/sseTap";
+
 const API_BASE = "";
 
 /** 获取当前登录用户名 */
@@ -107,30 +109,30 @@ export interface Skill {
   source?: { kind: string; ref?: string };
 }
 
-export async function fetchSkills(): Promise<Skill[]> {
-  return request<Skill[]>("/api/skills");
+export async function fetchSkills(ws: string = "default"): Promise<Skill[]> {
+  return request<Skill[]>(`/api/skills?ws=${encodeURIComponent(ws)}`);
 }
 
-export async function fetchSkill(skillId: string): Promise<Skill> {
-  return request<Skill>(`/api/skills/${skillId}`);
+export async function fetchSkill(skillId: string, ws: string = "default"): Promise<Skill> {
+  return request<Skill>(`/api/skills/${skillId}?ws=${encodeURIComponent(ws)}`);
 }
 
-export async function createSkill(data: Partial<Skill> & { name: string }): Promise<Skill> {
-  return request<Skill>("/api/skills", {
+export async function createSkill(data: Partial<Skill> & { name: string }, ws: string = "default"): Promise<Skill> {
+  return request<Skill>(`/api/skills?ws=${encodeURIComponent(ws)}`, {
     method: "POST",
     body: JSON.stringify(data),
   });
 }
 
-export async function updateSkill(skillId: string, body: Partial<Skill>): Promise<Skill> {
-  return request<Skill>(`/api/skills/${skillId}`, {
+export async function updateSkill(skillId: string, body: Partial<Skill>, ws: string = "default"): Promise<Skill> {
+  return request<Skill>(`/api/skills/${skillId}?ws=${encodeURIComponent(ws)}`, {
     method: "PUT",
     body: JSON.stringify(body),
   });
 }
 
-export async function deleteSkill(skillId: string): Promise<{ ok: boolean }> {
-  return request(`/api/skills/${skillId}`, { method: "DELETE" });
+export async function deleteSkill(skillId: string, ws: string = "default"): Promise<{ ok: boolean }> {
+  return request(`/api/skills/${skillId}?ws=${encodeURIComponent(ws)}`, { method: "DELETE" });
 }
 
 export async function uploadSkillZip(file: File): Promise<Skill> {
@@ -346,6 +348,7 @@ export async function hermesChatStream(
     workspace?: string;
     doc_path?: string;
     onReasoning?: (text: string) => void;
+    onToolProcess?: (json: string) => void;
   },
 ): Promise<void> {
   const body: Record<string, unknown> = {
@@ -408,6 +411,7 @@ export async function hermesChatStream(
       const lines = buffer.split("\n");
       buffer = lines.pop() ?? ""; // 保留未完成的行
       for (const line of lines) {
+        tapHermesSSE(line); // ★ 嗅探 hermes.approval.request 事件
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith(":")) continue; // 空行或注释
         if (trimmed === "data: [DONE]") {
@@ -419,8 +423,19 @@ export async function hermesChatStream(
           return;
         }
         if (trimmed.startsWith("data: ")) {
+          const raw = trimmed.slice(6);
           try {
-            const chunk: HermesStreamChunk = JSON.parse(trimmed.slice(6));
+            // ★ 检测 hermes.tool.process / 命令结果 JSON
+            if (options?.onToolProcess && raw.trim().startsWith("{")) {
+              const obj = JSON.parse(raw);
+              if ((obj.tool && obj.emoji && obj.toolCallId && obj.status) ||
+                  (obj.command && obj.pattern_key !== undefined && obj.description && obj.request_id)) {
+                options.onToolProcess(raw);
+                continue;
+              }
+            }
+
+            const chunk: HermesStreamChunk = JSON.parse(raw);
             const delta = chunk.choices?.[0]?.delta;
             if (!delta) continue;
 

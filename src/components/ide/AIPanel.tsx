@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, Telescope, User, Save, FolderOpen } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, Telescope, User, Save, FolderOpen, Wrench, CheckCircle2, XCircle, Clock, Shield, AlertTriangle } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile, createSkill } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
@@ -1113,6 +1113,216 @@ function ContextChip({ label }: { label: string }) {
   );
 }
 
+/* ─── Tool Process 状态展示 ─── */
+
+interface ToolProcessData {
+  tool: string;
+  emoji: string;
+  label: string;
+  toolCallId: string;
+  status: string;
+}
+
+/** 尝试从消息内容中解析 hermes.tool.process JSON */
+function parseToolProcess(content: string): ToolProcessData | null {
+  try {
+    const trimmed = content.trim();
+    if (!trimmed.startsWith("{")) return null;
+    const obj = JSON.parse(trimmed);
+    if (obj.tool && obj.emoji && obj.label && obj.toolCallId && obj.status) {
+      return obj as ToolProcessData;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** 解析 Unicode 转义 emoji（如 \ud83d\udcdd → 📝） */
+function decodeEmoji(raw: string): string {
+  try {
+    return JSON.parse(`"${raw}"`);
+  } catch {
+    return raw;
+  }
+}
+
+/** 工具调用状态卡片 */
+function ToolProcessCard({ data }: { data: ToolProcessData }) {
+  const emoji = decodeEmoji(data.emoji);
+  const isRunning = data.status === "running";
+  const isDone = data.status === "completed" || data.status === "success" || data.status === "done";
+  const isError = data.status === "error" || data.status === "failed";
+
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs transition-colors",
+        isRunning && "border-ai/20 bg-ai/5",
+        isDone && "border-green-500/20 bg-green-500/5",
+        isError && "border-red-500/20 bg-red-500/5",
+        !isRunning && !isDone && !isError && "border-border bg-[hsl(var(--surface-2))]"
+      )}
+    >
+      {/* 工具图标 */}
+      <div
+        className={cn(
+          "w-7 h-7 rounded-md grid place-items-center shrink-0",
+          isRunning && "bg-ai/15",
+          isDone && "bg-green-500/15",
+          isError && "bg-red-500/15",
+          !isRunning && !isDone && !isError && "bg-muted"
+        )}
+      >
+        <Wrench
+          className={cn(
+            "w-3.5 h-3.5",
+            isRunning && "text-ai animate-pulse",
+            isDone && "text-green-500",
+            isError && "text-red-500",
+            !isRunning && !isDone && !isError && "text-muted-foreground"
+          )}
+        />
+      </div>
+
+      {/* 信息区 */}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className="text-[13px] leading-none">{emoji}</span>
+          <span className="font-medium text-foreground truncate">{data.label}</span>
+        </div>
+        <div className="flex items-center gap-1.5 mt-0.5">
+          <span className="text-[10px] text-muted-foreground">{data.tool}</span>
+          {data.toolCallId && (
+            <>
+              <span className="text-[10px] text-subtle">·</span>
+              <span className="text-[10px] text-subtle font-mono truncate max-w-[120px]">
+                {data.toolCallId.replace("call_", "#")}
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* 状态指示 */}
+      <div className="shrink-0 flex items-center gap-1">
+        {isRunning && (
+          <>
+            <Loader2 className="w-3.5 h-3.5 text-ai animate-spin" />
+            <span className="text-[10px] text-ai font-medium">执行中</span>
+          </>
+        )}
+        {isDone && (
+          <>
+            <CheckCircle2 className="w-3.5 h-3.5 text-green-500" />
+            <span className="text-[10px] text-green-500 font-medium">完成</span>
+          </>
+        )}
+        {isError && (
+          <>
+            <XCircle className="w-3.5 h-3.5 text-red-500" />
+            <span className="text-[10px] text-red-500 font-medium">失败</span>
+          </>
+        )}
+        {!isRunning && !isDone && !isError && (
+          <>
+            <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+            <span className="text-[10px] text-muted-foreground font-medium">
+              {data.status}
+            </span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ─── 命令/安全扫描结果展示 ─── */
+
+interface CommandResultData {
+  command: string;
+  pattern_key: string;
+  pattern_keys: string[];
+  description: string;
+  request_id: string;
+}
+
+function parseCommandResult(content: string): CommandResultData | null {
+  try {
+    const trimmed = content.trim();
+    if (!trimmed.startsWith("{")) return null;
+    const obj = JSON.parse(trimmed);
+    if (obj.command && obj.pattern_key !== undefined && obj.description && obj.request_id) {
+      return obj as CommandResultData;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function CommandResultCard({ data }: { data: CommandResultData }) {
+  const isSecurity = data.description.toLowerCase().includes("security") ||
+    data.pattern_key.toLowerCase().includes("security") ||
+    data.pattern_keys.some(k => k.toLowerCase().includes("security"));
+  const isUnknown = data.pattern_key.endsWith(":unknown") || data.pattern_key === "unknown";
+
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-2.5 px-3 py-2.5 rounded-lg border text-xs transition-colors",
+        isSecurity && "border-amber-500/30 bg-amber-500/5",
+        !isSecurity && "border-border bg-[hsl(var(--surface-2))]"
+      )}
+    >
+      {/* 图标 */}
+      <div
+        className={cn(
+          "w-7 h-7 rounded-md grid place-items-center shrink-0 mt-0.5",
+          isSecurity && "bg-amber-500/15",
+          !isSecurity && "bg-muted"
+        )}
+      >
+        {isSecurity ? (
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+        ) : (
+          <TerminalIcon className="w-3.5 h-3.5 text-muted-foreground" />
+        )}
+      </div>
+
+      {/* 信息区 */}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-1.5">
+          <code className="text-[12px] font-mono font-semibold text-foreground bg-muted px-1.5 py-px rounded">
+            {data.command}
+          </code>
+          <span className="text-[10px] text-subtle">·</span>
+          <span className="text-[10px] text-muted-foreground truncate">{data.description}</span>
+        </div>
+        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+          {data.pattern_keys.map((key, i) => (
+            <span
+              key={i}
+              className={cn(
+                "text-[10px] px-1.5 py-0.5 rounded font-mono",
+                key.endsWith(":unknown") && "bg-red-500/10 text-red-500",
+                !key.endsWith(":unknown") && "bg-muted text-muted-foreground"
+              )}
+            >
+              {key}
+            </span>
+          ))}
+          {data.request_id && (
+            <span className="text-[9px] text-subtle font-mono ml-auto">
+              {data.request_id.replace("api-", "#")}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ─── 消息气泡 ─── */
 const ChatBubble = memo(({
   msg,
@@ -1152,6 +1362,8 @@ const ChatBubble = memo(({
   const [savedWs, setSavedWs] = useState(false);
   const [saveWsOpen, setSaveWsOpen] = useState(false);
   const [saveWsFilename, setSaveWsFilename] = useState("");
+  const [saveWsBlockIdx, setSaveWsBlockIdx] = useState(0); // ★ 当前要保存的代码块索引
+  const [saveWsType, setSaveWsType] = useState<"code" | "markdown">("code"); // ★ 保存类型
   const skillMd = !isUser ? extractSkillMd(msg.content) : null;
   const skillIntent = !isUser ? detectSkillIntent(msg.content) : false;
 
@@ -1159,22 +1371,36 @@ const ChatBubble = memo(({
   const codeBlocks = !isUser ? extractCodeBlocks(msg.content) : [];
   const hasCodeBlock = codeBlocks.length > 0;
 
-  const handleSaveToWorkspace = async () => {
-    const block = codeBlocks[0];
+  const handleSaveToWorkspace = (blockIdx: number) => {
+    const block = codeBlocks[blockIdx];
     if (!block || !onSaveToWorkspace) return;
+    setSaveWsBlockIdx(blockIdx);
+    setSaveWsType("code");
     const ext = block.language || "txt";
     setSaveWsFilename(`generated.${ext}`);
     setSaveWsOpen(true);
   };
 
+  const handleSaveMarkdownToWorkspace = () => {
+    if (!onSaveToWorkspace || !msg.content) return;
+    setSaveWsType("markdown");
+    setSaveWsFilename("response.md");
+    setSaveWsOpen(true);
+  };
+
   const confirmSaveToWorkspace = async () => {
-    const block = codeBlocks[0];
-    if (!block || !onSaveToWorkspace || !saveWsFilename.trim()) return;
+    if (!onSaveToWorkspace || !saveWsFilename.trim()) return;
     setSavingWs(true);
     try {
-      await onSaveToWorkspace(saveWsFilename.trim(), block.code);
+      if (saveWsType === "markdown") {
+        await onSaveToWorkspace(saveWsFilename.trim(), msg.content);
+      } else {
+        const block = codeBlocks[saveWsBlockIdx];
+        if (block) await onSaveToWorkspace(saveWsFilename.trim(), block.code);
+      }
       setSavedWs(true);
       setSaveWsOpen(false);
+      toast({ title: `已保存「${saveWsFilename.trim()}」到工作区` });
     } catch (e) {
       toast({ title: "保存失败", description: String(e), variant: "destructive" });
     } finally {
@@ -1199,7 +1425,7 @@ const ChatBubble = memo(({
         instructions: skillMd.body,
         version: skillMd.frontmatter.version || undefined,
         enabled: true,
-      });
+      }, currentWs || "default");
       toast({ title: `Skill「${skillMd.frontmatter.name}」已保存` });
       setSkillSaved(true);
       onSkillSaved?.();
@@ -1228,6 +1454,26 @@ const ChatBubble = memo(({
 
   // 思考/系统/工具消息：可收起的小字
   if (isMeta) {
+    // ★ hermes.tool.process JSON → 渲染 tool 卡片
+    const toolProcess = parseToolProcess(msg.content);
+    if (toolProcess) {
+      return (
+        <div className="w-full animate-in fade-in slide-in-from-top-1 duration-200">
+          <ToolProcessCard data={toolProcess} />
+        </div>
+      );
+    }
+
+    // ★ 命令/安全扫描结果 JSON → 渲染命令卡片
+    const cmdResult = parseCommandResult(msg.content);
+    if (cmdResult) {
+      return (
+        <div className="w-full animate-in fade-in slide-in-from-top-1 duration-200">
+          <CommandResultCard data={cmdResult} />
+        </div>
+      );
+    }
+
     const label = msg.role === "thinking" ? "思考" : msg.role === "system" ? "系统" : "工具";
     const iconColor = msg.role === "thinking" ? "text-amber-500" : msg.role === "system" ? "text-blue-400" : "text-purple-400";
     return (
@@ -1310,6 +1556,16 @@ const ChatBubble = memo(({
         {!isUser && msg.reasoning && (
           <ReasoningBlock content={msg.reasoning} />
         )}
+        {/* ★ 工具调用卡片：嵌入助手回复 */}
+        {!isUser && msg.toolProcesses && msg.toolProcesses.length > 0 && (
+          <div className="mb-2 space-y-1.5">
+            {msg.toolProcesses.map((json, i) => {
+              const data = parseToolProcess(json);
+              if (!data) return null;
+              return <ToolProcessCard key={i} data={data} />;
+            })}
+          </div>
+        )}
         {isUser ? (
           <>
             <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
@@ -1384,16 +1640,36 @@ const ChatBubble = memo(({
           {savingSkill ? "保存中..." : `保存为 Skill：${skillMd.frontmatter.name}`}
         </button>
       )}
-      {hasCodeBlock && onSaveToWorkspace && !savedWs && (
-        <button
-          onClick={handleSaveToWorkspace}
-          disabled={savingWs}
-          className="mt-1 h-6 px-2 text-[11px] rounded-md bg-green-500/10 text-green-600 hover:bg-green-500/20 disabled:opacity-50 flex items-center gap-1 transition-colors"
-          title="保存代码到当前工作区"
-        >
-          <Save className="w-3 h-3" />
-          {savingWs ? "保存中..." : `保存到工作区`}
-        </button>
+      {!isUser && onSaveToWorkspace && !savedWs && (
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          {/* ★ 每个代码块独立保存按钮 */}
+          {codeBlocks.map((block, idx) => (
+            <button
+              key={idx}
+              onClick={() => handleSaveToWorkspace(idx)}
+              className="h-6 px-2 text-[11px] rounded-md bg-green-500/10 text-green-600 hover:bg-green-500/20 flex items-center gap-1 transition-colors"
+              title={`保存代码块 ${idx + 1}${block.language ? ` (${block.language})` : ""}到工作区`}
+            >
+              <Save className="w-3 h-3" />
+              保存代码
+              {codeBlocks.length > 1 && (
+                <span className="ml-0.5 text-[9px] opacity-60 font-mono bg-muted px-1 rounded">{idx + 1}</span>
+              )}
+              {block.language && (
+                <span className="text-[9px] opacity-60 font-mono">{block.language}</span>
+              )}
+            </button>
+          ))}
+          {/* ★ 保存全文为 .md */}
+          <button
+            onClick={handleSaveMarkdownToWorkspace}
+            className="h-6 px-2 text-[11px] rounded-md bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 flex items-center gap-1 transition-colors"
+            title="保存完整回复为 Markdown 文件"
+          >
+            <FileText className="w-3 h-3" />
+            保存全文 (.md)
+          </button>
+        </div>
       )}
       <Dialog open={saveWsOpen} onOpenChange={(v) => { if (!v) setSaveWsOpen(false); }}>
         <DialogContent className="sm:max-w-md overflow-hidden">
@@ -1403,12 +1679,15 @@ const ChatBubble = memo(({
             </div>
             <DialogTitle>保存到工作区</DialogTitle>
             <p className="text-xs text-muted-foreground">
-              将 AI 生成的代码保存为文件
-              {codeBlocks[0]?.language && (
-                <span className="ml-1.5 inline-flex items-center px-1.5 py-px rounded text-[10px] bg-muted text-muted-foreground font-mono">
-                  {codeBlocks[0].language}
-                </span>
-              )}
+              {saveWsType === "markdown"
+                ? "将完整 AI 回复保存为 Markdown 文件"
+                : <>将 AI 生成的代码保存为文件
+                  {codeBlocks[saveWsBlockIdx]?.language && (
+                    <span className="ml-1.5 inline-flex items-center px-1.5 py-px rounded text-[10px] bg-muted text-muted-foreground font-mono">
+                      {codeBlocks[saveWsBlockIdx].language}
+                    </span>
+                  )}
+                </>}
             </p>
           </DialogHeader>
           <div className="space-y-3 overflow-hidden">
@@ -1425,16 +1704,25 @@ const ChatBubble = memo(({
                 }}
               />
             </div>
-            {codeBlocks[0] && (
+            {saveWsType === "markdown" ? (
               <div className="space-y-1 min-w-0">
                 <label className="text-xs font-medium text-muted-foreground">内容预览</label>
                 <ScrollArea className="h-20 rounded-md border border-border bg-[hsl(var(--surface-2))]">
                   <pre className="text-[11px] font-mono text-muted-foreground whitespace-pre-wrap break-all px-3 py-2 overflow-x-hidden">
-                    {codeBlocks[0].code.slice(0, 200)}{codeBlocks[0].code.length > 200 ? "\n…" : ""}
+                    {msg.content.slice(0, 300)}{msg.content.length > 300 ? "\n…" : ""}
                   </pre>
                 </ScrollArea>
               </div>
-            )}
+            ) : codeBlocks[saveWsBlockIdx] ? (
+              <div className="space-y-1 min-w-0">
+                <label className="text-xs font-medium text-muted-foreground">内容预览</label>
+                <ScrollArea className="h-20 rounded-md border border-border bg-[hsl(var(--surface-2))]">
+                  <pre className="text-[11px] font-mono text-muted-foreground whitespace-pre-wrap break-all px-3 py-2 overflow-x-hidden">
+                    {codeBlocks[saveWsBlockIdx].code.slice(0, 200)}{codeBlocks[saveWsBlockIdx].code.length > 200 ? "\n…" : ""}
+                  </pre>
+                </ScrollArea>
+              </div>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="ghost" size="sm" onClick={() => setSaveWsOpen(false)}>取消</Button>

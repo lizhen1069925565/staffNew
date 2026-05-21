@@ -240,22 +240,31 @@ def _build_system_prompt(meta: dict) -> str:
         for sid in skill_ids:
             # skill id 格式：skill-xxx.skill 或 skill-xxx
             clean_id = sid.replace(".skill", "")
-            skill_dir = SKILLS_DIR / clean_id
-            if not skill_dir.exists():
+            # ★ 新版：skill 是 workspace/<user>/skills/<id>.skill.md 文件
+            user_root = get_user_skills_root(meta.get("workspace", DEFAULT_WS))
+            skill_file = user_root / f"{clean_id}.skill.md"
+            if not skill_file.exists():
                 continue
-            meta_json = _load_json(skill_dir / "meta.json")
-            skill_md = _load_text(skill_dir / "SKILL.md")
-            name = meta_json.get("name", clean_id)
-            trigger = meta_json.get("trigger", "")
-            desc = meta_json.get("description", "")
+            skill_text = _load_text(skill_file)
+            parsed = {}
+            if skill_text:
+                m = re.match(r"^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$", skill_text)
+                if m:
+                    try:
+                        parsed = yaml.safe_load(m.group(1)) or {}
+                    except Exception:
+                        pass
+            name = parsed.get("name", clean_id)
+            trigger = parsed.get("trigger", "")
+            desc = parsed.get("description", "")
             parts.append(f"### Skill：{name}")
             if trigger:
                 parts.append(f"- 触发词：/{trigger}")
             if desc:
                 parts.append(f"- 描述：{desc}")
-            if skill_md:
+            if skill_text:
                 parts.append("- 指令：")
-                parts.append(skill_md)
+                parts.append(skill_text)
             parts.append("")
 
     # 3. 可用 Tool 注入

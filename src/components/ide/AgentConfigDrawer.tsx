@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Trash2, Server, Sparkles, Wrench, Bot, User, Briefcase, Save, Copy, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Sparkle, Radio, Loader2, RefreshCw } from "lucide-react";
-import { Download, Pencil, FileCode2, FileText as FileTextIcon } from "lucide-react";
+import { Download, Pencil } from "lucide-react";
 import { SkillEditor } from "./SkillEditor";
 import { SkillImportDialog } from "./SkillImportDialog";
 import { ChannelsSection } from "./ChannelsSection";
@@ -62,7 +62,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
     const local = loadScope(scope, workspace);
     (async () => {
       try {
-        const remoteSkills = await fetchSkills();
+        const remoteSkills = await fetchSkills(workspace);
         const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
         const localOnly = local.skills.filter((s) => !remoteIds.has(s.id));
         const merged = [...remoteSkills.map((rs: any) => {
@@ -83,7 +83,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
               instructions: s.instructions ?? s.prompt, version: s.version,
               author: s.author, tags: s.tags, enabled: s.enabled,
               source: s.source, scripts: s.scripts, references: s.references, assets: s.assets,
-            });
+            }, workspace);
             if (result.id && result.id !== s.id) {
               saveScope(scope, workspace, {
                 ...local,
@@ -391,7 +391,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
           scripts: skill.scripts,
           references: skill.references,
           assets: skill.assets,
-        });
+        }, workspace);
         if (result.id && result.id !== skill.id) {
           onSetBundle((prev) => {
             const next = { ...prev, skills: prev.skills.map((s) => s.id === skill.id ? { ...s, id: result.id } : s) };
@@ -414,7 +414,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
           scripts: skill.scripts,
           references: skill.references,
           assets: skill.assets,
-        });
+        }, workspace);
       }
     } catch (err) {
       console.warn("Skill 同步后端失败", err);
@@ -468,7 +468,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
   const remove = async (id: string) => {
     setAll(bundle.skills.filter((s) => s.id !== id));
     setNewSkillIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
-    try { await apiDeleteSkill(id); } catch {}
+    try { await apiDeleteSkill(id, workspace); } catch {}
   };
   const duplicate = async (s: Skill) => {
     const copy: Skill = { ...s, id: newId("skill"), name: `${s.name} 副本` };
@@ -497,7 +497,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
     }
     // ★ 导入完成后重新从后端拉取完整列表
     try {
-      const remote = await fetchSkills();
+      const remote = await fetchSkills(workspace);
       setAll(remote);
     } catch { /* 拉取失败则保留当前本地状态 */ }
   };
@@ -542,7 +542,6 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
       )}
 
       {bundle.skills.map((s, i) => {
-        const fileCount = (s.scripts?.length ?? 0) + (s.references?.length ?? 0) + (s.assets?.length ?? 0);
         return (
           <Card key={s.id}>
             <button
@@ -560,11 +559,6 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
                   )}
                 </div>
                 {s.description && <div className="text-[10px] text-subtle truncate mt-0.5">{s.description}</div>}
-                <div className="flex items-center gap-2 mt-1 text-[10px] text-subtle">
-                  <span className="flex items-center gap-0.5"><FileCode2 className="w-2.5 h-2.5" />{s.scripts?.length ?? 0}</span>
-                  <span className="flex items-center gap-0.5"><FileTextIcon className="w-2.5 h-2.5" />{s.references?.length ?? 0}</span>
-                  <span>· 共 {fileCount} 个文件</span>
-                </div>
               </div>
               <Switch
                 checked={s.enabled}

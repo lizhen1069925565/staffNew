@@ -2,11 +2,11 @@
 import os
 import time
 import re
+import yaml
 from pathlib import Path
 import routers.hermes as hermes_module
 from routers.hermes import (
     WORKSPACES_ROOT,
-    SKILLS_DIR,
     BASE_DIR,
     _list_workspace_tree,
     _load_json,
@@ -178,25 +178,35 @@ def _build_system_prompt(meta: dict) -> str:
         parts.append("## 可用 Skills")
         parts.append("你可以根据用户意图自主调用以下 Skill：")
         parts.append("")
+        user_root = get_user_skills_root(meta.get("workspace", DEFAULT_WS))
         for sid in skill_ids:
+            # 移除可能的 .skill 后缀
             clean_id = sid.replace(".skill", "")
-            user_root = get_user_skills_root()
-            skill_dir = user_root / clean_id
-            if not skill_dir.exists():
+            # ★ 新版：skill 是 workspace/<user>/skills/<id>.skill.md 文件
+            skill_file = user_root / f"{clean_id}.skill.md"
+            if not skill_file.exists():
                 continue
-            skill_meta = _load_json(skill_dir / "meta.json")
-            skill_md = _load_text(skill_dir / "SKILL.md")
-            name = skill_meta.get("name", clean_id)
-            trigger = skill_meta.get("trigger", "")
-            desc = skill_meta.get("description", "")
+            skill_text = _load_text(skill_file)
+            # 解析 frontmatter
+            parsed = {}
+            if skill_text:
+                m = re.match(r"^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$", skill_text)
+                if m:
+                    try:
+                        parsed = yaml.safe_load(m.group(1)) or {}
+                    except Exception:
+                        pass
+            name = parsed.get("name", clean_id)
+            trigger = parsed.get("trigger", "")
+            desc = parsed.get("description", "")
             parts.append(f"### Skill：{name}")
             if trigger:
                 parts.append(f"- 触发词：/{trigger}")
             if desc:
                 parts.append(f"- 描述：{desc}")
-            if skill_md:
+            if skill_text:
                 parts.append("- 指令：")
-                parts.append(skill_md)
+                parts.append(skill_text)
             parts.append("")
 
     # ── 4. 可用 Tool 注入 ───────────────────────────────────────────────
@@ -234,6 +244,32 @@ def _build_system_prompt(meta: dict) -> str:
             f"- 禁止查询或操作 Hermes 自身运行目录、系统临时目录（如 /tmp）等。\n"
             f"- 如果用户询问「有哪些文件」「工作目录在哪」等问题，只回答 {ws_root} 下的内容。\n"
         )
+
+    # ── 6. Skill 生成规则 ───────────────────────────────────────────────
+    parts.append("## Skill 生成规则")
+    parts.append("如果你判断用户需要一个新的 Skill（例如用户说'帮我写一个 skill 做 X'、'创建一个技能'等），")
+    parts.append("请在回复末尾输出完整的 SKILL.md 内容，格式如下：")
+    parts.append("")
+    parts.append("```markdown")
+    parts.append("---")
+    parts.append("name: skill名称")
+    parts.append("description: 一句话描述这个 skill 的作用")
+    parts.append("trigger: 触发词（可选，用户输入 /触发词 时自动调用）")
+    parts.append("version: 0.1.0")
+    parts.append("---")
+    parts.append("")
+    parts.append("# Skill 名称")
+    parts.append("")
+    parts.append("## 何时使用")
+    parts.append("当用户需要 ... 时，启用本 Skill。")
+    parts.append("")
+    parts.append("## 步骤")
+    parts.append("1. ...")
+    parts.append("2. ...")
+    parts.append("```")
+    parts.append("")
+    parts.append("前端会自动识别该格式并提供'保存为 Skill'按钮给用户确认。")
+    parts.append("")
 
     if not parts:
         return ""

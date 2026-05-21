@@ -142,6 +142,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const streamingAbortRef = useRef<AbortController | null>(null);
   const deepResearchAbortRef = useRef<AbortController | null>(null);
   const abortedRef = useRef(false); // 标记用户是否已手动终止
+  const streamingToolRef = useRef<string[]>([]); // ★ 流式期间收集 tool process JSON
   const [saveLabel, setSaveLabel] = useState("已保存");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -181,7 +182,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   // ★ 从后端加载 Skills 并合并到 agentConfig（解决新设备 localStorage 为空的问题）
   const refreshSkills = useCallback(() => {
-    fetchSkills()
+    fetchSkills(currentWs)
       .then((remoteSkills) => {
         if (!remoteSkills || remoteSkills.length === 0) return;
         setAgentConfig((prev) => {
@@ -204,13 +205,28 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         });
       })
       .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
-  }, []);
+  }, [currentWs]);
+
+  // ★ 刷新工作区目录树
+  const refreshTree = useCallback(() => {
+    setTreeLoading(true);
+    fetchWorkspaceTree(currentWs)
+      .then((data) => {
+        if (data.tree && data.tree.length > 0) {
+          setTree(data.tree);
+        } else {
+          setTree([]);
+        }
+      })
+      .catch((e) => console.warn("刷新工作区失败", e))
+      .finally(() => setTreeLoading(false));
+  }, [currentWs]);
 
   // ★ 技能树操作
   const handleOpenSkill = useCallback(async (skill: Skill) => {
     // 从后端拉取完整 skill（含文件内容），嵌入到中间区域
     try {
-      const full = await fetchSkill(skill.id) as Skill;
+      const full = await fetchSkill(skill.id, currentWs) as Skill;
       setEmbeddedSkill(full);
       setEmbeddedSkillSel(undefined);
     } catch {
@@ -220,7 +236,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     // 关闭当前打开的文档
     setActiveTabId(null);
     setTabs([]);
-  }, []);
+  }, [currentWs]);
 
   const handleSaveSkill = useCallback(async (saved: Skill) => {
     // 同步到后端
@@ -245,8 +261,11 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         const arr = body[b];
         console.log(`[handleSaveSkill]   ${b}: ${arr.length} files, paths=`, arr.map((f: any) => f.path));
       }
-      await updateSkill(saved.id, body);
+      await updateSkill(saved.id, body, currentWs);
       toast.success("技能已保存");
+      // ★ 保存后刷新目录树和技能列表
+      refreshTree();
+      refreshSkills();
     } catch (e) {
       console.warn("Skill 同步后端失败", e);
     }
@@ -262,7 +281,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       setSkillEditorOpen(false);
       setEditingSkill(null);
     }
-  }, [embeddedSkill]);
+  }, [embeddedSkill, currentWs]);
 
   /** 关闭嵌入式技能视图 */
   const handleCloseEmbeddedSkill = useCallback(() => {
@@ -274,17 +293,17 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     const nextEnabled = skill.enabled === false;
     const updated = { ...skill, enabled: nextEnabled };
     try {
-      await updateSkill(skill.id, { enabled: nextEnabled });
+      await updateSkill(skill.id, { enabled: nextEnabled }, currentWs);
     } catch { /* ignore */ }
     setAgentConfig((prev) => ({
       ...prev,
       skills: prev.skills.map((s) => (s.id === skill.id ? updated : s)),
     }));
-  }, []);
+  }, [currentWs]);
 
   useEffect(() => {
     refreshSkills();
-  }, []);
+  }, [currentWs]);
 
   // 从后端加载工作区列表和目录树
   useEffect(() => {
@@ -355,7 +374,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const handleOpenSkillFile = useCallback(async (file: SkillFile, skill: Skill) => {
     // 嵌入式打开：获取完整 skill，直接定位到对应文件
     try {
-      const full = await fetchSkill(skill.id) as Skill;
+      const full = await fetchSkill(skill.id, currentWs) as Skill;
       // 找到 file 在 full 中的索引
       for (const b of ["scripts", "references", "assets"] as const) {
         const arr = full[b] ?? [];
@@ -580,6 +599,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setCitations([]);
     setAgentBusy(true);
     setStreamingContent("");
+    streamingToolRef.current = []; // ★ 重置
 
     // 构造 messages 上下文（过滤非对话消息）
     const history: Array<{ role: string; content: string }> = (conv.active?.messages ?? [])
@@ -658,6 +678,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             role: "assistant",
             content: fullText,
             reasoning: fullReasoning,
+            toolProcesses: streamingToolRef.current.length > 0 ? [...streamingToolRef.current] : undefined, // ★
             contextDocs: activeDoc ? [activeDoc.name] : undefined,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           };
@@ -732,6 +753,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           onReasoning: (delta) => {
             setStreamingReasoning((prev) => (prev ?? "") + delta);
           },
+          onToolProcess: (json) => {
+            streamingToolRef.current.push(json);
+          },
         },
       );
     } catch (err) {
@@ -773,6 +797,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         role: "assistant",
         content: `${partial || ""}${partial ? "\n\n" : ""}*⚠️ 用户已终止生成*`,
         reasoning: partialReasoning || undefined,
+        toolProcesses: streamingToolRef.current.length > 0 ? [...streamingToolRef.current] : undefined, // ★
         contextDocs: activeDoc ? [activeDoc.name] : undefined,
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
@@ -1265,7 +1290,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                       });
                     });
                   }}
-                  onRefreshSkills={refreshSkills}
+                  onRefreshSkills={() => { refreshSkills(); refreshTree(); }}
                   skills={agentConfig.skills}
                   onSaveToWorkspace={handleSaveToWorkspace}
                   currentWs={currentWs}

@@ -19,6 +19,8 @@ from routers import uploads
 from routers import wechat
 from routers import workspaces
 from modify_backend import deep_research
+import modify_backend  # ★ 注册 hermes_approval / hermes_auth 等路由补丁
+modify_backend.apply()
 from config import set_current_user_id
 
 

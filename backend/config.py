@@ -146,7 +146,6 @@ print(f"[config] HERMES_PYTHON = {HERMES_PYTHON}")
 
 # ─── 路径常量 ───
 BASE_DIR = Path(__file__).parent / "data"
-SKILLS_DIR = BASE_DIR / "skills"
 UPLOADS_DIR = BASE_DIR / "uploads"
 TEMPLATES_DIR = BASE_DIR / "templates"
 WORKSPACES_ROOT = BASE_DIR / "workspaces"
@@ -157,12 +156,12 @@ def get_user_workspaces_root(user_id: str = "") -> Path:
     uid = user_id or get_current_user_id()
     return WORKSPACES_ROOT / uid
 
-def get_user_skills_root(user_id: str = "") -> Path:
-    """获取用户专属 skills 根目录"""
+def get_user_skills_root(ws: str = DEFAULT_WS, user_id: str = "") -> Path:
+    """获取用户专属 skills 根目录 — 位于指定工作区 skills/ 子文件夹"""
     uid = user_id or get_current_user_id()
-    return SKILLS_DIR / uid
+    return WORKSPACES_ROOT / uid / ws / "skills"
 
-for d in (SKILLS_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
+for d in (UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
     d.mkdir(parents=True, exist_ok=True)
 # 注意：用户专属工作区目录在首次访问时按需创建（_get_ws_dir）
 

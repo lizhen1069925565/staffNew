@@ -1,276 +1,1790 @@
-INFO:     Will watch for changes in these directories: ['/home/sunxiaorui/v-staff-studio']
-INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
-INFO:     Started reloader process [30254] using WatchFiles
-[static] No dist/ found, running in API-only mode (use 'npm run build' + nginx for LAN deployment)
-INFO:     Started server process [30258]
+INFO:     Will watch for changes in these directories: ['/workspace/backend']
+INFO:     Uvicorn running on http://0.0.0.0:8600 (Press CTRL+C to quit)
+INFO:     Started reloader process [13968] using StatReload
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+INFO:     Started server process [13975]
 INFO:     Waiting for application startup.
 INFO:     Application startup complete.
-[static] No dist/ found, running in API-only mode (use 'npm run build' + nginx for LAN deployment)
-[static] No dist/ found, running in API-only mode (use 'npm run build' + nginx for LAN deployment)
-[ilink] Loaded state for user=anonymous, bot_id=
-[ilink] Failed to read .env: [Errno 2] No such file or directory: 'wsl'
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Switching user: anonymous -> lixin
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile lixin: started_pid=13991
+[ilink] Restarted gateway for profile=lixin
+[ilink] No bot_token for user=lixin, poll not started
+INFO:     127.0.0.1:52678 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52674 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52676 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
 [ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
 [ilink] No bot_token, cannot start poll
-[ilink] Switching user: anonymous -> xrsun
-[ilink] No bot_token for user=xrsun, poll not started
-INFO:     127.0.0.1:44480 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44482 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44496 - "GET /api/templates HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44466 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:44512 - "GET /api/skills HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44520 - "GET /api/workspaces HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44530 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44544 - "GET /api/hermes/health HTTP/1.1" 200 OK
-/home/sunxiaorui/common_env/lib/python3.12/site-packages/jwt/api_jwt.py:147: InsecureKeyLengthWarning: The HMAC key is 6 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
-  return self._jws.encode(
-INFO:     127.0.0.1:44546 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58626 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58686 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58678 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:58694 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:38810 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:38814 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:51522 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:51570 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:51602 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:51586 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:51572 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49640 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49668 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58492 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58506 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58476 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:58510 - "GET /api/templates HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58518 - "GET /api/skills HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58524 - "GET /api/workspaces HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58536 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58544 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:39264 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:39272 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:39266 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:39286 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57132 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:39170 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:39190 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:39182 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:39196 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:60360 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:60370 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:60392 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:60384 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57778 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52314 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52330 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:52302 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52336 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52362 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52372 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52374 - "GET /api/templates HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52350 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:52388 - "GET /api/skills HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52394 - "GET /api/workspaces HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52402 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52410 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52414 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52732 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     hermes_approval请求 body: request_id='t1' choice='approve_once'  请求api：  http://192.168.10.132:8642/v1/approval
+INFO:     hermes_approval响应 body: {'resolved': 0}
+[hermes_approval] 收到前端发送的请求，请求路径: /api/hermes/approval
+INFO:     127.0.0.1:52748 - "POST /api/hermes/approval HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52848 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52862 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52868 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52870 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53380 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53458 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:53478 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53476 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53540 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54498 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:54512 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54516 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54520 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55972 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55982 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55984 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Switching user: lixin -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14011
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:55988 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55990 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:56724 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+[ilink] Switching user: tsh -> lixin
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile lixin: started_pid=14023
+[ilink] Restarted gateway for profile=lixin
+[ilink] No bot_token for user=lixin, poll not started
+INFO:     127.0.0.1:56818 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56820 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56856 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57448 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57520 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57538 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57530 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58274 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58306 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58362 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58378 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58376 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58418 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: lixin -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14035
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:58472 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58476 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58474 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+[ilink] Switching user: tsh -> lixin
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile lixin: started_pid=14054
+[ilink] Restarted gateway for profile=lixin
+[ilink] No bot_token for user=lixin, poll not started
+INFO:     127.0.0.1:58486 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58488 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58490 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58492 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58494 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58484 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58498 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58500 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58502 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58506 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58504 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58516 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58520 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58604 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58606 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59336 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59354 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59356 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Switching user: lixin -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14066
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:59374 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59378 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59376 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59422 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59428 - "GET /api/quests HTTP/1.1" 200 OK
+[hermes] _inject_system_prompt: found meta: skills=['skill-6868a3cd.skill'] tools=['联网搜索', '执行代码'] ws=default
+[hermes] ★ 在 messages[7] 前插入技能提醒: ⚠️ 当前可用 Skills：skill-6868a3cd。如用户意图匹配，必须立即调用！
+[hermes_chat] forwarding to Hermes, system prompt (1382 chars)
+[hermes_chat] HEAD(300ch): 你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：
+
+## 当前工作区
+**路径：/workspace/backend/data/workspaces/default**
+
+### 文件列表
+- 代码.markdown
+- 全文.md
+
+### 文件内容
+（当前工作区没有可注入的文本文件）
+
+## 可用 Skills
+你可以根据用户意图自主调用以下 Skill：
+
+### Skill：weather-query
+- 触发词：/天气查询
+- 描述：根据用户提供的城市名称，查询该城市的实时天气信息，包括温度、湿度、风力、空气质量等。
+- 指令：
+---
+descripti
+[hermes_chat] TAIL(300ch): default
+- 已注入内容的文件：无，回答这些问题时直接引用上方内容即可。
+- 其余文件只在上方「文件列表」中列出，回答前请先确认文件是否在已注入列表中。
+- backend 数据总目录是：/workspace/backend/data
+- 禁止查询或操作 Hermes 自身运行目录、系统临时目录（如 /tmp）等。
+- 如果用户询问「有哪些文件」「工作目录在哪」等问题，只回答 /workspace/backend/data/workspaces/default 下的内容。
+
+
+请根据以上信息，结合用户输入，自主判断是否需要调用 Skill 或 Tool。如果不需要，直接回答用户问题即可。
+INFO:     127.0.0.1:59496 - "POST /api/hermes/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59576 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: tsh -> lixin
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile lixin: started_pid=14078
+[ilink] Restarted gateway for profile=lixin
+[ilink] No bot_token for user=lixin, poll not started
+INFO:     127.0.0.1:59578 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59580 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59582 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59606 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: lixin -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14090
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:59608 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59610 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59616 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60880 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60882 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: tsh -> lixin
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile lixin: started_pid=14102
+[ilink] Restarted gateway for profile=lixin
+[ilink] No bot_token for user=lixin, poll not started
+INFO:     127.0.0.1:60952 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60950 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:60954 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Switching user: lixin -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14114
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:60960 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60962 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:60964 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32866 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32880 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33526 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33678 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: tsh -> lixin
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile lixin: started_pid=14126
+[ilink] Restarted gateway for profile=lixin
+[ilink] No bot_token for user=lixin, poll not started
+INFO:     127.0.0.1:33680 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33682 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33852 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Switching user: lixin -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14138
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:33856 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33858 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+[hermes] _inject_system_prompt: found meta: skills=['skill-6868a3cd.skill'] tools=['联网搜索', '执行代码'] ws=default
+[hermes] ★ 在 messages[1] 前插入技能提醒: ⚠️ 当前可用 Skills：skill-6868a3cd。如用户意图匹配，必须立即调用！
+[hermes_chat] forwarding to Hermes, system prompt (1382 chars)
+[hermes_chat] HEAD(300ch): 你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：
+
+## 当前工作区
+**路径：/workspace/backend/data/workspaces/default**
+
+### 文件列表
+- 代码.markdown
+- 全文.md
+
+### 文件内容
+（当前工作区没有可注入的文本文件）
+
+## 可用 Skills
+你可以根据用户意图自主调用以下 Skill：
+
+### Skill：weather-query
+- 触发词：/天气查询
+- 描述：根据用户提供的城市名称，查询该城市的实时天气信息，包括温度、湿度、风力、空气质量等。
+- 指令：
+---
+descripti
+[hermes_chat] TAIL(300ch): default
+- 已注入内容的文件：无，回答这些问题时直接引用上方内容即可。
+- 其余文件只在上方「文件列表」中列出，回答前请先确认文件是否在已注入列表中。
+- backend 数据总目录是：/workspace/backend/data
+- 禁止查询或操作 Hermes 自身运行目录、系统临时目录（如 /tmp）等。
+- 如果用户询问「有哪些文件」「工作目录在哪」等问题，只回答 /workspace/backend/data/workspaces/default 下的内容。
+
+
+请根据以上信息，结合用户输入，自主判断是否需要调用 Skill 或 Tool。如果不需要，直接回答用户问题即可。
+INFO:     127.0.0.1:34224 - "POST /api/hermes/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34422 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38874 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38872 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:38876 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38878 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45836 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45842 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45840 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:45838 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49014 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49020 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49018 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:49016 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52684 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52686 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52690 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52688 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52922 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52980 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52978 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52976 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53158 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54598 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54600 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54602 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54604 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:54628 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54630 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54912 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54934 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55370 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56260 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56258 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:56264 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56992 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57306 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57308 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57314 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57312 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58252 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58304 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58302 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58300 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58596 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59020 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59022 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59026 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59024 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59436 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59486 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59490 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59488 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59550 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59640 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59642 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59652 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59650 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59936 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59984 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59986 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59988 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60020 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34124 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34128 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34126 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34132 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34366 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34400 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34402 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34398 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34434 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34510 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34514 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34512 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34520 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34582 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34628 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34632 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34634 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34820 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34890 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34892 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34894 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34888 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35034 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35108 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35106 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35104 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35152 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35478 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35484 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35482 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35480 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35622 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35714 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35716 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35712 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35764 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35846 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35844 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35842 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35852 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35928 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35968 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35970 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35966 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36018 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36106 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:36112 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36114 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36110 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36196 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36274 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36270 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:36272 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36316 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37220 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37222 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37224 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:37226 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37842 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:37846 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37850 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37848 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38764 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38766 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38762 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:38760 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40618 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40620 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40616 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:40622 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41670 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41668 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:41676 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41674 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42330 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42332 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42338 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42336 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43336 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43338 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43334 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43332 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43976 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43978 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43980 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43982 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44770 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44774 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44772 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44776 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45322 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45324 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45320 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:45326 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45888 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45890 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45892 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:45886 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45942 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45944 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45948 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45952 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:46020 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46064 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46062 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:46066 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46118 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46178 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46180 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46174 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:46176 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46316 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46370 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:46376 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46378 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46418 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46486 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46488 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46484 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:46490 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46578 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46614 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46618 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:46616 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46664 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46784 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46786 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46788 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:46782 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46922 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46958 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46960 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:46956 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46992 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47140 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47142 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47138 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47144 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47214 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47244 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47246 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47248 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47286 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47438 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47440 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47450 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47448 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47538 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47570 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47572 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47574 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47608 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47678 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47676 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47684 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47682 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47762 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47792 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47794 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47800 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47840 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47908 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47910 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47914 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47912 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48000 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48036 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:48038 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48034 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48078 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48148 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48146 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:48156 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48158 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48226 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48338 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48340 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:48342 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48382 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48528 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48530 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48534 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:48532 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48616 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48662 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48664 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:48668 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:48706 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49410 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49412 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49414 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:49408 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50014 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50016 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50020 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:50018 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50492 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50496 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50498 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:50494 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50922 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50926 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50928 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:50924 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51694 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51696 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51698 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:51700 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52214 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52216 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52212 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52218 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53156 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53154 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:53160 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53162 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53686 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53690 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53692 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:53688 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54074 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54076 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54078 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:54080 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54702 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54704 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54698 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:54700 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55502 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55506 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55504 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:55500 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'config.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [13975]
+INFO:     Started server process [14141]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14161
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:56052 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56054 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56056 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:56050 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56564 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56570 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56562 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56568 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57070 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57074 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57072 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57076 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57844 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57846 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57850 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57848 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/skills.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14141]
+INFO:     Started server process [14163]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+WARNING:  StatReload detected changes in 'routers/skills.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14163]
+INFO:     Started server process [14173]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14193
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:58558 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58560 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58556 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58554 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59266 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59270 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59264 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59268 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14173]
+INFO:     Started server process [14195]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14215
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:59988 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60034 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60036 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59986 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'modify_backend/modify_hermes.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14195]
+INFO:     Started server process [14217]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+WARNING:  StatReload detected changes in 'modify_backend/modify_hermes.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14217]
+INFO:     Started server process [14227]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14243
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:35766 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35774 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35770 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35834 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/hermes.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14227]
+INFO:     Started server process [14253]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+INFO:     127.0.0.1:39404 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14273
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:39410 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39412 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39408 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:39432 - "GET /api/quests HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/hermes.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14253]
+INFO:     Started server process [14275]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14291
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:39628 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39634 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39632 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:39630 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+INFO:     127.0.0.1:40834 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41816 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41812 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:41814 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41846 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41904 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41908 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41912 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41910 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:41992 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42036 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42034 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42032 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42076 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42130 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42132 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42134 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42128 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42192 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42226 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42224 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42228 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14275]
+INFO:     Started server process [14301]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+INFO:     127.0.0.1:42258 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14321
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:42322 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42324 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42320 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42326 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42392 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42434 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42432 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42436 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42494 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42696 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42698 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42702 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42700 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42770 - "GET /api/quests HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14301]
+INFO:     Started server process [14323]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14339
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:42802 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42800 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42804 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+INFO:     127.0.0.1:42970 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43246 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43252 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43250 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43248 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43312 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43362 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43358 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43360 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43404 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43498 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43500 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43496 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43502 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14323]
+INFO:     Started server process [14349]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+INFO:     127.0.0.1:43592 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14369
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:43622 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43624 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43628 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43658 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43724 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43726 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43722 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43720 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14349]
+INFO:     Started server process [14371]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+INFO:     127.0.0.1:43824 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14391
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:43854 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43858 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43856 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43906 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44126 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44130 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44134 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44132 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44202 - "GET /api/quests HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14371]
+INFO:     Started server process [14393]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14409
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:44300 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44302 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44304 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+INFO:     127.0.0.1:44468 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44640 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44642 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44638 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44644 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44744 - "GET /api/quests HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14393]
+INFO:     Started server process [14419]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14435
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:44818 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44820 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44816 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[wechat] wsl not found (Linux), skipping profile lookup
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+INFO:     127.0.0.1:44886 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44946 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44950 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44944 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44948 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14419]
+INFO:     Started server process [14445]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14445]
+INFO:     Started server process [14455]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+[ilink] Switching user: anonymous -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14475
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:45328 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45330 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45334 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:45332 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46204 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:46206 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+[auth] wsl not found (Linux), returning dummy result
+[auth] wsl not found (Linux), returning dummy result
+[auth] Created Hermes profile: lizhen
+[profile] injected env for profile=lizhen
+[auth] wsl not found (Linux), returning dummy result
+[auth] Switched Hermes profile to: lizhen
+[wechat] set_user_profile: lizhen -> lizhen
+[ilink] Switching user: tsh -> lizhen
+[ilink] Loaded state for user=lizhen, bot_id=
+[gateway] Started hermes gateway --profile lizhen: started_pid=14494
+[ilink] Restarted gateway for profile=lizhen
+[ilink] No bot_token for user=lizhen, poll not started
+INFO:     127.0.0.1:39644 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39810 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:39814 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39816 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39818 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39820 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39838 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39844 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39846 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39924 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39932 - "POST /api/workspace/create-file HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39942 - "PUT /api/workspace/file HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:39964 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:39982 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39980 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40016 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40770 - "POST /api/workspace/create-file HTTP/1.1" 409 Conflict
+INFO:     127.0.0.1:41646 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:41652 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41654 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41644 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41670 - "POST /api/workspace/create-file HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41676 - "PUT /api/workspace/file HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:41736 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41762 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41828 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:41836 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41834 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41884 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41998 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:41996 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42004 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42000 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42086 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42144 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42142 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42146 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42180 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42306 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42304 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42310 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42308 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42432 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42468 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42478 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42476 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42510 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42668 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42670 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42666 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42676 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42812 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42868 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42870 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42866 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42900 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43000 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43002 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43018 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43020 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43082 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43134 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43136 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43144 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43188 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43274 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43284 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43286 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43288 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43368 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43408 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43416 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43414 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43464 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43544 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43548 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43542 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43546 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43626 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43728 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43732 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43740 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
 INFO:     127.0.0.1:43768 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:41306 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:41290 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:41312 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:41316 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52852 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52858 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52874 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:52864 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55684 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55690 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55688 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:55702 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58436 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:48294 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:48288 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:48302 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:48310 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:42444 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:42462 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:42466 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:42450 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:42480 - "GET /api/templates HTTP/1.1" 200 OK
-INFO:     127.0.0.1:42494 - "GET /api/skills HTTP/1.1" 200 OK
-INFO:     127.0.0.1:42498 - "GET /api/workspaces HTTP/1.1" 200 OK
-INFO:     127.0.0.1:42506 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:42508 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58816 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:34090 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:34106 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:34098 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:34100 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:34116 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47842 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47844 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47846 - "GET /api/templates HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47858 - "GET /api/skills HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47832 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:47860 - "GET /api/workspaces HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47862 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47870 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47874 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:47808 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58788 - "DELETE /api/workspace/item HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58794 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58834 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58818 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:58810 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:58846 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57086 - "POST /api/workspace/upload HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57088 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57090 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57112 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57096 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:57114 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:57120 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:54102 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:33720 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:33696 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:33734 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:33712 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50260 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50280 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50294 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50304 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50320 - "GET /api/templates HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50274 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:50336 - "GET /api/skills HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50352 - "GET /api/workspaces HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50324 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50364 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52334 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52350 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52362 - "GET /api/templates HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52330 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:52372 - "GET /api/skills HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52388 - "GET /api/workspaces HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52400 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:52406 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:54610 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59438 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59448 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59434 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:59456 - "GET /api/templates HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59470 - "GET /api/skills HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59474 - "GET /api/workspaces HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59490 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59482 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59494 - "GET /api/onlyoffice/config?path=%E9%99%84%E4%BB%B6%EF%BC%9A2026%E5%B9%B4%E5%BA%A6%E6%B7%B1%E5%9C%B3%E5%B8%82%E9%87%8D%E7%82%B9%E4%BA%A7%E4%B8%9A%E7%A0%94%E5%8F%91%E8%AE%A1%E5%88%92%E9%87%8D%E7%82%B9%E6%94%AF%E6%8C%81%E6%96%B9%E5%90%91.doc&ws=default&mode=edit HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59504 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:41870 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:41888 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:41884 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:41898 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44932 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44938 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:44964 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:44950 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55276 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55292 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55282 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:55302 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49764 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49770 - "POST /api/auth/login HTTP/1.1" 500 Internal Server Error
+INFO:     127.0.0.1:43914 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43924 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43926 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43928 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43982 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44028 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44036 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44034 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44074 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44158 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44160 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44162 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44164 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44230 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44272 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44282 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44278 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44654 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44742 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:44748 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44756 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44754 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:44880 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45074 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45072 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:45076 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45104 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45594 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45592 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:45602 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:45600 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47372 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47844 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:47840 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:47854 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49082 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49838 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:49852 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49854 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49850 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49920 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50002 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50004 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:50006 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50234 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50518 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50524 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50522 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:50520 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51618 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51792 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51790 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51798 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:51834 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52324 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52336 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52334 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:52332 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53270 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53336 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:53344 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53342 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53508 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53842 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53844 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:53840 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:53846 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54074 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54118 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54116 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:54120 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54170 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: lizhen -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14506
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:54222 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54226 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54228 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:54224 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54270 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54272 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54274 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:54282 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54288 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+[ilink] Switching user: tsh -> lizhen
+[ilink] Loaded state for user=lizhen, bot_id=
+[gateway] Started hermes gateway --profile lizhen: started_pid=14517
+[ilink] Restarted gateway for profile=lizhen
+[ilink] No bot_token for user=lizhen, poll not started
+INFO:     127.0.0.1:54322 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54324 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:54334 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54326 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56812 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56818 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Switching user: lizhen -> tsh
+[ilink] Loaded state for user=tsh, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile tsh: started_pid=14529
+[ilink] Restarted gateway for profile=tsh
+[ilink] No bot_token for user=tsh, poll not started
+INFO:     127.0.0.1:56856 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56854 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:56852 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56870 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+[ilink] Switching user: tsh -> lizhen
+[ilink] Loaded state for user=lizhen, bot_id=
+[gateway] Started hermes gateway --profile lizhen: started_pid=14540
+[ilink] Restarted gateway for profile=lizhen
+[ilink] No bot_token for user=lizhen, poll not started
+INFO:     127.0.0.1:56878 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56880 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56928 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56930 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57054 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57062 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57060 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57068 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57070 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57134 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57248 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57246 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57250 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57270 - "POST /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57280 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57400 - "POST /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57438 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57440 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57448 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57442 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[auth] wsl not found (Linux), returning dummy result
+[auth] wsl not found (Linux), returning dummy result
+[auth] Created Hermes profile: lixin
+[profile] injected env for profile=lixin
+[auth] wsl not found (Linux), returning dummy result
+[auth] Switched Hermes profile to: lixin
+[wechat] set_user_profile: lixin -> lixin
+[ilink] Switching user: lizhen -> lixin
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile lixin: started_pid=14559
+[ilink] Restarted gateway for profile=lixin
+[ilink] No bot_token for user=lixin, poll not started
+INFO:     127.0.0.1:57506 - "POST /api/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57534 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57536 - "GET /api/skills HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57538 - "GET /api/workspaces HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57540 - "GET /api/templates HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57544 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57542 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57558 - "GET /api/workspace/tree?ws=default HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57562 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57632 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57676 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57686 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57694 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57748 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57858 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:57874 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57876 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57878 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57982 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58018 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58032 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58030 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58076 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58140 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58156 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58162 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58164 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58260 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58286 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58342 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58340 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58482 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58554 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58572 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58574 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58578 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58660 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58684 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58702 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58700 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58732 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58792 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58814 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58816 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58812 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58896 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58926 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:58944 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58948 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59030 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59138 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59160 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59162 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59164 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59242 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59270 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59320 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59322 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59408 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59486 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59504 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59512 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59510 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59592 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59624 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59646 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59642 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59688 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59742 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:59762 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59764 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59768 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59968 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60122 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:60136 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60140 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60172 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60290 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:60318 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60320 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60322 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60420 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60554 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:60566 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60568 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60616 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60756 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:60782 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60784 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60786 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60924 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:60942 - "GET /api/workspace/tree?ws=default HTTP/1.1" 500 Internal Server Error
 ERROR:    Exception in ASGI application
 Traceback (most recent call last):
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/uvicorn/protocols/http/httptools_impl.py", line 420, in run_asgi
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/uvicorn/protocols/http/h11_impl.py", line 415, in run_asgi
     result = await app(  # type: ignore[func-returns-value]
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 60, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 56, in __call__
     return await self.app(scope, receive, send)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/applications.py", line 1163, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/applications.py", line 1159, in __call__
     await super().__call__(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/applications.py", line 90, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/applications.py", line 90, in __call__
     await self.middleware_stack(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
     raise exc
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
     await self.app(scope, receive, _send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/cors.py", line 96, in __call__
-    await self.simple_response(scope, receive, send, request_headers=headers)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/cors.py", line 154, in simple_response
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/cors.py", line 88, in __call__
     await self.app(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/base.py", line 191, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 191, in __call__
     with recv_stream, send_stream, collapse_excgroups():
-  File "/usr/lib/python3.12/contextlib.py", line 158, in __exit__
+                                   ^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 158, in __exit__
     self.gen.throw(value)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_utils.py", line 87, in collapse_excgroups
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_utils.py", line 87, in collapse_excgroups
     raise exc
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/base.py", line 193, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 193, in __call__
     response = await self.dispatch_func(request, call_next)
                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/sunxiaorui/v-staff-studio/backend/main.py", line 42, in user_id_middleware
+  File "/workspace/backend/main.py", line 48, in user_id_middleware
     response = await call_next(request)
                ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/base.py", line 168, in call_next
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 168, in call_next
     raise app_exc from app_exc.__cause__ or app_exc.__context__
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/base.py", line 144, in coro
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 144, in coro
     await self.app(scope, receive_or_disconnect, send_no_error)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
     await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
     raise exc
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
     await app(scope, receive, sender)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
     await self.app(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/routing.py", line 660, in __call__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 660, in __call__
     await self.middleware_stack(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/routing.py", line 680, in app
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 680, in app
     await route.handle(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/routing.py", line 276, in handle
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 276, in handle
     await self.app(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/routing.py", line 134, in app
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 134, in app
     await wrap_app_handling_exceptions(app, request)(scope, receive, send)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
     raise exc
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
     await app(scope, receive, sender)
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/routing.py", line 120, in app
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 120, in app
     response = await f(request)
                ^^^^^^^^^^^^^^^^
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/routing.py", line 674, in app
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 674, in app
     raw_response = await run_endpoint_function(
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/sunxiaorui/common_env/lib/python3.12/site-packages/fastapi/routing.py", line 328, in run_endpoint_function
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 328, in run_endpoint_function
     return await dependant.call(**values)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/sunxiaorui/v-staff-studio/backend/routers/auth.py", line 39, in login
-    r = await asyncio.to_thread(
-        ^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
-    return await loop.run_in_executor(None, func_call)
-           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
-    result = self.fn(*self.args, **self.kwargs)
-             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/home/sunxiaorui/v-staff-studio/backend/routers/auth.py", line 19, in _run_hermes_cmd
-    return subprocess.run(
-           ^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.12/subprocess.py", line 548, in run
-    with Popen(*popenargs, **kwargs) as process:
-         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
-    self._execute_child(args, executable, preexec_fn, close_fds,
-  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
-    raise child_exception_type(errno_num, err_msg, err_filename)
-FileNotFoundError: [Errno 2] No such file or directory: 'wsl'
-INFO:     127.0.0.1:59256 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59250 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:59270 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:59276 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:35228 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:35236 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:35234 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:35252 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:40134 - "GET /api/quests HTTP/1.1" 200 OK
-INFO:     127.0.0.1:40148 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
-INFO:     127.0.0.1:40142 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
-INFO:     127.0.0.1:40162 - "GET /api/hermes/health HTTP/1.1" 200 OK
-INFO:     127.0.0.1:40164 - "GET /api/quests HTTP/1.1" 200 OK
+  File "/workspace/backend/routers/workspaces.py", line 303, in get_workspace_tree
+    skills_tree = _workspace_to_tree(skills_root, ws)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/modify_backend/modify_workspaces.py", line 22, in _patched_workspace_to_tree
+    rel_path = str(item.relative_to(ws_dir)).replace("\\", "/")
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/pathlib.py", line 682, in relative_to
+    raise ValueError(f"{str(self)!r} is not in the subpath of {str(other)!r}")
+ValueError: '/workspace/backend/data/workspaces/xrsun/skills/-1e4a12.skill.md' is not in the subpath of '/workspace/backend/data/workspaces/xrsun/default'
+INFO:     127.0.0.1:60960 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:32806 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32882 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:32892 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33082 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33086 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33080 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33084 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33156 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33326 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33336 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33330 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33370 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33472 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33476 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33474 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33478 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33532 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33566 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33572 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33568 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33608 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33698 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33700 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33708 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33706 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33768 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33812 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33816 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33814 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33856 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33948 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33952 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:33950 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:33940 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34026 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34076 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34078 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34082 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34122 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34198 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34196 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34202 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34200 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34270 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34318 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34324 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34320 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34370 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34470 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34472 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34468 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34474 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34528 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34622 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34624 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34628 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34722 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34762 - "GET /api/workspace/tree?ws=default HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/uvicorn/protocols/http/h11_impl.py", line 415, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 56, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    raise exc
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 191, in __call__
+    with recv_stream, send_stream, collapse_excgroups():
+                                   ^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 158, in __exit__
+    self.gen.throw(value)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_utils.py", line 87, in collapse_excgroups
+    raise exc
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 193, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/main.py", line 48, in user_id_middleware
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 168, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 144, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/routers/workspaces.py", line 303, in get_workspace_tree
+    skills_tree = _workspace_to_tree(skills_root, ws)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/modify_backend/modify_workspaces.py", line 22, in _patched_workspace_to_tree
+    rel_path = str(item.relative_to(ws_dir)).replace("\\", "/")
+                   ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/pathlib.py", line 682, in relative_to
+    raise ValueError(f"{str(self)!r} is not in the subpath of {str(other)!r}")
+ValueError: '/workspace/backend/data/workspaces/xrsun/skills/-1e4a12.skill.md' is not in the subpath of '/workspace/backend/data/workspaces/xrsun/default'
+INFO:     127.0.0.1:34830 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34832 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34828 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34834 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34916 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34970 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:34968 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:34972 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35012 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35100 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35102 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35098 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35104 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35192 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35258 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35270 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35268 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35430 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35540 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35552 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35554 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35544 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35618 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35670 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35676 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35678 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35714 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35828 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35830 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35826 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:35832 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:35978 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36024 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36022 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:36026 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36150 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36254 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36264 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36262 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:36256 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36348 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36400 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36406 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:36408 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36460 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36530 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36538 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36540 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:36542 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36608 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36690 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:36698 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36694 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36728 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36866 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36874 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:36878 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:36876 - "GET /api/hermes/health HTTP/1.1" 200 OK
+WARNING:  StatReload detected changes in 'routers/workspaces.py'. Reloading...
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14455]
+INFO:     Started server process [14561]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+[config] WSL_HOME = /home/lizhen
+[config] HERMES_BIN = /home/lizhen/common_env/bin/hermes
+[config] HERMES_AGENT_VENV = /home/lizhen/hermes-agent/.venv/bin/hermes
+[config] HERMES_PYTHON = /home/lizhen/common_env/bin/python
+[static] Serving frontend from /workspace/dist
+[static] Serving frontend from /workspace/dist
+INFO:     127.0.0.1:36984 - "GET /api/quests HTTP/1.1" 200 OK
+[ilink] Loaded state for user=anonymous, bot_id=
+[ilink] Initialized: bot_id= user_id= buf_len=0 ctx_keys=[]
+[ilink] No bot_token, cannot start poll
+INFO:     127.0.0.1:37036 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+[ilink] Switching user: anonymous -> lixin
+[ilink] Loaded state for user=lixin, bot_id=
+[wechat] wsl not found (Linux), skipping profile lookup
+[gateway] Started hermes gateway --profile lixin: started_pid=14581
+[ilink] Restarted gateway for profile=lixin
+[ilink] No bot_token for user=lixin, poll not started
+INFO:     127.0.0.1:37044 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37046 - "GET /api/hermes/health HTTP/1.1" 200 OK
+[hermes] _inject_system_prompt: found meta: skills=['skill-6868a3cd.skill'] tools=['联网搜索', '执行代码'] ws=default
+[hermes] ★ 在 messages[9] 前插入技能提醒: ⚠️ 当前可用 Skills：skill-6868a3cd。如用户意图匹配，必须立即调用！
+[hermes_chat] forwarding to Hermes, system prompt (596 chars)
+[hermes_chat] HEAD(300ch): 你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：
+
+## 当前工作区
+**路径：/workspace/backend/data/workspaces/default**
+
+### 文件列表
+- 代码.markdown
+- 全文.md
+
+### 文件内容
+（当前工作区没有可注入的文本文件）
+
+## 可用 Skills
+你可以根据用户意图自主调用以下 Skill：
+
+## 可用 Tools
+你可以根据用户意图自主调用以下工具：
+
+## ⚠️ 路径与文件查询约束（严格遵守）
+- 工作区根目录是：/workspace/backend/data/workspaces/defa
+[hermes_chat] TAIL(300ch): default
+- 已注入内容的文件：无，回答这些问题时直接引用上方内容即可。
+- 其余文件只在上方「文件列表」中列出，回答前请先确认文件是否在已注入列表中。
+- backend 数据总目录是：/workspace/backend/data
+- 禁止查询或操作 Hermes 自身运行目录、系统临时目录（如 /tmp）等。
+- 如果用户询问「有哪些文件」「工作目录在哪」等问题，只回答 /workspace/backend/data/workspaces/default 下的内容。
+
+
+请根据以上信息，结合用户输入，自主判断是否需要调用 Skill 或 Tool。如果不需要，直接回答用户问题即可。
+INFO:     127.0.0.1:37074 - "POST /api/hermes/chat HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37100 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37316 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37318 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37314 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:37320 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37340 - "GET /api/workspace/tree?ws=default HTTP/1.1" 500 Internal Server Error
+ERROR:    Exception in ASGI application
+Traceback (most recent call last):
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/uvicorn/protocols/http/h11_impl.py", line 415, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/uvicorn/middleware/proxy_headers.py", line 56, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 186, in __call__
+    raise exc
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/cors.py", line 88, in __call__
+    await self.app(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 191, in __call__
+    with recv_stream, send_stream, collapse_excgroups():
+                                   ^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.12.13-linux-x86_64-gnu/lib/python3.12/contextlib.py", line 158, in __exit__
+    self.gen.throw(value)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_utils.py", line 87, in collapse_excgroups
+    raise exc
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 193, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/main.py", line 48, in user_id_middleware
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 168, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/base.py", line 144, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/middleware/exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/middleware/asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/.venv/lib/python3.12/site-packages/fastapi/routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/backend/routers/workspaces.py", line 303, in get_workspace_tree
+    skills_tree = _workspace_to_tree(skills_root, ws, base_dir=skills_root, path_prefix="skills")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: _patched_workspace_to_tree() got an unexpected keyword argument 'base_dir'
+INFO:     127.0.0.1:37390 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37786 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:37782 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:37784 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38518 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38948 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38950 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:38956 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:38952 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39376 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39770 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39768 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:39772 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:39860 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40116 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40114 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:40124 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40122 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:40872 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42322 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42320 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:42324 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:42406 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43024 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43028 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43026 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43016 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43130 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43174 - "GET /api/wechat/sessions HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43172 - "GET /api/hermes/dashboard/sessions HTTP/1.1" 502 Bad Gateway
+INFO:     127.0.0.1:43176 - "GET /api/hermes/health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:43216 - "GET /api/quests HTTP/1.1" 200 OK
+INFO:     Shutting down
+INFO:     Waiting for application shutdown.
+INFO:     Application shutdown complete.
+INFO:     Finished server process [14561]
+INFO:     Stopping reloader process [13968]
