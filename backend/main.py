@@ -32,6 +32,20 @@ async def lifespan(app: FastAPI):
         await asyncio.sleep(5)
         wechat.start_ilink_poll()
     asyncio.create_task(delayed_start())
+
+    # 启动时将默认工作区的 skills 路径同步到 Hermes
+    async def sync_default_skills_configs():
+        from config import WORKSPACES_ROOT, DEFAULT_WS
+        from routers.hermes import sync_skills_config_to_hermes
+        await asyncio.sleep(10)  # 等 Hermes API 完全就绪
+        if WORKSPACES_ROOT.exists():
+            for user_dir in WORKSPACES_ROOT.iterdir():
+                if user_dir.is_dir():
+                    user_id = user_dir.name
+                    print(f"[startup] syncing skills config for user={user_id}, ws={DEFAULT_WS}")
+                    await sync_skills_config_to_hermes(user_id, DEFAULT_WS)
+    asyncio.create_task(sync_default_skills_configs())
+
     yield
     # 关闭时停止 iLink 长轮询
     wechat.stop_ilink_poll()

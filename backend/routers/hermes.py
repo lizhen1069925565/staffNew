@@ -1326,3 +1326,49 @@ async def admin_cleanup_all_weixin(request: Request):
         "cleaned_users": cleaned_users,
     }
 
+
+# ══════════════════════════════════════════════
+#  Skills 路径同步到 Hermes /v1/skills/config
+# ══════════════════════════════════════════════
+
+async def sync_skills_config_to_hermes(user_id: str, ws: str) -> dict:
+    """调用 Hermes API 同步当前用户/工作区的 skills 目录路径
+
+    将容器内路径 /data/workspaces/<user>/<ws>/skills 上传到 Hermes
+    的 skills config（env_value / yaml_value / external_dir_value）。
+    """
+    # Hermes 预期路径格式：/data/workspaces/<user>/<ws>/skills
+    skills_path = f"/data/workspaces/{user_id}/{ws}/skills"
+    print(f"[hermes] sync_skills_config: user={user_id}, ws={ws}, path={skills_path}")
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.put(
+                f"{HERMES_BASE}/v1/skills/config",
+                json={
+                    "env_value": skills_path,
+                    "yaml_value": skills_path,
+                    "external_dir_value": skills_path,
+                },
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {HERMES_API_KEY}",
+                },
+            )
+            print(f"[hermes] sync_skills_config response: {resp.status_code}")
+            return {"ok": True, "status": resp.status_code, "data": resp.json() if resp.text else {}}
+    except Exception as e:
+        print(f"[hermes] sync_skills_config error: {e}")
+        return {"ok": False, "error": str(e)}
+
+
+@router.post("/api/hermes/sync-skills-config")
+async def hermes_sync_skills_config(body: dict, request: Request):
+    """前端切换工作空间时调用，由后端代为请求 Hermes /v1/skills/config
+
+    请求体：{ "workspace": "default" }
+    """
+    ws = body.get("workspace", DEFAULT_WS)
+    user_id = getattr(request.state, "user_id", "anonymous")
+    result = await sync_skills_config_to_hermes(user_id, ws)
+    return result
+

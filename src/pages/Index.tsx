@@ -27,7 +27,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -303,6 +303,11 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   useEffect(() => {
     refreshSkills();
+  }, [currentWs]);
+
+  // 切换工作空间时同步 skills 路径到 Hermes 配置
+  useEffect(() => {
+    syncHermesSkillsConfig(currentWs).catch(() => {});
   }, [currentWs]);
 
   // 从后端加载工作区列表和目录树

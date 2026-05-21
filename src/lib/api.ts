@@ -214,6 +214,14 @@ export async function checkHermesHealth(): Promise<{ connected: boolean; health?
   return request("/api/hermes/health");
 }
 
+/** 同步当前工作区的 skills 路径到 Hermes 配置（由后端代为调用 Hermes API） */
+export async function syncHermesSkillsConfig(ws: string = "default"): Promise<{ ok: boolean }> {
+  return request("/api/hermes/sync-skills-config", {
+    method: "POST",
+    body: JSON.stringify({ workspace: ws }),
+  });
+}
+
 export interface HermesConfig {
   toolsets: string[];
   model: string;
