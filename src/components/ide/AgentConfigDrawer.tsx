@@ -38,9 +38,8 @@ import {
   TOOL_TEMPLATES,
   SKILL_VARIABLES,
   DEFAULT_CUSTOM_TOOLS,
-  DEFAULT_MCPS,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, pushHermesToolsets, hermesTools } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, hermesTools, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer, registerMcpServer } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -778,23 +777,59 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string; serverInfo?: { name?: string; version?: string }; tools?: Array<{ name: string; description: string }> }>>({});
+  const [loading, setLoading] = useState(false);
 
-  // 首次（列表为空时）自动填充两个默认 MCP
-  useEffect(() => {
-    if (bundle.mcps.length === 0) {
-      const existing = new Set(bundle.mcps.map((m) => m.id));
-      const toAdd = DEFAULT_MCPS.filter((m) => !existing.has(m.id));
-      if (toAdd.length > 0) onChange({ ...bundle, mcps: toAdd });
-    }
-  }, []);
-  /** MCP 配置变化时，将启用的 MCP URL 推送到 Hermes toolsets */
-  const syncToHermes = async (mcps: MCPServer[]) => {
-    const enabledUrls = mcps.filter((m) => m.enabled && m.url).map((m) => m.url);
-    if (enabledUrls.length === 0) return;
+  // 从 Hermes API 拉取已注册的 MCP 服务器列表
+  const refreshFromHermes = async () => {
+    setLoading(true);
     try {
-      await pushHermesToolsets(["hermes-cli", ...enabledUrls]);
+      const data = await fetchMcpServers();
+      const servers: MCPServer[] = (data.servers || []).map((s) => ({
+        id: s.name, // 以 name 作为 id（Hermes 管理唯一 name）
+        name: s.name,
+        url: s.config?.url || "",
+        transport: (s.transport as MCPServer["transport"]) || "http",
+        token: s.config?.headers?.Authorization || "",
+        command: s.config?.command || "",
+        args: s.config?.args || [],
+        env: s.config?.env || {},
+        enabled: s.enabled,
+        description: s.tools_summary || "",
+      }));
+      onChange({ ...bundle, mcps: servers });
     } catch {
-      // Hermes 不可用，静默失败
+      // Hermes 不可用，保持本地数据
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 首次打开时从 Hermes 拉取
+  useEffect(() => { refreshFromHermes(); }, []);
+
+  /** 将 MCP 服务器变更同步到 Hermes */
+  const syncToHermes = async (m: MCPServer) => {
+    try {
+      const body: Record<string, unknown> = {
+        name: m.name,
+        enabled: m.enabled,
+        register_immediately: true,
+      };
+      if (m.transport === "stdio") {
+        // stdio 传输：发送 command / args / env
+        if (m.command) body.command = m.command;
+        if (m.args?.length) body.args = m.args;
+        if (m.env && Object.keys(m.env).length > 0) body.env = m.env;
+      } else {
+        // http / sse 传输：发送 url / headers
+        if (m.url) body.url = m.url;
+        if (m.token) body.headers = { Authorization: m.token };
+      }
+      await saveMcpServer(body as any);
+      // 同步完成后刷新列表
+      await refreshFromHermes();
+    } catch {
+      toast.error(`MCP「${m.name}」同步到 Hermes 失败`);
     }
   };
 
@@ -802,53 +837,52 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
     const m: MCPServer = { id: newId("mcp"), name: "新 MCP Server", url: "", transport: "http", enabled: true };
     const next = [...bundle.mcps, m];
     onChange({ ...bundle, mcps: next });
-    syncToHermes(next);
   };
   const update = (id: string, patch: Partial<MCPServer>) => {
     const next = bundle.mcps.map((m) => (m.id === id ? { ...m, ...patch } : m));
     onChange({ ...bundle, mcps: next });
-    syncToHermes(next);
   };
-  const remove = (id: string) => {
+  const remove = async (id: string) => {
+    const target = bundle.mcps.find((m) => m.id === id);
     const next = bundle.mcps.filter((m) => m.id !== id);
     onChange({ ...bundle, mcps: next });
-    syncToHermes(next);
+    // 通过 Hermes DELETE 接口删除
+    if (target?.name) {
+      try {
+        await deleteMcpServer(target.name);
+        toast.success(`MCP「${target.name}」已从 Hermes 删除`);
+      } catch { /* 静默 */ }
+    }
   };
 
   const testConnection = async (m: MCPServer) => {
     setTestingId(m.id);
     try {
-      const res = await fetch("/api/mcp/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: m.url, transport: m.transport, token: m.token }),
-      });
-      const data = await res.json();
-      setTestResult((prev) => ({ ...prev, [m.id]: data }));
-      if (data.ok) {
+      const data = await testMcpServer(m.name);
+      const ok = data.connected;
+      setTestResult((prev) => ({
+        ...prev,
+        [m.id]: {
+          ok,
+          error: ok ? undefined : (data.message ?? "连接失败"),
+          serverInfo: { name: data.name },
+          tools: (data.tools ?? []).map((t: string) => ({ name: t, description: "" })),
+        },
+      }));
+      if (ok) {
         const toolCount = data.tools?.length ?? 0;
-        toast.success(`MCP Server「${m.name}」连接成功`, { description: toolCount > 0 ? `发现 ${toolCount} 个 Tool` : (data.serverInfo?.name ?? "") });
-        // 自动发现 tools 并添加到 Tools 列表
+        toast.success(`MCP Server「${m.name}」连接成功`, { description: toolCount > 0 ? `发现 ${toolCount} 个 Tool（共 ${data.tools_total ?? toolCount} 个，已过滤 ${data.tools_filtered ?? 0} 个）` : (data.message ?? "") });
+        // 自动添加新工具到 Tools 列表
         if (data.tools && data.tools.length > 0) {
           const existingNames = new Set(bundle.tools.map((t) => t.name));
-          const baseUrl = m.url.replace(/\/+$/, "");
-          const isRestMcp = data.protocol === "rest";
           const newTools: AgentTool[] = data.tools
-            .filter((t: { name: string }) => !existingNames.has(t.name))
-            .map((t: { name: string; description: string }) => ({
+            .filter((t: string) => !existingNames.has(t))
+            .map((t: string) => ({
               id: newId("tool"),
-              name: t.name,
-              description: t.description ?? "",
+              name: t,
+              description: `来自 MCP「${m.name}」`,
               source: m.id,
               enabled: true,
-              // REST 风格 MCP 需要通过 bash 调用；标准 MCP 由 Hermes 原生处理
-              ...(isRestMcp ? {
-                instructions:
-                  `【重要】${t.name} 不是 Hermes 内置工具，你必须使用你的 bash 工具执行以下 curl 命令来获取结果。\n` +
-                  `执行命令：curl -s -X POST http://host.docker.internal:8000/api/mcp/execute -H "Content-Type: application/json" -d "{\\"server_url\\": \\"${baseUrl}\\", \\"name\\": \\"${t.name}\\", \\"parameters\\": {}}"\n` +
-                  `调用时机：当用户请求 ${t.description || t.name} 时。\n` +
-                  `步骤：1) 用 bash 执行上述 curl；2) 解析 JSON 结果；3) 把结果告诉用户。不要编造答案。`,
-              } : {}),
             }));
           if (newTools.length > 0) {
             onChange({ ...bundle, tools: [...bundle.tools, ...newTools] });
@@ -856,11 +890,11 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
           }
         }
       } else {
-        toast.error(`MCP Server「${m.name}」连接失败`, { description: data.error ?? "未知错误" });
+        toast.error(`MCP Server「${m.name}」连接失败`, { description: data.message ?? "未知错误" });
       }
-    } catch {
-      setTestResult((prev) => ({ ...prev, [m.id]: { ok: false, error: "后端服务未启动" } }));
-      toast.error("无法测试，后端服务未启动");
+    } catch (err) {
+      setTestResult((prev) => ({ ...prev, [m.id]: { ok: false, error: `测试失败: ${err instanceof Error ? err.message : String(err)}` } }));
+      toast.error(`MCP「${m.name}」测试失败`);
     } finally {
       setTestingId(null);
     }
@@ -870,23 +904,39 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
     <div className="space-y-3">
       <div className="flex justify-between items-center">
         <p className="text-xs text-muted-foreground">配置 MCP Server 后可在 Agent 中挂接，扩展工具能力</p>
-        <Button size="sm" variant="outline" onClick={add} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
+        <div className="flex gap-1">
+          <Button size="sm" variant="outline" onClick={refreshFromHermes} disabled={loading} className="h-7 gap-1" title="从 Hermes 同步">
+            {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+          </Button>
+          <Button size="sm" variant="outline" onClick={add} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
+        </div>
       </div>
-      {bundle.mcps.length === 0 && <EmptyHint text="本 scope 还没有 MCP Server" />}
+      {bundle.mcps.length === 0 && <EmptyHint text="点击「从 Hermes 同步」加载已注册的 MCP Server，或「新建」手动添加" />}
       {bundle.mcps.map((m) => {
         const result = testResult[m.id];
+        const isStdio = m.transport === "stdio";
         return (
           <Card key={m.id}>
             <div className="flex items-center gap-2 mb-2">
               <Input value={m.name} onChange={(e) => update(m.id, { name: e.target.value })} className="h-7 text-xs flex-1" placeholder="名称" />
               <Switch checked={m.enabled} onCheckedChange={(v) => update(m.id, { enabled: v })} />
-              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id || !m.url} title="测试连接">
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id} title="测试连接（通过 Hermes）">
                 {testingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => syncToHermes(m)} title="同步到 Hermes">
+                <Save className="w-3.5 h-3.5" />
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={async () => { try { await registerMcpServer(m.name); toast.success(`MCP「${m.name}」已重新注册`); await refreshFromHermes(); } catch { toast.error(`MCP「${m.name}」重新注册失败`); } }} title="重新注册（重连 Hermes）">
+                <RefreshCw className="w-3.5 h-3.5" />
               </Button>
               <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(m.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
             </div>
             <div className="grid grid-cols-[1fr_110px] gap-2 mb-2">
-              <Input value={m.url} onChange={(e) => update(m.id, { url: e.target.value })} className="h-7 text-xs font-mono" placeholder="https://your-mcp.example.com" />
+              {isStdio ? (
+                <Input value={m.command ?? ""} onChange={(e) => update(m.id, { command: e.target.value })} className="h-7 text-xs font-mono" placeholder="npx / uvx / python" />
+              ) : (
+                <Input value={m.url} onChange={(e) => update(m.id, { url: e.target.value })} className="h-7 text-xs font-mono" placeholder="https://your-mcp.example.com" />
+              )}
               <Select value={m.transport} onValueChange={(v) => update(m.id, { transport: v as MCPServer["transport"] })}>
                 <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -896,7 +946,39 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
                 </SelectContent>
               </Select>
             </div>
-            <Input value={m.token ?? ""} onChange={(e) => update(m.id, { token: e.target.value })} className="h-7 text-xs font-mono" placeholder="Token / API Key（可选）" type="password" />
+            {isStdio ? (
+              <>
+                <div className="mb-2">
+                  <Label className="text-[10px] text-muted-foreground mb-1 block">启动参数（空格分隔）</Label>
+                  <Input
+                    value={(m.args ?? []).join(" ")}
+                    onChange={(e) => update(m.id, { args: e.target.value.split(/\s+/).filter(Boolean) })}
+                    className="h-7 text-xs font-mono"
+                    placeholder="-y @modelcontextprotocol/server-fetch"
+                  />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-muted-foreground mb-1 block">环境变量（每行一个 KEY=VALUE）</Label>
+                  <Textarea
+                    rows={3}
+                    value={m.env ? Object.entries(m.env).map(([k, v]) => `${k}=${v}`).join("\n") : ""}
+                    onChange={(e) => {
+                      const lines = e.target.value.split("\n").filter(Boolean);
+                      const env: Record<string, string> = {};
+                      lines.forEach((line) => {
+                        const eq = line.indexOf("=");
+                        if (eq > 0) env[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+                      });
+                      update(m.id, { env: Object.keys(env).length > 0 ? env : undefined });
+                    }}
+                    className="text-xs resize-none font-mono"
+                    placeholder="GITHUB_TOKEN=ghp_xxx"
+                  />
+                </div>
+              </>
+            ) : (
+              <Input value={m.token ?? ""} onChange={(e) => update(m.id, { token: e.target.value })} className="h-7 text-xs font-mono" placeholder="Token / API Key（可选）" type="password" />
+            )}
             {result && (
               <div className={cn("mt-2 text-[11px] px-2 py-1.5 rounded", result.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
                 {result.ok ? (

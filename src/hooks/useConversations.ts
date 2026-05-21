@@ -184,6 +184,13 @@ export function useConversations() {
 
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
 
+  // ★ 确保 activeId 始终指向一个有效会话，避免消息发送后无归属
+  useEffect(() => {
+    if (conversations.length > 0 && !conversations.some((c) => c.id === activeId)) {
+      setActiveId(conversations[0].id);
+    }
+  }, [conversations, activeId]);
+
   // ─── Hermes 会话同步 ───
   const syncHermesSessions = useCallback(async () => {
     try {

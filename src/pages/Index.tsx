@@ -606,13 +606,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setStreamingContent("");
     streamingToolRef.current = []; // ★ 重置
 
-    // 构造 messages 上下文（过滤非对话消息）
-    const history: Array<{ role: string; content: string }> = (conv.active?.messages ?? [])
-      .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => ({
-        role: m.role as string,
-        content: m.content,
-    }));
+    // 只发送最后一条用户消息（不含历史上下文）
+    const history: Array<{ role: string; content: string }> = [];
     // 添加当前用户消息（含附件内容）
     let userContent = text;
     // 注入引用内容到用户消息
@@ -830,14 +825,12 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     sendChat(userMsg.content, userMsg.attachments);
   };
 
-  /** 编辑用户消息：删除该消息及之后所有消息，文本回填到输入框 */
+  /** 编辑用户消息：仅将文本回填到输入框，不删除消息、不切换对话 */
   const editUserMessage = (userMsgId: string): string | null => {
     const msgs = conv.active?.messages ?? [];
     const idx = msgs.findIndex((m) => m.id === userMsgId);
     if (idx < 0) return null;
-    const text = msgs[idx].content;
-    conv.replaceMessages(msgs.slice(0, idx));
-    return text;
+    return msgs[idx].content;
   };
 
   const applyToDoc = (snippet: string) => {
@@ -1290,7 +1283,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                         conv: { appendMessage: conv.appendMessage, updateMessage: conv.updateMessage },
                         setBusy: setAgentBusy,
                         abortRef: deepResearchAbortRef,
-                        session_id: conv.active?.hermesSessionId ?? conv.activeId,
+                        session_id: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`,
                         user_id: getCurrentUser() ?? undefined,
                       });
                     });

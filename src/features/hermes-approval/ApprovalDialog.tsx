@@ -12,30 +12,35 @@ interface Props {
   open: boolean;
   request: HermesApprovalRequest | null;
   onResolve: (choice: ApprovalChoice) => Promise<void> | void;
+  onClose: () => void;
 }
 
-export function ApprovalDialog({ open, request, onResolve }: Props) {
+export function ApprovalDialog({ open, request, onResolve, onClose }: Props) {
   const [submitting, setSubmitting] = useState<ApprovalChoice | null>(null);
 
   const handle = async (choice: ApprovalChoice) => {
     setSubmitting(choice);
     try {
       await onResolve(choice);
+      // 拒绝或批准后都关闭弹窗
+      onClose();
+    } catch {
+      // 失败时保留弹窗让用户重试
     } finally {
       setSubmitting(null);
     }
   };
 
   return (
-    <Dialog open={open}>
-      <DialogContent className="max-w-xl" onPointerDownOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-amber-500" />
             需要您的审批
           </DialogTitle>
           <DialogDescription>
-            Agent 准备执行一个被拦截的工具调用,请确认是否放行。
+            Agent 准备执行一个被拦截的工具调用，请确认是否放行。
           </DialogDescription>
         </DialogHeader>
 

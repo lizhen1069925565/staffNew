@@ -4,14 +4,13 @@
  * 注意:必须在 SSE 连接保持打开的状态下调用。
  */
 
-import { getApiBase } from "@/lib/apiBase";
 import type { ApprovalChoice } from "./types";
 
 export async function submitApproval(
   request_id: string,
   choice: ApprovalChoice,
 ): Promise<void> {
-  const res = await fetch(`${getApiBase()}/api/hermes/approval`, {
+  const res = await fetch("/api/hermes/approval", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ request_id, choice }),

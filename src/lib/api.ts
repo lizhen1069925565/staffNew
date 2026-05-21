@@ -247,6 +247,52 @@ export async function pushHermesToolsets(toolsets: string[]): Promise<{ ok: bool
   });
 }
 
+/** 获取 Hermes 已注册的 MCP 服务器列表 */
+export interface McpServerInfo {
+  name: string;
+  transport: string;
+  enabled: boolean;
+  tools_summary?: string;
+  config: Record<string, any>;
+}
+export async function fetchMcpServers(): Promise<{ servers: McpServerInfo[] }> {
+  return request("/api/hermes/mcp/servers");
+}
+
+/** 添加/更新 MCP 服务器（由 Hermes 管理） */
+export async function saveMcpServer(body: {
+  name: string;
+  url?: string;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  headers?: Record<string, string>;
+  enabled?: boolean;
+  timeout?: number;
+  connect_timeout?: number;
+  register_immediately?: boolean;
+}): Promise<any> {
+  return request("/api/hermes/mcp/servers", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** 删除 MCP 服务器 — DELETE /v1/mcp/servers/{name} */
+export async function deleteMcpServer(name: string): Promise<{ name: string; deleted: boolean; message: string }> {
+  return request(`/api/hermes/mcp/servers/${encodeURIComponent(name)}`, { method: "DELETE" });
+}
+
+/** 测试 MCP 服务器连接 — POST /v1/mcp/servers/{name}/test */
+export async function testMcpServer(name: string): Promise<{ name: string; connected: boolean; message: string; tools: string[]; tools_total: number; tools_filtered: number }> {
+  return request(`/api/hermes/mcp/servers/${encodeURIComponent(name)}/test`, { method: "POST" });
+}
+
+/** 重新注册 MCP 服务器 — POST /v1/mcp/servers/{name}/register */
+export async function registerMcpServer(name: string): Promise<{ name: string; registered: boolean; message: string; tools: string[] }> {
+  return request(`/api/hermes/mcp/servers/${encodeURIComponent(name)}/register`, { method: "POST" });
+}
+
 /* ─── Hermes Dashboard API (会话同步) ─── */
 
 export interface HermesSession {

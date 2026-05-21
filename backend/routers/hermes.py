@@ -1372,3 +1372,94 @@ async def hermes_sync_skills_config(body: dict, request: Request):
     result = await sync_skills_config_to_hermes(user_id, ws)
     return result
 
+
+# ══════════════════════════════════════════════
+#  MCP 服务器管理 — 代理 Hermes /v1/mcp/servers
+# ══════════════════════════════════════════════
+
+@router.get("/api/hermes/mcp/servers")
+async def hermes_list_mcp_servers():
+    """列出 MCP 服务器 — GET /v1/mcp/servers"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                f"{HERMES_BASE}/v1/mcp/servers",
+                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+            )
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(502, f"Hermes MCP 服务器列表获取失败: {e}")
+
+
+@router.post("/api/hermes/mcp/servers")
+async def hermes_add_mcp_server(body: dict):
+    """添加/更新 MCP 服务器 — POST /v1/mcp/servers
+
+    支持 HTTP 传输：
+    { "name": "...", "url": "...", "headers": {...}, "enabled": true, "register_immediately": true }
+
+    支持 stdio 传输：
+    { "name": "...", "command": "npx", "args": [...], "env": {...}, "enabled": true, "register_immediately": true }
+    """
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"{HERMES_BASE}/v1/mcp/servers",
+                json=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {HERMES_API_KEY}",
+                },
+            )
+            return resp.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes MCP 服务器注册超时")
+    except Exception as e:
+        raise HTTPException(502, f"Hermes MCP 服务器注册失败: {e}")
+
+
+@router.delete("/api/hermes/mcp/servers/{name}")
+async def hermes_delete_mcp_server(name: str):
+    """删除 MCP 服务器 — DELETE /v1/mcp/servers/{name}"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.delete(
+                f"{HERMES_BASE}/v1/mcp/servers/{name}",
+                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+            )
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(502, f"Hermes MCP 服务器删除失败: {e}")
+
+
+@router.post("/api/hermes/mcp/servers/{name}/test")
+async def hermes_test_mcp_server(name: str):
+    """测试 MCP 服务器连接 — POST /v1/mcp/servers/{name}/test"""
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"{HERMES_BASE}/v1/mcp/servers/{name}/test",
+                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+            )
+            return resp.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes MCP 服务器测试超时")
+    except Exception as e:
+        raise HTTPException(502, f"Hermes MCP 服务器测试失败: {e}")
+
+
+@router.post("/api/hermes/mcp/servers/{name}/register")
+async def hermes_register_mcp_server(name: str):
+    """重新注册 MCP 服务器 — POST /v1/mcp/servers/{name}/register"""
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(
+                f"{HERMES_BASE}/v1/mcp/servers/{name}/register",
+                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+            )
+            return resp.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes MCP 服务器注册超时")
+    except Exception as e:
+        raise HTTPException(502, f"Hermes MCP 服务器重新注册失败: {e}")
+
