@@ -19,6 +19,7 @@ interface Props {
   onOpenChange: (v: boolean) => void;
   /** skipSync=true 时 handleImport 不会再次调用 syncToBackend（适用于已由服务端创建的 skill） */
   onImport: (skills: Skill[], skipSync?: boolean) => void;
+  workspace: string;
 }
 
 /* -------- Hub 预览小卡片 -------- */
@@ -47,7 +48,7 @@ function HubPreview({ entry, onClose, onInstall }: { entry: HubSkillEntry; onClo
   );
 }
 
-export function SkillImportDialog({ open, onOpenChange, onImport }: Props) {
+export function SkillImportDialog({ open, onOpenChange, onImport, workspace }: Props) {
   const [tab, setTab] = useState("hub");
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -115,7 +116,7 @@ export function SkillImportDialog({ open, onOpenChange, onImport }: Props) {
     for (const f of Array.from(files)) {
       try {
         // 上传到服务端解析和持久化
-        const raw = await uploadSkillZip(f);
+        const raw = await uploadSkillZip(f, workspace);
         // 补拉完整 skill 详情（含文件内容），确保 SkillEditor 可直接渲染
         let skill: Skill;
         try {

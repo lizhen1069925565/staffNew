@@ -135,9 +135,10 @@ export async function deleteSkill(skillId: string, ws: string = "default"): Prom
   return request(`/api/skills/${skillId}?ws=${encodeURIComponent(ws)}`, { method: "DELETE" });
 }
 
-export async function uploadSkillZip(file: File): Promise<Skill> {
+export async function uploadSkillZip(file: File, ws: string): Promise<Skill> {
   const form = new FormData();
   form.append("file", file);
+  form.append("ws", ws);
   const res = await fetch(`${API_BASE}/api/skills/upload`, withUserHeaders({ method: "POST", body: form }, false));
   if (!res.ok) throw new Error("上传 Skill 失败");
   return res.json();

@@ -65,6 +65,8 @@ export interface ChatMessage {
   deepResearch?: import("@/features/deep-research").DeepResearchState;
   /** hermes.tool.process 工具调用 JSON 数组（嵌入助手回复中展示） */
   toolProcesses?: string[];
+  /** tool process 在 content 中的文本偏移量（与 toolProcesses 一一对应） */
+  toolProcessOffsets?: number[];
   time: string;
 }
 

@@ -142,7 +142,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const streamingAbortRef = useRef<AbortController | null>(null);
   const deepResearchAbortRef = useRef<AbortController | null>(null);
   const abortedRef = useRef(false); // 标记用户是否已手动终止
-  const streamingToolRef = useRef<string[]>([]); // ★ 流式期间收集 tool process JSON
+  const streamingToolRef = useRef<Array<{ offset: number; json: string }>>([]); // ★ 流式期间收集 tool process（含文本偏移量）
+  const streamingTextRef = useRef(""); // ★ 流式期间追踪当前文本长度
   const [saveLabel, setSaveLabel] = useState("已保存");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -605,6 +606,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setAgentBusy(true);
     setStreamingContent("");
     streamingToolRef.current = []; // ★ 重置
+    streamingTextRef.current = "";
 
     // 只发送最后一条用户消息（不含历史上下文）
     const history: Array<{ role: string; content: string }> = [];
@@ -668,7 +670,11 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         history,
         // onChunk: 只更新 streamingContent，不触碰 conversations
         (delta) => {
-          setStreamingContent((prev) => (prev ?? "") + delta);
+          setStreamingContent((prev) => {
+            const next = (prev ?? "") + delta;
+            streamingTextRef.current = next;
+            return next;
+          });
         },
         // onDone: 流式完成，写入完整消息到锁定的 conversation，清空 streaming
         (fullText, fullReasoning) => {
@@ -678,7 +684,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             role: "assistant",
             content: fullText,
             reasoning: fullReasoning,
-            toolProcesses: streamingToolRef.current.length > 0 ? [...streamingToolRef.current] : undefined, // ★
+            toolProcesses: streamingToolRef.current.length > 0 ? streamingToolRef.current.map(t => t.json) : undefined,
+            toolProcessOffsets: streamingToolRef.current.length > 0 ? streamingToolRef.current.map(t => t.offset) : undefined,
             contextDocs: activeDoc ? [activeDoc.name] : undefined,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           };
@@ -754,7 +761,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             setStreamingReasoning((prev) => (prev ?? "") + delta);
           },
           onToolProcess: (json) => {
-            streamingToolRef.current.push(json);
+            streamingToolRef.current.push({
+              offset: streamingTextRef.current.length,
+              json,
+            });
           },
           // ★ Hermes Session Headers：conversation 即 Session-Id，用户 ID 即 Session-Key
           sessionId: convPlatform === "wechat"
@@ -802,7 +812,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         role: "assistant",
         content: `${partial || ""}${partial ? "\n\n" : ""}*⚠️ 用户已终止生成*`,
         reasoning: partialReasoning || undefined,
-        toolProcesses: streamingToolRef.current.length > 0 ? [...streamingToolRef.current] : undefined, // ★
+        toolProcesses: streamingToolRef.current.length > 0 ? streamingToolRef.current.map(t => t.json) : undefined,
+        toolProcessOffsets: streamingToolRef.current.length > 0 ? streamingToolRef.current.map(t => t.offset) : undefined,
         contextDocs: activeDoc ? [activeDoc.name] : undefined,
         time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
@@ -1326,8 +1337,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       <AgentConfigDrawer
         open={agentConfigOpen}
         onOpenChange={setAgentConfigOpen}
-        workspace={workspace}
+        workspace={currentWs}
         onApply={(bundle) => setAgentConfig(bundle)}
+        onSkillsChanged={() => { refreshSkills(); refreshTree(); }}
       />
       <SkillEditor
         open={skillEditorOpen}

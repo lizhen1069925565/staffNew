@@ -13,7 +13,18 @@ from routers.hermes import (
     _load_text,
     _load_pdf_text,
 )
-from config import get_current_user_id, get_user_skills_root, DEFAULT_WS
+from config import get_current_user_id, get_user_skills_root, get_user_workspaces_root, DEFAULT_WS
+
+# 宿主机工作区根目录（Hermes 运行在宿主机，需要用宿主机路径）
+_HOST_WORKSPACES_ROOT = Path(os.environ.get("HERMES_SKILLS_BASE", str(WORKSPACES_ROOT)))
+
+def _to_host_path(container_path: str) -> str:
+    """将容器内工作区路径转为宿主机路径，供 system prompt 发送给 Hermes"""
+    ctr_root = str(WORKSPACES_ROOT)
+    host_root = str(_HOST_WORKSPACES_ROOT)
+    if container_path.startswith(ctr_root):
+        return host_root + container_path[len(ctr_root):]
+    return container_path
 
 # 从原 hermes.py 复制过来的辅助常量
 _TEXT_EXTS = {
@@ -127,7 +138,8 @@ def _build_system_prompt(meta: dict) -> str:
 
     # ── 1. 工作区信息（路径）──────────────────────────────────────────────
     if ws:
-        ws_abs = str(WORKSPACES_ROOT / ws).replace("\\", "/")
+        user_ws_root = get_user_workspaces_root()
+        ws_abs = _to_host_path(str(user_ws_root / ws).replace("\\", "/"))
         parts.append(f"## 当前工作区\n**路径：{ws_abs}**\n")
         tree = _list_workspace_tree(ws)
         if tree:
@@ -139,7 +151,7 @@ def _build_system_prompt(meta: dict) -> str:
         parts.append("")
 
         # ── 2. 精准文件内容注入 ────────────────────────────────────────
-        ws_path = WORKSPACES_ROOT / ws
+        ws_path = user_ws_root / ws
 
         # 收集需要注入内容的文件路径
         priority_paths = []
@@ -230,7 +242,7 @@ def _build_system_prompt(meta: dict) -> str:
 
     # ── 5. 路径约束 ────────────────────────────────────────────────────
     if ws:
-        ws_root = str(WORKSPACES_ROOT / ws).replace("\\", "/")
+        ws_root = _to_host_path(str(get_user_workspaces_root() / ws).replace("\\", "/"))
         data_root = str(BASE_DIR).replace("\\", "/")
         injected = priority_paths if priority_paths else []
         injected_str = "、".join(injected) if injected else "无"

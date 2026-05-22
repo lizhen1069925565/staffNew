@@ -16,7 +16,7 @@ import type { Skill } from "@/lib/agentConfig";
 import { serializeSkillMd, parseSkillMd, skillToZipBlob } from "@/lib/skillIO";
 import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 
-type SelKey = "meta" | "instructions";
+type SelKey = "meta" | "instructions" | `scripts:${number}` | `references:${number}` | `assets:${number}`;
 
 interface Props {
   open: boolean;
@@ -166,6 +166,24 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
               <div className="p-2 space-y-3 text-sm">
                 <TreeRow icon={FileText} label="元信息" active={sel === "meta"} onClick={() => setSel("meta")} />
                 <TreeRow icon={FileText} label="SKILL.md" active={sel === "instructions"} onClick={() => setSel("instructions")} />
+                {([["scripts", "📜 脚本"], ["references", "📖 参考"], ["assets", "🖼️ 资源"]] as const).map(([key, label]) => {
+                  const files = (d as any)[key] as { path: string; content: string }[] | undefined;
+                  if (!files || files.length === 0) return null;
+                  return (
+                    <div key={key}>
+                      <div className="text-[11px] font-semibold text-subtle px-2 mb-1">{label}</div>
+                      {files.map((f, i) => (
+                        <TreeRow
+                          key={f.path}
+                          icon={FileText}
+                          label={f.path.split("/").pop() ?? f.path}
+                          active={sel === `${key}:${i}`}
+                          onClick={() => setSel(`${key}:${i}` as SelKey)}
+                        />
+                      ))}
+                    </div>
+                  );
+                })}
               </div>
             </ScrollArea>
           </aside>
@@ -214,6 +232,24 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
                 )}
               </div>
             )}
+            {/* 子文件内容 */}
+            {(sel.startsWith("scripts:") || sel.startsWith("references:") || sel.startsWith("assets:")) && (() => {
+              const [bucket, idxStr] = sel.split(":");
+              const idx = parseInt(idxStr);
+              const files = (d as any)[bucket] as { path: string; content: string }[] | undefined;
+              const file = files?.[idx];
+              if (!file) return <div className="p-4 text-xs text-muted-foreground">文件不存在</div>;
+              return (
+                <div className="flex-1 flex flex-col p-4 gap-2 min-h-0">
+                  <Label className="text-xs text-muted-foreground">{file.path}</Label>
+                  <Textarea
+                    value={file.content}
+                    readOnly
+                    className="flex-1 font-mono text-xs resize-none"
+                  />
+                </div>
+              );
+            })()}
           </main>
         </div>
       </DialogContent>

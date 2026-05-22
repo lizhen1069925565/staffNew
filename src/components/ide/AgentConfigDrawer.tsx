@@ -39,7 +39,7 @@ import {
   SKILL_VARIABLES,
   DEFAULT_CUSTOM_TOOLS,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, hermesTools, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer, registerMcpServer } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, hermesTools, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -48,9 +48,10 @@ interface Props {
   onOpenChange: (v: boolean) => void;
   workspace: string;
   onApply?: (effective: AgentConfigBundle) => void;
+  onSkillsChanged?: () => void;
 }
 
-export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Props) {
+export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSkillsChanged }: Props) {
   const [scope, setScope] = useState<Scope>("workspace");
   const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [] });
   const [tab, setTab] = useState("skills");
@@ -67,8 +68,8 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
         const merged = [...remoteSkills.map((rs: any) => {
           const localSkill = local.skills.find((ls) => ls.id === rs.id);
           if (localSkill) {
-            // 保留本地的 enabled 状态（用户开关优先），其余字段以后端为准
-            return { ...rs, enabled: localSkill.enabled ?? rs.enabled, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
+            // 只保留本地的 enabled 状态（用户开关优先），文件列表以后端为准
+            return { ...rs, enabled: localSkill.enabled ?? rs.enabled };
           }
           return rs;
         }), ...localOnly];
@@ -154,7 +155,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
 
           <div className="flex-1 overflow-y-auto scrollbar-thin px-5 py-4">
             <TabsContent value="skills" className="mt-0">
-              <SkillsSection bundle={bundle} onChange={persist} onSetBundle={setBundle} scope={scope} workspace={workspace ?? ""} />
+              <SkillsSection bundle={bundle} onChange={persist} onSetBundle={setBundle} scope={scope} workspace={workspace ?? ""} onSkillsChanged={onSkillsChanged} />
             </TabsContent>
             <TabsContent value="tools" className="mt-0">
               <ToolsSection bundle={bundle} effective={effective} onChange={persist} />
@@ -168,13 +169,9 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply }: Pr
           </div>
         </Tabs>
 
-        <div className="px-5 py-3 border-t border-border flex items-center justify-between bg-[hsl(var(--surface))]">
+        <div className="px-5 py-3 border-t border-border flex items-center bg-[hsl(var(--surface))]">
           <div className="text-[11px] text-subtle">
             生效汇总：{effective.agents.length} Agent · {effective.skills.length} Skill · {effective.tools.length + BUILTIN_TOOLS.length} Tool · {effective.mcps.length} MCP · {(effective.channels ?? []).length} Channel
-          </div>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>取消</Button>
-            <Button size="sm" onClick={handleApply} className="gap-1"><Save className="w-3.5 h-3.5" />保存并应用</Button>
           </div>
         </div>
       </SheetContent>
@@ -365,9 +362,10 @@ interface SkillsSectionProps {
   onSetBundle: React.Dispatch<React.SetStateAction<AgentConfigBundle>>;
   scope: Scope;
   workspace: string;
+  onSkillsChanged?: () => void;
 }
 
-function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: SkillsSectionProps) {
+function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkillsChanged }: SkillsSectionProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [newSkillIds, setNewSkillIds] = useState<Set<string>>(new Set());
@@ -499,6 +497,8 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
       const remote = await fetchSkills(workspace);
       setAll(remote);
     } catch { /* 拉取失败则保留当前本地状态 */ }
+    // 通知外层刷新左侧技能树
+    onSkillsChanged?.();
   };
   const editing = editingId ? (bundle.skills.find((s) => s.id === editingId) ?? null) : null;
 
@@ -595,7 +595,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace }: Skil
         }}
         onToggleEnabled={(v) => editingId && update(editingId, { enabled: v })}
       />
-      <SkillImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={handleImport} />
+      <SkillImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={handleImport} workspace={workspace} />
     </div>
   );
 }
@@ -778,6 +778,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string; serverInfo?: { name?: string; version?: string }; tools?: Array<{ name: string; description: string }> }>>({});
   const [loading, setLoading] = useState(false);
+  const [hermesSynced, setHermesSynced] = useState(false);
 
   // 从 Hermes API 拉取已注册的 MCP 服务器列表
   const refreshFromHermes = async () => {
@@ -837,6 +838,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
     const m: MCPServer = { id: newId("mcp"), name: "新 MCP Server", url: "", transport: "http", enabled: true };
     const next = [...bundle.mcps, m];
     onChange({ ...bundle, mcps: next });
+    setHermesSynced(false); // 新增后需要重新同步 Hermes 才能测试连接
   };
   const update = (id: string, patch: Partial<MCPServer>) => {
     const next = bundle.mcps.map((m) => (m.id === id ? { ...m, ...patch } : m));
@@ -905,7 +907,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
       <div className="flex justify-between items-center">
         <p className="text-xs text-muted-foreground">配置 MCP Server 后可在 Agent 中挂接，扩展工具能力</p>
         <div className="flex gap-1">
-          <Button size="sm" variant="outline" onClick={refreshFromHermes} disabled={loading} className="h-7 gap-1" title="从 Hermes 同步">
+          <Button size="sm" variant="outline" onClick={async () => { await refreshFromHermes(); setHermesSynced(true); }} disabled={loading} className="h-7 gap-1" title="从 Hermes 同步">
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
           </Button>
           <Button size="sm" variant="outline" onClick={add} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
@@ -919,15 +921,12 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
           <Card key={m.id}>
             <div className="flex items-center gap-2 mb-2">
               <Input value={m.name} onChange={(e) => update(m.id, { name: e.target.value })} className="h-7 text-xs flex-1" placeholder="名称" />
-              <Switch checked={m.enabled} onCheckedChange={(v) => update(m.id, { enabled: v })} />
+              <Switch checked={m.enabled} onCheckedChange={async (v) => { update(m.id, { enabled: v }); try { const body: Record<string, unknown> = { name: m.name, enabled: v }; if (m.transport === "stdio") { if (m.command) body.command = m.command; if (m.args?.length) body.args = m.args; if (m.env && Object.keys(m.env).length > 0) body.env = m.env; } else { if (m.url) body.url = m.url; if (m.token) body.headers = { Authorization: m.token }; } await saveMcpServer(body as any); } catch { /* 静默 */ } }} />
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id} title="测试连接（通过 Hermes）">
                 {testingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
               </Button>
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => syncToHermes(m)} title="同步到 Hermes">
                 <Save className="w-3.5 h-3.5" />
-              </Button>
-              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={async () => { try { await registerMcpServer(m.name); toast.success(`MCP「${m.name}」已重新注册`); await refreshFromHermes(); } catch { toast.error(`MCP「${m.name}」重新注册失败`); } }} title="重新注册（重连 Hermes）">
-                <RefreshCw className="w-3.5 h-3.5" />
               </Button>
               <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(m.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
             </div>

@@ -1556,16 +1556,37 @@ const ChatBubble = memo(({
         {!isUser && msg.reasoning && (
           <ReasoningBlock content={msg.reasoning} />
         )}
-        {/* ★ 工具调用卡片：嵌入助手回复 */}
-        {!isUser && msg.toolProcesses && msg.toolProcesses.length > 0 && (
-          <div className="mb-2 space-y-1.5">
-            {msg.toolProcesses.map((json, i) => {
-              const data = parseToolProcess(json);
-              if (!data) return null;
-              return <ToolProcessCard key={i} data={data} />;
-            })}
-          </div>
-        )}
+        {(() => {
+          // ★ 工具调用卡片：按偏移量交错插入文本间
+          if (!isUser && msg.toolProcesses && msg.toolProcesses.length > 0) {
+            const offsets = msg.toolProcessOffsets ?? [];
+            const segments: Array<{ type: "text"; content: string } | { type: "tool"; json: string }> = [];
+            let lastPos = 0;
+            for (let i = 0; i < msg.toolProcesses.length; i++) {
+              const offset = offsets[i] ?? 0;
+              if (offset > lastPos) {
+                segments.push({ type: "text", content: msg.content.slice(lastPos, offset) });
+              }
+              segments.push({ type: "tool", json: msg.toolProcesses[i] });
+              lastPos = offset;
+            }
+            if (lastPos < msg.content.length) {
+              segments.push({ type: "text", content: msg.content.slice(lastPos) });
+            }
+            return (
+              <div className="space-y-1.5">
+                {segments.map((seg, i) =>
+                  seg.type === "tool" ? (
+                    (() => { const data = parseToolProcess(seg.json); return data ? <ToolProcessCard key={i} data={data} /> : null; })()
+                  ) : (
+                    <p key={i} className="whitespace-pre-wrap leading-relaxed">{seg.content}</p>
+                  )
+                )}
+              </div>
+            );
+          }
+          return null;
+        })()}
         {isUser ? (
           <>
             <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
