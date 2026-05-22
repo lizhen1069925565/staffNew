@@ -640,6 +640,13 @@ async def hermes_chat(body: dict, request: Request):
         "Content-Type": "application/json",
         "Authorization": f"Bearer {HERMES_API_KEY}",
     }
+    # ★ 透传前端传入的 X-Hermes-Session-Id / X-Hermes-Session-Key（如有）
+    incoming_session_id = request.headers.get("X-Hermes-Session-Id")
+    if incoming_session_id:
+        headers["X-Hermes-Session-Id"] = incoming_session_id
+    incoming_session_key = request.headers.get("X-Hermes-Session-Key")
+    if incoming_session_key:
+        headers["X-Hermes-Session-Key"] = incoming_session_key
 
     try:
         if stream:
@@ -672,7 +679,14 @@ async def hermes_chat(body: dict, request: Request):
                     json=body,
                     headers=headers,
                 )
-                return JSONResponse(content=resp.json(), status_code=resp.status_code)
+                resp_headers: dict[str, str] = {}
+                sid = resp.headers.get("x-hermes-session-id")
+                if sid:
+                    resp_headers["X-Hermes-Session-Id"] = sid
+                skey = resp.headers.get("x-hermes-session-key")
+                if skey:
+                    resp_headers["X-Hermes-Session-Key"] = skey
+                return JSONResponse(content=resp.json(), status_code=resp.status_code, headers=resp_headers)
     except httpx.TimeoutException:
         raise HTTPException(504, "Hermes Agent 响应超时")
     except Exception as e:

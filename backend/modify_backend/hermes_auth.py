@@ -12,11 +12,17 @@ from config import HERMES_API_KEY
 HERMES_AUTH_HEADER = f"Bearer {HERMES_API_KEY}"
 
 _hermes_resp_session_key: ContextVar[str] = ContextVar("hermes_resp_session_key", default="")
+_hermes_resp_session_id: ContextVar[str] = ContextVar("hermes_resp_session_id", default="")
 
 
 def get_resp_session_key() -> str:
     """获取当前请求上下文中 Hermes 后端 SSE 响应头返回的 X-Hermes-Session-Key。"""
     return _hermes_resp_session_key.get("")
+
+
+def get_resp_session_id() -> str:
+    """获取当前请求上下文中 Hermes 后端 SSE 响应头返回的 X-Hermes-Session-Id。"""
+    return _hermes_resp_session_id.get("")
 
 
 def _url_matches(url) -> bool:
@@ -51,6 +57,9 @@ class _StreamContextWrapper:
             session_key = resp.headers.get("x-hermes-session-key", "")
             if session_key:
                 _hermes_resp_session_key.set(session_key)
+            session_id = resp.headers.get("x-hermes-session-id", "")
+            if session_id:
+                _hermes_resp_session_id.set(session_id)
         return resp
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
@@ -74,7 +83,10 @@ def _sr_init_wrapper(self, *args, **kwargs):
     session_key = _hermes_resp_session_key.get("")
     if session_key:
         headers["X-Hermes-Session-Key"] = session_key
-        kwargs["headers"] = headers
+    session_id = _hermes_resp_session_id.get("")
+    if session_id:
+        headers["X-Hermes-Session-Id"] = session_id
+    kwargs["headers"] = headers
     _orig_sr_init(self, *args, **kwargs)
 
 
@@ -124,10 +136,11 @@ def _hermes_stream(self, method, url, **kw):
     if _url_matches(url):
         kw.setdefault("headers", {})
         kw["headers"]["Authorization"] = HERMES_AUTH_HEADER
-        # 透传前端传入的 X-Hermes-Session-Key（如有）
-        incoming_key = kw["headers"].get("X-Hermes-Session-Key")
-        if incoming_key:
-            kw["headers"]["X-Hermes-Session-Key"] = incoming_key
+        # 透传前端传入的 X-Hermes-Session-Key / X-Hermes-Session-Id（如有）
+        for hdr in ("X-Hermes-Session-Key", "X-Hermes-Session-Id"):
+            incoming = kw["headers"].get(hdr)
+            if incoming:
+                kw["headers"][hdr] = incoming
     return _StreamContextWrapper(self, method, url, **kw)
 
 

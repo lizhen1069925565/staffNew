@@ -756,6 +756,11 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           onToolProcess: (json) => {
             streamingToolRef.current.push(json);
           },
+          // ★ Hermes Session Headers：conversation 即 Session-Id，用户 ID 即 Session-Key
+          sessionId: convPlatform === "wechat"
+            ? `vstaff-wechat-${currentUser}`
+            : (conv.active?.hermesSessionId ?? `quill-${conv.activeId}`),
+          sessionKey: `vstaff-user-${currentUser}`,
         },
       );
     } catch (err) {

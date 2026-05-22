@@ -403,6 +403,10 @@ export async function hermesChatStream(
     doc_path?: string;
     onReasoning?: (text: string) => void;
     onToolProcess?: (json: string) => void;
+    /** 透传给后端的 X-Hermes-Session-Id */
+    sessionId?: string;
+    /** 透传给后端的 X-Hermes-Session-Key */
+    sessionKey?: string;
   },
 ): Promise<void> {
   const body: Record<string, unknown> = {
@@ -416,9 +420,13 @@ export async function hermesChatStream(
   }
   if (options?.workspace) body.workspace = options.workspace;
   if (options?.doc_path) body.doc_path = options.doc_path;
+  // ★ 构建请求头（含 X-Hermes-Session-Id / X-Hermes-Session-Key）
+  const reqHeaders: Record<string, string> = { "Content-Type": "application/json" };
+  if (options?.sessionId) reqHeaders["X-Hermes-Session-Id"] = options.sessionId;
+  if (options?.sessionKey) reqHeaders["X-Hermes-Session-Key"] = options.sessionKey;
   const res = await fetch(`${API_BASE}/api/hermes/chat`, withUserHeaders({
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: reqHeaders,
     body: JSON.stringify(body),
     signal: options?.signal,
   }));
