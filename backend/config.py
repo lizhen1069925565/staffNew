@@ -150,7 +150,7 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", str(Path(__file__).parent / "data")))
 BASE_DIR = DATA_DIR
 UPLOADS_DIR = BASE_DIR / "uploads"
 TEMPLATES_DIR = BASE_DIR / "templates"
-WORKSPACES_ROOT = BASE_DIR / "workspaces"
+WORKSPACES_ROOT = Path(os.environ.get("WORKSPACES_ROOT", str(BASE_DIR / "workspaces")))
 DEFAULT_WS = "default"
 
 def get_user_workspaces_root(user_id: str = "") -> Path:

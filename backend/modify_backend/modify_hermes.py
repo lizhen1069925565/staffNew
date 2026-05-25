@@ -153,39 +153,25 @@ def _build_system_prompt(meta: dict) -> str:
         # ── 2. 精准文件内容注入 ────────────────────────────────────────
         ws_path = user_ws_root / ws
 
-        # 收集需要注入内容的文件路径
-        priority_paths = []
+        # 只注入当前在编辑器中打开的文件
         if doc_path_norm:
-            priority_paths.append(doc_path_norm)
-
-        recent = _get_recent_files(ws_path, doc_path_norm)
-        for item in recent:
-            if item["path"] not in priority_paths:
-                priority_paths.append(item["path"])
-
-        # 标注来源
-        doc_label = "当前打开的文件" if doc_path_norm else None
-        recent_labels = {r["path"]: f"最近修改（{_format_mtime(r['mtime'])}）" for r in recent}
-
-        if priority_paths:
             parts.append("### 文件内容（已注入）")
             parts.append("以下文件的内容已完整注入，请直接引用：")
             parts.append("")
-            for p in priority_paths:
-                label = doc_label if p == doc_path_norm and doc_label else recent_labels.get(p, "")
-                full = ws_path / p
-                content = _load_file_content(full) if full.exists() else "(文件不存在)"
-                parts.append(f"#### {p} {('— ' + label) if label else ''}")
-                parts.append("```")
-                parts.append(content)
-                parts.append("```")
-                parts.append("")
+            full = ws_path / doc_path_norm
+            content = _load_file_content(full) if full.exists() else "(文件不存在)"
+            parts.append(f"#### {doc_path_norm} — 当前打开的文件")
+            parts.append("```")
+            parts.append(content)
+            parts.append("```")
+            parts.append("")
         else:
             parts.append("### 文件内容")
-            parts.append("（当前工作区没有可注入的文本文件）\n")
+            parts.append("（当前没有打开的文件）\n")
 
     # ── 3. 可用 Skill 注入 ─────────────────────────────────────────────
     skill_ids = meta.get("skills", [])
+    print(f'================={meta.get("skills", [])}')
     if skill_ids:
         parts.append("## 可用 Skills")
         parts.append("你可以根据用户意图自主调用以下 Skill：")
@@ -244,7 +230,7 @@ def _build_system_prompt(meta: dict) -> str:
     if ws:
         ws_root = _to_host_path(str(get_user_workspaces_root() / ws).replace("\\", "/"))
         data_root = str(BASE_DIR).replace("\\", "/")
-        injected = priority_paths if priority_paths else []
+        injected = [doc_path_norm] if doc_path_norm else []
         injected_str = "、".join(injected) if injected else "无"
         parts.append(
             f"## ⚠️ 路径与文件查询约束（严格遵守）\n"

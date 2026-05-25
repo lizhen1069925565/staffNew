@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { type Skill, HUB_SKILLS, buildSkillFromHub, type HubSkillEntry } from "@/lib/agentConfig";
-import { skillFromPaste, skillFromGithub, parseSkillMd } from "@/lib/skillIO";
+import { skillFromPaste, skillFromGithub, parseSkillMd, skillToZipBlob } from "@/lib/skillIO";
 import { uploadSkillZip, fetchSkill } from "@/lib/api";
 
 interface Props {
@@ -151,7 +151,17 @@ export function SkillImportDialog({ open, onOpenChange, onImport, workspace }: P
     setGithubLoading(true);
     try {
       const skill = await skillFromGithub(githubUrl);
-      onImport([skill]);
+      // 转 ZIP 上传到后端，创建 skills/<name>/ 子目录结构
+      const blob = await skillToZipBlob(skill);
+      const file = new File([blob], `${skill.name}.zip`, { type: "application/zip" });
+      const raw = await uploadSkillZip(file, workspace);
+      let fullSkill: Skill;
+      try {
+        fullSkill = await fetchSkill(raw.id) as unknown as Skill;
+      } catch {
+        fullSkill = raw as unknown as Skill;
+      }
+      onImport([fullSkill], true); // skipSync=true，已由 uploadSkillZip 持久化
       toast.success(`已导入：${skill.name}`, {
         description: `脚本 ${skill.scripts?.length ?? 0} 个 · 参考 ${skill.references?.length ?? 0} 个`,
       });

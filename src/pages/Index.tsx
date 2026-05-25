@@ -20,14 +20,14 @@ import { AIPanel } from "@/components/ide/AIPanel";
 import { CommandPalette } from "@/components/ide/CommandPalette";
 import { QuestDrawer } from "@/components/ide/QuestDrawer";
 import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
-import { loadEffective, dispatchToChannel, type AgentConfigBundle, type Skill, type SkillFile, BUILTIN_TOOLS, DEFAULT_CUSTOM_TOOLS } from "@/lib/agentConfig";
+import { loadEffective, saveScope, dispatchToChannel, type AgentConfigBundle, type Skill, type SkillFile, BUILTIN_TOOLS, DEFAULT_CUSTOM_TOOLS } from "@/lib/agentConfig";
 import { ViewSwitcher, type ViewMode } from "@/components/ide/ViewSwitcher";
 import { FilePreview, detectKind } from "@/components/ide/FilePreview";
 import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, type Template, type QuestData, getCurrentUser } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, hermesModels, fetchUserModelConfig, activateModel, getModelConfig, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -119,6 +119,105 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const workspace = "main";
   const [agentConfig, setAgentConfig] = useState<AgentConfigBundle>(() => loadEffective(workspace));
   const activeAgent = agentConfig.agents.find((a) => a.id === agentConfig.activeAgentId) ?? agentConfig.agents[0];
+  const [availableModels, setAvailableModels] = useState<{ value: string; label: string }[]>([]);
+  const modelSyncedRef = useRef(false); // 标记 Hermes 同步是否已完成（首次加载只同步一次，避免覆盖用户手动选择）
+
+  // 拉取可用模型列表（Hermes 内置 + 后端用户模型配置）+ 同步 Hermes 当前激活模型
+  useEffect(() => {
+    const loadModels = async () => {
+      const models: { value: string; label: string }[] = [{ value: "Hermes", label: "Hermes" }];
+      const userConfigs: { id: string; name: string; model_id: string }[] = [];
+      
+      // Hermes 内置模型
+      try {
+        const res = await hermesModels();
+        for (const m of (res.data ?? [])) {
+          if (m.id && m.id !== "Hermes") {
+            models.push({ value: m.id, label: m.id });
+          }
+        }
+      } catch { /* 忽略 */ }
+      
+      // 后端用户模型配置（已加密存储的模型）
+      try {
+        const config = await fetchUserModelConfig(currentUser);
+        for (const m of (config.models ?? [])) {
+          userConfigs.push({ id: m.id, name: m.name, model_id: m.model_id });
+          models.push({ value: m.id, label: `${m.name} (自定义)` });
+        }
+      } catch { /* 忽略 */ }
+      
+      // ★ 仅首次加载时从 Hermes 同步当前激活模型；用户手动选择后不再自动覆盖
+      if (!modelSyncedRef.current) {
+        try {
+          const activeConfig = await getModelConfig();
+        if (activeConfig?.model) {
+          const hermesModel = activeConfig.model;
+          // 匹配用户配置中的 model_id（自定义模型）
+          const matchedConfig = userConfigs.find((c) => c.model_id === hermesModel);
+          let resolvedModel: string;
+          if (matchedConfig) {
+            resolvedModel = matchedConfig.id;
+          } else if (hermesModel === "hermes") {
+            resolvedModel = "Hermes";
+          } else {
+            resolvedModel = hermesModel;
+          }
+          setAgentConfig((prev) => {
+            const next = {
+              ...prev,
+              agents: prev.agents.map((a) =>
+                a.id === activeAgent.id ? { ...a, model: resolvedModel } : a
+              ),
+            };
+            saveScope("workspace", currentWs, next); // ★ 持久化，刷新不丢失
+            return next;
+          });
+        }
+        } catch { /* Hermes 不可用时保持现有选中 */ }
+        modelSyncedRef.current = true; // 标记同步已完成
+      }
+      
+      // ★ 合并本地 customModels（localStorage 中的），确保下拉列表包含所有可用模型
+      for (const cm of agentConfig.customModels) {
+        if (cm.enabled && !models.some(m => m.value === cm.id)) {
+          models.push({ value: cm.id, label: `${cm.name} (自定义)` });
+        }
+      }
+
+      setAvailableModels(models);
+    };
+    loadModels();
+  }, [currentUser, agentConfig.customModels]);
+
+  const handleModelChange = async (modelId: string) => {
+    console.log("[model] handleModelChange called, modelId:", modelId, "activeAgent.id:", activeAgent?.id, "currentWs:", currentWs);
+    // ★ 先通知后端激活模型到 Hermes，成功后才更新本地状态
+    if (modelId && modelId !== "Hermes") {
+      try {
+        const res: any = await activateModel(currentUser, modelId);
+        if (res?.success !== true) {
+          toast.error("模型切换失败", { description: res?.error || res?.detail || "Hermes 返回失败" });
+          return; // ★ 不更新本地状态
+        }
+      } catch (e: any) {
+        toast.error("模型切换失败", { description: e?.message || "激活请求失败" });
+        return; // ★ 不更新本地状态
+      }
+    }
+    setAgentConfig((prev) => {
+      const next = {
+        ...prev,
+        agents: prev.agents.map((a) =>
+          a.id === activeAgent.id ? { ...a, model: modelId } : a
+        ),
+      };
+      saveScope("workspace", currentWs, next); // 持久化到当前 scope
+      console.log("[model] handleModelChange: set agent model to", modelId, "next agents:", next.agents.map(a => `${a.id}=${a.model}`));
+      return next;
+    });
+  };
+
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
@@ -181,28 +280,26 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       .catch((e) => console.warn("加载模板失败", e));
   }, []);
 
-  // ★ 从后端加载 Skills 并合并到 agentConfig（解决新设备 localStorage 为空的问题）
+  // ★ 从后端加载 Skills 并合并到 agentConfig（按工作空间隔离，不再保留旧空间 skills）
   const refreshSkills = useCallback(() => {
     fetchSkills(currentWs)
       .then((remoteSkills) => {
         if (!remoteSkills || remoteSkills.length === 0) return;
         setAgentConfig((prev) => {
           const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
-          const localOnly = prev.skills.filter((s) => !remoteIds.has(s.id));
-          const merged = [
-            ...remoteSkills.map((rs: any) => {
-              const localSkill = prev.skills.find((ls) => ls.id === rs.id);
-              if (localSkill) {
-                // 保留本地的 enabled 状态（用户开关优先），其余字段以后端为准
-                return { ...rs, enabled: localSkill.enabled ?? rs.enabled, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
-              }
-              return rs;
-            }),
-            ...localOnly,
-          ];
+          const merged = remoteSkills.map((rs: any) => {
+            const localSkill = prev.skills.find((ls) => ls.id === rs.id);
+            if (localSkill) {
+              // 保留本地的 enabled 状态（用户开关优先），其余字段以后端为准
+              return { ...rs, enabled: localSkill.enabled ?? rs.enabled, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
+            }
+            return rs;
+          });
+          // 只保留当前空间远程返回的 skills + 本地尚未持久化的 skills（同空间内）
+          const localOnly = prev.skills.filter((s) => !remoteIds.has(s.id) && (s as any)._localPending);
           // 如果本地没有任何 tools，也注入默认自定义 tools
           const tools = prev.tools.length > 0 ? prev.tools : DEFAULT_CUSTOM_TOOLS;
-          return { ...prev, skills: merged, tools };
+          return { ...prev, skills: [...merged, ...localOnly], tools };
         });
       })
       .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
@@ -771,6 +868,12 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             ? `vstaff-wechat-${currentUser}`
             : (conv.active?.hermesSessionId ?? `quill-${conv.activeId}`),
           sessionKey: `vstaff-user-${currentUser}`,
+          // ★ 自定义模型配置：检查当前 Agent 是否选中了自定义模型
+          customModelConfig: (() => {
+            const cm = agentConfig.customModels?.find((m) => m.id === activeAgent?.model && m.enabled);
+            if (cm) return { apiBase: cm.apiBase, apiKey: cm.apiKey, modelId: cm.modelId };
+            return undefined;
+          })(),
         },
       );
     } catch (err) {
@@ -1001,6 +1104,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           setTabs([]);
           setActiveTabId(null);
           setWorkspaceRoot("");
+          // ★ 切换工作空间时重新加载 agentConfig，清除旧空间 skills/tools 等残留
+          setAgentConfig(loadEffective(ws));
+          modelSyncedRef.current = false; // 允许新空间重新同步 Hermes 模型
         }}
         onCreateWorkspace={async (name) => {
           try {
@@ -1308,6 +1414,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   skills={agentConfig.skills}
                   onSaveToWorkspace={handleSaveToWorkspace}
                   currentWs={currentWs}
+                  availableModels={availableModels}
+                  selectedModelId={activeAgent?.model}
+                  onModelChange={handleModelChange}
                 />
               </ResizablePanel>
         </ResizablePanelGroup>

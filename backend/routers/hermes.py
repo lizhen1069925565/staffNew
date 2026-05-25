@@ -229,7 +229,7 @@ def _build_system_prompt(meta: dict) -> str:
             else:
                 parts.append("（当前工作区没有文本文件）")
                 parts.append("")
-
+    print(f'================={meta.get("skills", [])}')
     # 2. 可用 Skill 注入
     skill_ids = meta.get("skills", [])
     if skill_ids:
@@ -472,6 +472,33 @@ async def hermes_models():
         raise HTTPException(502, f"Hermes Agent 连接失败: {e}")
 
 
+@router.get("/api/hermes/tools/info")
+async def hermes_tools_info():
+    """代理 GET /v1/tools/info — 返回 Hermes toolsets 及各自包含的 tools"""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(
+                f"{HERMES_BASE}/v1/tools/info",
+                headers={
+                    "Authorization": f"Bearer {HERMES_API_KEY}",
+                },
+            )
+            if resp.status_code >= 400:
+                detail = ""
+                try:
+                    detail = resp.text[:500]
+                except Exception:
+                    pass
+                raise HTTPException(502, f"Hermes 返回 {resp.status_code}: {detail}")
+            return resp.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes tools/info 超时")
+    except Exception as e:
+        if isinstance(e, HTTPException):
+            raise
+        raise HTTPException(502, f"tools/info 请求失败: {str(e)}")
+
+
 @router.get("/api/hermes/tools")
 async def hermes_tools():
     """聚合获取 Hermes 中所有工具（内置 hermes-cli + MCP toolset）
@@ -623,6 +650,61 @@ async def hermes_chat(body: dict, request: Request):
         conv = body.get("conversation")
         if conv and not conv.startswith(f"user-{user_id}-"):
             body["conversation"] = f"user-{user_id}-{conv}"
+
+    # ★ 自定义模型分流：如果请求体中有 custom_model_config，转发到自定义 endpoint
+    custom_config = body.pop("custom_model_config", None)
+    if custom_config:
+        api_base = custom_config.get("apiBase", "").strip()
+        api_key = custom_config.get("apiKey", "").strip()
+        model_id = custom_config.get("modelId", "").strip()
+        if not api_base or not model_id:
+            raise HTTPException(400, "custom_model_config 必须包含 apiBase 和 modelId")
+
+        # 覆盖 model 字段
+        body["model"] = model_id
+        # 移除可能存在的 workspace / doc_path（自定义模型不需要）
+        body.pop("workspace", None)
+        body.pop("doc_path", None)
+
+        stream = body.get("stream", False)
+        custom_headers = {"Content-Type": "application/json"}
+        if api_key:
+            custom_headers["Authorization"] = f"Bearer {api_key}"
+
+        try:
+            if stream:
+                async def custom_stream_generator():
+                    async with httpx.AsyncClient(timeout=120.0) as client:
+                        async with client.stream(
+                            "POST",
+                            f"{api_base.rstrip('/')}/chat/completions",
+                            json=body,
+                            headers=custom_headers,
+                        ) as resp:
+                            async for chunk in resp.aiter_bytes():
+                                yield chunk
+
+                return StreamingResponse(
+                    custom_stream_generator(),
+                    media_type="text/event-stream",
+                    headers={
+                        "Cache-Control": "no-cache",
+                        "Connection": "keep-alive",
+                        "X-Accel-Buffering": "no",
+                    },
+                )
+            else:
+                async with httpx.AsyncClient(timeout=120.0) as client:
+                    resp = await client.post(
+                        f"{api_base.rstrip('/')}/chat/completions",
+                        json=body,
+                        headers=custom_headers,
+                    )
+                    return JSONResponse(content=resp.json(), status_code=resp.status_code)
+        except httpx.TimeoutException:
+            raise HTTPException(504, "自定义模型响应超时")
+        except Exception as e:
+            raise HTTPException(502, f"自定义模型连接失败: {e}")
 
     # 注入 system prompt（读取 workspace/skills/tools 文件内容）
     body = _inject_system_prompt(body)
@@ -1511,4 +1593,86 @@ async def hermes_get_skills_enable():
             return resp.json()
     except Exception as e:
         raise HTTPException(502, f"Hermes Skill 启用状态查询失败: {e}")
+
+
+# ══════════════════════════════════════════════
+#  自定义模型管理 — 测试连接 + 聊天分流
+# ══════════════════════════════════════════════
+
+@router.post("/api/hermes/custom-model/test")
+async def hermes_custom_model_test(body: dict):
+    """测试自定义模型连接 — POST /api/hermes/custom-model/test
+
+    请求体：{ "apiBase": "https://api.openai.com/v1", "apiKey": "sk-..." }
+    后端请求 {apiBase}/models 验证连通性
+    """
+    api_base = (body.get("apiBase") or "").strip()
+    api_key = (body.get("apiKey") or "").strip()
+    if not api_base:
+        raise HTTPException(400, "apiBase 不能为空")
+
+    # 确保 apiBase 以 /v1 结尾时能正确处理 /models 端点
+    url = f"{api_base.rstrip('/')}/models"
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                models = [m.get("id", "") for m in data.get("data", []) if m.get("id")]
+                return {"ok": True, "models": models[:20]}  # 最多返回 20 个
+            else:
+                body_text = ""
+                try:
+                    body_text = resp.text[:300]
+                except Exception:
+                    pass
+                return {"ok": False, "error": f"HTTP {resp.status_code}: {body_text}"}
+    except httpx.TimeoutException:
+        return {"ok": False, "error": "连接超时"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+# ══════════════════════════════════════════════
+#  模型配置管理 — GET/PUT /v1/model/config
+# ══════════════════════════════════════════════
+
+@router.get("/api/hermes/model/config")
+async def hermes_get_model_config():
+    """获取模型配置 — GET /v1/model/config"""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(
+                f"{HERMES_BASE}/v1/model/config",
+                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+            )
+            return resp.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes 模型配置查询超时")
+    except Exception as e:
+        raise HTTPException(502, f"Hermes 模型配置查询失败: {str(e)}")
+
+
+@router.put("/api/hermes/model/config")
+async def hermes_update_model_config(body: dict):
+    """更新模型配置 — PUT /v1/model/config"""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.put(
+                f"{HERMES_BASE}/v1/model/config",
+                json=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {HERMES_API_KEY}",
+                },
+            )
+            return resp.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes 模型配置更新超时")
+    except Exception as e:
+        raise HTTPException(502, f"Hermes 模型配置更新失败: {str(e)}")
 

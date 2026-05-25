@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Server, Sparkles, Wrench, Bot, User, Briefcase, Save, Copy, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Sparkle, Radio, Loader2, RefreshCw } from "lucide-react";
+import { Plus, Trash2, Server, Sparkles, Wrench, Bot, User, Briefcase, Save, Copy, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Sparkle, Radio, Loader2, RefreshCw, Brain } from "lucide-react";
 import { Download, Pencil } from "lucide-react";
 import { SkillEditor } from "./SkillEditor";
 import { SkillImportDialog } from "./SkillImportDialog";
@@ -28,6 +28,7 @@ import {
   type Skill,
   type AgentTool,
   type AgentProfile,
+  type CustomModel,
   loadScope,
   saveScope,
   newId,
@@ -39,7 +40,7 @@ import {
   SKILL_VARIABLES,
   DEFAULT_CUSTOM_TOOLS,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, hermesTools, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer, setSkillsEnable, fetchSkillsEnable } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, fetchToolsInfo, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer, setSkillsEnable, fetchSkillsEnable, testCustomModel, saveUserModelConfig, fetchUserModelConfig, getCurrentUser, type UserModelConfig } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -53,7 +54,7 @@ interface Props {
 
 export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSkillsChanged }: Props) {
   const [scope, setScope] = useState<Scope>("workspace");
-  const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [] });
+  const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [], customModels: [] });
   const [tab, setTab] = useState("skills");
 
   // 加载当前 scope 的配置，并从后端拉取 skills 合并；同时自动重试同步本地孤立 skill
@@ -119,7 +120,75 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
     })();
   }, [open, scope, workspace]);
 
+  // ★ 点击「模型」标签页时从后端加载模型配置
+  useEffect(() => {
+    if (tab !== "models") return;
+    const uid = getCurrentUser() || "anonymous";
+    console.log("[AgentConfig] 加载模型配置, user:", uid);
+    fetchUserModelConfig(uid).then(config => {
+      console.log("[AgentConfig] 后端返回:", config);
+      const backendModels: CustomModel[] = (config.models ?? []).map(m => ({
+        id: m.id,
+        name: m.name,
+        modelId: m.model_id,
+        apiBase: m.base_url ?? "",
+        apiKey: m.api_key,
+        contextLength: m.context_length ?? 4096,
+        enabled: true,
+      }));
+      if (backendModels.length === 0) return;
+      setBundle(prev => {
+        const localIds = new Set(prev.customModels.map(m => m.id));
+        const merged = [
+          ...prev.customModels, // 本地优先
+          ...backendModels.filter(m => !localIds.has(m.id)), // 后端新增
+        ];
+        const backendEnabledMap = new Map(backendModels.map(m => [m.id, m.enabled]));
+        const finalModels = merged.map(m =>
+          backendEnabledMap.has(m.id) ? { ...m, enabled: backendEnabledMap.get(m.id)! } : m
+        );
+        if (finalModels.length !== prev.customModels.length ||
+            JSON.stringify(finalModels) !== JSON.stringify(prev.customModels)) {
+          return { ...prev, customModels: finalModels };
+        }
+        return prev;
+      });
+    }).catch(() => { /* 后端不可用时保持本地数据 */ });
+  }, [tab]);
+
   const effective = useMemo(() => loadEffective(workspace), [workspace, bundle, open]);
+
+  // ★ 自定义模型变更时同步到后端加密存储
+  const syncedModelsRef = useRef<string | null>(null);
+  useEffect(() => {
+    const hash = JSON.stringify(bundle.customModels.map(m => ({ id: m.id, name: m.name, modelId: m.modelId, apiBase: m.apiBase, apiKey: m.apiKey, enabled: m.enabled })));
+    if (hash === syncedModelsRef.current) return; // 无变化则跳过
+    // 首次加载（ref 为 null）时如果是空列表，不覆盖后端已有数据
+    if (syncedModelsRef.current === null && bundle.customModels.length === 0) {
+      syncedModelsRef.current = hash;
+      return;
+    }
+    syncedModelsRef.current = hash;
+    
+    const userId = getCurrentUser() || "anonymous";
+    const configs: UserModelConfig[] = bundle.customModels
+      .filter(m => m.enabled)
+      .map(m => ({
+        id: m.id,
+        name: m.name,
+        model_id: m.modelId,
+        provider: "",
+        base_url: m.apiBase,
+        api_key: m.apiKey,
+        api_mode: "chat_completions",
+        context_length: m.contextLength ?? 4096,
+        reasoning_effort: null,
+        temperature: null,
+        max_tokens: null,
+        fallback: null,
+      }));
+    saveUserModelConfig(userId, configs).catch(() => { /* 后端不可用时静默 */ });
+  }, [bundle.customModels]);
 
   const persist = (next: AgentConfigBundle) => {
     setBundle(next);
@@ -164,10 +233,11 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
         </SheetHeader>
 
         <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col min-h-0">
-          <TabsList className="mx-5 mt-3 grid grid-cols-4 w-auto">
+          <TabsList className="mx-5 mt-3 grid grid-cols-5 w-auto">
             <TabsTrigger value="skills" className="text-xs gap-1"><Sparkles className="w-3.5 h-3.5" />Skills</TabsTrigger>
             <TabsTrigger value="tools" className="text-xs gap-1"><Wrench className="w-3.5 h-3.5" />Tools</TabsTrigger>
             <TabsTrigger value="mcp" className="text-xs gap-1"><Server className="w-3.5 h-3.5" />MCP</TabsTrigger>
+            <TabsTrigger value="models" className="text-xs gap-1"><Brain className="w-3.5 h-3.5" />模型</TabsTrigger>
             <TabsTrigger value="channels" className="text-xs gap-1"><Radio className="w-3.5 h-3.5" />Channels</TabsTrigger>
           </TabsList>
 
@@ -180,6 +250,9 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
             </TabsContent>
             <TabsContent value="mcp" className="mt-0">
               <MCPSection bundle={bundle} effective={effective} onChange={persist} />
+            </TabsContent>
+            <TabsContent value="models" className="mt-0">
+              <ModelsSection bundle={bundle} onChange={persist} />
             </TabsContent>
             <TabsContent value="channels" className="mt-0">
               <ChannelsSection bundle={bundle} onChange={persist} />
@@ -217,21 +290,36 @@ function ScopeBtn({ icon: Icon, label, active, onClick, hint }: { icon: typeof U
 function AgentSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
   const agents = bundle.agents.length > 0 ? bundle.agents : [DEFAULT_AGENT];
   const [selectedId, setSelectedId] = useState(bundle.activeAgentId ?? agents[0].id);
-  const [modelList, setModelList] = useState<string[]>(["Hermes"]);
+  const [modelList, setModelList] = useState<{ value: string; label: string }[]>([{ value: "Hermes", label: "Hermes" }]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const current = agents.find((a) => a.id === selectedId) ?? agents[0];
 
-  // 动态获取可用模型列表
+  // 动态获取可用模型列表（Hermes 内置 + 自定义模型）
   useEffect(() => {
     setModelsLoading(true);
     hermesModels()
       .then((res) => {
-        const ids = (res.data ?? []).map((m: any) => m.id).filter(Boolean);
-        setModelList(ids.length > 0 ? ids : ["Hermes"]);
+        const ids: { value: string; label: string }[] = (res.data ?? [])
+          .map((m: any) => m.id)
+          .filter(Boolean)
+          .map((id: string) => ({ value: id, label: id }));
+        // 追加已启用的自定义模型
+        for (const cm of effective.customModels) {
+          if (cm.enabled) {
+            ids.push({ value: cm.id, label: `${cm.name} (自定义)` });
+          }
+        }
+        setModelList(ids.length > 0 ? ids : [{ value: "Hermes", label: "Hermes" }]);
       })
-      .catch(() => setModelList(["Hermes"]))
+      .catch(() => {
+        const opts: { value: string; label: string }[] = [{ value: "Hermes", label: "Hermes" }];
+        for (const cm of effective.customModels) {
+          if (cm.enabled) opts.push({ value: cm.id, label: `${cm.name} (自定义)` });
+        }
+        setModelList(opts);
+      })
       .finally(() => setModelsLoading(false));
-  }, []);
+  }, [effective.customModels]);
 
   const updateAgent = (patch: Partial<AgentProfile>) => {
     const next = agents.map((a) => (a.id === current.id ? { ...a, ...patch } : a));
@@ -289,7 +377,7 @@ function AgentSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
             </SelectTrigger>
             <SelectContent>
               {modelList.map((m) => (
-                <SelectItem key={m} value={m} className="text-sm">{m}</SelectItem>
+                <SelectItem key={m.value} value={m.value} className="text-sm">{m.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -661,30 +749,38 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** 从 Hermes 拉取当前所有 MCP toolset 暴露的工具，自动合并到本地 tools 列表 */
+  /** 从 Hermes 拉取 /v1/tools/info，将所有 toolset 的 tools 合并到本地 Tools 列表 */
   const syncFromHermes = async () => {
     setSyncing(true);
     try {
-      const data = await hermesTools();
-      if (data.total === 0) {
-        toast.info("Hermes 当前未加载任何 MCP 工具", {
+      const data = await fetchToolsInfo();
+      const toolsets = data.toolsets ?? {};
+      const toolsetEntries = Object.values(toolsets);
+      if (toolsetEntries.length === 0) {
+        toast.info("Hermes 当前未加载任何 toolset", {
           description: "请先在 MCP 标签页中添加并启用 MCP Server",
         });
         return;
       }
       const existingNames = new Set(bundle.tools.map((t) => t.name));
-      const newTools: AgentTool[] = data.tools
-        .filter((t) => !existingNames.has(t.name))
-        .map((t) => ({
-          id: newId("tool"),
-          name: t.name,
-          description: t.description ?? "",
-          source: t.source,
-          enabled: true,
-          instructions: "",
-        }));
+      const seen = new Set<string>();
+      const newTools: AgentTool[] = [];
+      for (const ts of toolsetEntries) {
+        for (const tool of (ts.tools ?? [])) {
+          if (existingNames.has(tool.name) || seen.has(tool.name)) continue;
+          seen.add(tool.name);
+          newTools.push({
+            id: newId("tool"),
+            name: tool.name,
+            description: tool.description ?? ts.description ?? "",
+            source: ts.name,
+            enabled: true,
+            instructions: "",
+          });
+        }
+      }
       if (newTools.length === 0) {
-        toast.success(`Hermes 共 ${data.total} 个工具，已全部存在，无需新增`);
+        toast.success(`Hermes 共 ${toolsetEntries.length} 个 toolset，所有工具已存在，无需新增`);
         return;
       }
       setAll([...bundle.tools, ...newTools]);
@@ -1025,6 +1121,142 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
                     {result.tools && result.tools.length > 0 && (
                       <div className="mt-1 text-[10px] text-muted-foreground">
                         发现 {result.tools.length} 个 Tool：{result.tools.map((t) => t.name).join(", ")}
+                      </div>
+                    )}
+                  </>
+                ) : `✗ ${result.error}`}
+              </div>
+            )}
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------- Custom Models ---------------- */
+function ModelsSection({ bundle, onChange }: { bundle: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<Record<string, { ok: boolean; models?: string[]; error?: string }>>({});
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState<CustomModel>({ id: "", name: "", modelId: "", apiBase: "", apiKey: "", contextLength: 4096, enabled: true });
+
+  const setAll = (models: CustomModel[]) => onChange({ ...bundle, customModels: models });
+
+  const startAdd = () => {
+    setForm({ id: newId("cm"), name: "", modelId: "", apiBase: "", apiKey: "", contextLength: 4096, enabled: true });
+    setEditingId(null);
+    setShowForm(true);
+  };
+
+  const startEdit = (m: CustomModel) => {
+    setForm({ ...m });
+    setEditingId(m.id);
+    setShowForm(true);
+  };
+
+  const save = () => {
+    if (!form.name.trim() || !form.modelId.trim() || !form.apiBase.trim()) {
+      toast.error("请填写名称、模型 ID 和 API 地址");
+      return;
+    }
+    if (editingId) {
+      setAll(bundle.customModels.map((m) => m.id === editingId ? { ...form } : m));
+    } else {
+      setAll([...bundle.customModels, { ...form, id: newId("cm") }]);
+    }
+    setShowForm(false);
+    setEditingId(null);
+  };
+
+  const remove = (id: string) => setAll(bundle.customModels.filter((m) => m.id !== id));
+
+  const update = (id: string, patch: Partial<CustomModel>) =>
+    setAll(bundle.customModels.map((m) => m.id === id ? { ...m, ...patch } : m));
+
+  const testConnection = async (m: CustomModel) => {
+    setTestingId(m.id);
+    try {
+      const result = await testCustomModel(m.apiBase, m.apiKey);
+      setTestResult((prev) => ({ ...prev, [m.id]: result }));
+      if (result.ok) {
+        toast.success(`「${m.name}」连接成功`, { description: `可用模型：${(result.models ?? []).join(", ") || "无"}` });
+      } else {
+        toast.error(`「${m.name}」连接失败`, { description: result.error });
+      }
+    } catch (err) {
+      setTestResult((prev) => ({ ...prev, [m.id]: { ok: false, error: String(err) } }));
+      toast.error("测试失败");
+    } finally {
+      setTestingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-between items-center">
+        <p className="text-xs text-muted-foreground">添加兼容 OpenAI API 的自定义模型（如 GPT-4o、DeepSeek 等）</p>
+        <Button size="sm" variant="outline" onClick={startAdd} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
+      </div>
+
+      {bundle.customModels.length === 0 && !showForm && (
+        <EmptyHint text="暂无自定义模型，点击「新建」添加" />
+      )}
+
+      {showForm && (
+        <Card>
+          <div className="space-y-2">
+            <Field label="显示名称">
+              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="h-7 text-xs" placeholder="如：我的 GPT-4o" />
+            </Field>
+            <Field label="模型 ID（model 参数）">
+              <Input value={form.modelId} onChange={(e) => setForm({ ...form, modelId: e.target.value })} className="h-7 text-xs font-mono" placeholder="gpt-4o" />
+            </Field>
+            <Field label="API 地址（OpenAI 兼容）">
+              <Input value={form.apiBase} onChange={(e) => setForm({ ...form, apiBase: e.target.value })} className="h-7 text-xs font-mono" placeholder="https://api.openai.com/v1" />
+            </Field>
+            <Field label="API Key">
+              <Input value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} className="h-7 text-xs font-mono" placeholder="sk-..." type="password" />
+            </Field>
+            <Field label="上下文长度（context_length）">
+              <Input value={form.contextLength ?? 4096} onChange={(e) => setForm({ ...form, contextLength: Number(e.target.value) || 4096 })} className="h-7 text-xs font-mono" placeholder="4096" type="number" />
+            </Field>
+            <div className="flex gap-2 pt-1">
+              <Button size="sm" onClick={save} className="h-7 gap-1"><Save className="w-3.5 h-3.5" />保存</Button>
+              <Button size="sm" variant="outline" onClick={() => { setShowForm(false); setEditingId(null); }} className="h-7">取消</Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {bundle.customModels.map((m) => {
+        const result = testResult[m.id];
+        const maskedKey = m.apiKey ? (m.apiKey.length > 8 ? m.apiKey.slice(0, 4) + "..." + m.apiKey.slice(-4) : "****") : "";
+        return (
+          <Card key={m.id}>
+            <div className="flex items-center gap-2 mb-1">
+              <Brain className="w-3.5 h-3.5 text-primary shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-xs font-semibold truncate">{m.name}</div>
+                <div className="text-[10px] text-subtle truncate font-mono">{m.modelId} · {m.apiBase}</div>
+                {maskedKey && <div className="text-[10px] text-subtle font-mono">Key: {maskedKey}</div>}
+              </div>
+              <Switch checked={m.enabled} onCheckedChange={(v) => update(m.id, { enabled: v })} />
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id} title="测试连接">
+                {testingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
+              </Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(m)}><Pencil className="w-3.5 h-3.5" /></Button>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(m.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
+            </div>
+            {result && (
+              <div className={cn("mt-2 text-[11px] px-2 py-1.5 rounded", result.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
+                {result.ok ? (
+                  <>
+                    <div>✓ 连接成功</div>
+                    {result.models && result.models.length > 0 && (
+                      <div className="mt-1 text-[10px] text-muted-foreground">
+                        可用模型：{result.models.join(", ")}
                       </div>
                     )}
                   </>

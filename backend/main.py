@@ -18,6 +18,7 @@ from routers import templates
 from routers import uploads
 from routers import wechat
 from routers import workspaces
+from routers import model_config
 from modify_backend import deep_research
 import modify_backend  # ★ 注册 hermes_approval / hermes_auth 等路由补丁
 modify_backend.apply()
@@ -84,6 +85,7 @@ app.include_router(uploads.router)
 app.include_router(wechat.router)
 app.include_router(workspaces.router)
 app.include_router(deep_research.router)
+app.include_router(model_config.router)
 
 
 @app.get("/api/health")
@@ -94,11 +96,15 @@ async def health():
 # ══════════════════════════════════════════════
 #  前端静态文件托管（生产模式，vite build 后生效）
 # ══════════════════════════════════════════════
-DIST_DIR = Path(__file__).parent.parent / "dist"
+DIST_DIR = Path("/tmp/v-staff-dist")
 
 if DIST_DIR.exists() and DIST_DIR.is_dir() and (DIST_DIR / "index.html").exists():
     # 挂载 assets 等静态资源
     app.mount("/assets", StaticFiles(directory=DIST_DIR / "assets"), name="static-assets")
+
+    @app.get("/")
+    async def serve_root():
+        return FileResponse(DIST_DIR / "index.html")
 
     # SPA fallback：所有非 /api 和非 /ws 的 GET 请求返回 index.html
     @app.get("/{full_path:path}")
@@ -118,5 +124,7 @@ else:
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8600, reload=True)
+    import os as _os
+    _port = int(_os.environ.get("PORT", "8600"))
+    uvicorn.run("main:app", host="0.0.0.0", port=_port, reload=True)
 

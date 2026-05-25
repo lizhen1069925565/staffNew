@@ -35,10 +35,14 @@ async def list_templates():
             description = ""
             body = content
             if m:
-                fm = yaml.safe_load(m.group(1)) or {}
-                name = fm.get("name", name)
-                emoji = fm.get("emoji", "📄")
-                description = fm.get("description", "")
+                try:
+                    fm = yaml.safe_load(m.group(1)) or {}
+                    name = fm.get("name", name)
+                    emoji = fm.get("emoji", "📄")
+                    description = fm.get("description", "")
+                except Exception:
+                    # YAML 解析失败，使用文件名作为 fallback
+                    pass
                 body = m.group(2) or ""
             templates.append({
                 "id": f"tpl-{f.stem}",

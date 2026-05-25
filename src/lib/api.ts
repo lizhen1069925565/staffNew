@@ -315,6 +315,69 @@ export async function fetchSkillsEnable(): Promise<{
   }
 }
 
+/* ─── Hermes 模型配置 ─── */
+
+export interface HermesModelConfig {
+  model: string;
+  provider: string;
+  base_url: string | null;
+  api_mode: string;
+  context_length: number;
+  reasoning_effort: string | null;
+  temperature: number | null;
+  max_tokens: number | null;
+}
+
+/** 获取模型配置 — GET /v1/model/config */
+export async function getModelConfig(): Promise<HermesModelConfig> {
+  return request("/api/hermes/model/config");
+}
+
+/** 更新模型配置 — PUT /v1/model/config */
+export async function updateModelConfig(body: Partial<HermesModelConfig> & { api_key?: string; fallback?: { provider: string; model: string } }): Promise<HermesModelConfig> {
+  return request("/api/hermes/model/config", {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+}
+
+/* ─── 用户级模型配置 ─── */
+
+export interface UserModelConfig {
+  id: string;
+  name: string;
+  model_id: string;
+  provider: string;
+  base_url: string | null;
+  api_key: string;
+  api_mode: string;
+  context_length: number;
+  reasoning_effort: string | null;
+  temperature: number | null;
+  max_tokens: number | null;
+  fallback?: { provider: string; model: string } | null;
+}
+
+/** 获取用户模型配置列表 — GET /api/model-config/{user_id} */
+export async function fetchUserModelConfig(userId: string): Promise<{ models: UserModelConfig[] }> {
+  return request(`/api/model-config/${encodeURIComponent(userId)}`);
+}
+
+/** 保存用户模型配置列表 — PUT /api/model-config/{user_id} */
+export async function saveUserModelConfig(userId: string, models: UserModelConfig[]): Promise<{ ok: boolean }> {
+  return request(`/api/model-config/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    body: JSON.stringify({ models }),
+  });
+}
+
+/** 激活指定模型 — POST /api/model-config/{user_id}/activate/{model_id} */
+export async function activateModel(userId: string, modelId: string): Promise<unknown> {
+  return request(`/api/model-config/${encodeURIComponent(userId)}/activate/${encodeURIComponent(modelId)}`, {
+    method: "POST",
+  });
+}
+
 /* ─── Hermes Dashboard API (会话同步) ─── */
 
 export interface HermesSession {
@@ -379,6 +442,20 @@ export async function hermesModels(): Promise<{ object: string; data: HermesMode
   return request("/api/hermes/models");
 }
 
+/** 代理 GET /v1/tools/info — 返回 Hermes toolsets 信息 */
+export interface ToolsetInfo {
+  name: string;
+  description: string;
+  available: boolean;
+  tools: Array<{ name: string; description: string }>;
+}
+export interface ToolsInfoResponse {
+  toolsets: Record<string, ToolsetInfo>;
+}
+export async function fetchToolsInfo(): Promise<ToolsInfoResponse> {
+  return request("/api/hermes/tools/info");
+}
+
 /** 从 Hermes 聚合获取所有 MCP toolset 暴露的工具 */
 export interface HermesTool {
   name: string;
@@ -429,6 +506,8 @@ export async function hermesChatStream(
     sessionId?: string;
     /** 透传给后端的 X-Hermes-Session-Key */
     sessionKey?: string;
+    /** 自定义模型配置（非 Hermes 模型时使用） */
+    customModelConfig?: { apiBase: string; apiKey: string; modelId: string };
   },
 ): Promise<void> {
   const body: Record<string, unknown> = {
@@ -442,6 +521,10 @@ export async function hermesChatStream(
   }
   if (options?.workspace) body.workspace = options.workspace;
   if (options?.doc_path) body.doc_path = options.doc_path;
+  // ★ 自定义模型配置
+  if (options?.customModelConfig) {
+    body.custom_model_config = options.customModelConfig;
+  }
   // ★ 构建请求头（含 X-Hermes-Session-Id / X-Hermes-Session-Key）
   const reqHeaders: Record<string, string> = { "Content-Type": "application/json" };
   if (options?.sessionId) reqHeaders["X-Hermes-Session-Id"] = options.sessionId;
@@ -1027,4 +1110,14 @@ export async function forceStopWechatSetup(): Promise<{ ok: boolean; killed: boo
   const res = await fetch("/api/wechat/setup/force-stop", withUserHeaders({ method: "POST" }));
   if (!res.ok) throw new Error("强制停止 setup 进程失败");
   return res.json();
+}
+
+/* ─── 自定义模型 ─── */
+
+/** 测试自定义模型连接 — POST /api/hermes/custom-model/test */
+export async function testCustomModel(apiBase: string, apiKey: string): Promise<{ ok: boolean; models?: string[]; error?: string }> {
+  return request("/api/hermes/custom-model/test", {
+    method: "POST",
+    body: JSON.stringify({ apiBase, apiKey }),
+  });
 }

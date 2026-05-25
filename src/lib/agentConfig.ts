@@ -76,16 +76,32 @@ export interface AgentProfile {
   mcpIds: string[];
 }
 
+export interface CustomModel {
+  id: string;
+  /** 显示名称，如 "GPT-4o" */
+  name: string;
+  /** API 调用的 model 参数，如 "gpt-4o" */
+  modelId: string;
+  /** OpenAI 兼容 API 地址，如 "https://api.openai.com/v1" */
+  apiBase: string;
+  /** API Key */
+  apiKey: string;
+  /** 上下文长度限制，如 4096、128000 */
+  contextLength?: number;
+  enabled: boolean;
+}
+
 export interface AgentConfigBundle {
   mcps: MCPServer[];
   skills: Skill[];
   tools: AgentTool[];
   agents: AgentProfile[];
   channels: Channel[];
+  customModels: CustomModel[];
   activeAgentId?: string;
 }
 
-const EMPTY: AgentConfigBundle = { mcps: [], skills: [], tools: [], agents: [], channels: [] };
+const EMPTY: AgentConfigBundle = { mcps: [], skills: [], tools: [], agents: [], channels: [], customModels: [] };
 
 /* ---------------- Channels ---------------- */
 
@@ -338,6 +354,7 @@ function safeParse(raw: string | null): AgentConfigBundle {
       tools: parsed.tools ?? [],
       agents: parsed.agents ?? [],
       channels: parsed.channels ?? [],
+      customModels: parsed.customModels ?? [],
       activeAgentId: parsed.activeAgentId,
     };
   } catch {
@@ -363,12 +380,14 @@ export function mergeBundles(user: AgentConfigBundle, ws: AgentConfigBundle): Ag
     b.forEach((x) => map.set(x.id, { ...map.get(x.id), ...x }));
     return Array.from(map.values());
   };
+  const agents = merge(user.agents, ws.agents);
   return {
     mcps: merge(user.mcps, ws.mcps),
     skills: merge(user.skills, ws.skills),
     tools: merge(user.tools, ws.tools),
-    agents: merge(user.agents, ws.agents),
+    agents: agents.length > 0 ? agents : [DEFAULT_AGENT],
     channels: merge(user.channels, ws.channels),
+    customModels: merge(user.customModels, ws.customModels),
     activeAgentId: ws.activeAgentId ?? user.activeAgentId,
   };
 }

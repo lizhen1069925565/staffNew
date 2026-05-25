@@ -73,7 +73,11 @@ def _parse_skill_md(text: str) -> dict:
     m = re.match(r"^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$", text)
     if not m:
         return {"name": "未命名 Skill", "instructions": text, "prompt": text}
-    fm = yaml.safe_load(m.group(1)) or {}
+    try:
+        fm = yaml.safe_load(m.group(1)) or {}
+    except Exception:
+        # YAML 解析失败（如多行 value 未加引号），降级为纯文本
+        return {"name": "未命名 Skill", "instructions": text, "prompt": text}
     body = m.group(2) or ""
     return {
         "name": fm.get("name", "未命名 Skill"),

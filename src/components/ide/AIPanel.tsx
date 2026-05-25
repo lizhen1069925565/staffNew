@@ -179,6 +179,12 @@ interface Props {
   onSaveToWorkspace?: (filename: string, content: string) => Promise<void>;
   /** 当前工作区名称 */
   currentWs?: string;
+  /** 可用模型列表（含 Hermes 内置 + 自定义） */
+  availableModels?: { value: string; label: string }[];
+  /** 当前选中的模型 ID */
+  selectedModelId?: string;
+  /** 切换模型 */
+  onModelChange?: (modelId: string) => void;
 }
 
 function findDocInTree(nodes: DocNode[], id: string): DocNode | undefined {
@@ -936,6 +942,42 @@ export function AIPanel(props: Props) {
                 disabled={busy}
               />
               <div className="flex items-center gap-1 px-2 py-1.5 border-t border-border">
+                {/* 模型选择 */}
+                {props.availableModels && props.availableModels.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        title="切换模型"
+                        disabled={busy}
+                        className="h-7 px-2 rounded text-[11px] flex items-center gap-1 bg-[hsl(var(--surface-2))] hover:bg-[hsl(var(--surface-1))] transition-colors disabled:opacity-40 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/30"
+                      >
+                        <Brain className="w-3 h-3 text-primary shrink-0" />
+                        <span className="max-w-[120px] truncate">
+                          {(() => { const label = props.availableModels?.find((m) => m.value === props.selectedModelId)?.label ?? props.selectedModelId ?? "选择模型"; console.log("[AIPanel] model display:", { selectedModelId: props.selectedModelId, availableCount: props.availableModels?.length, label }); return label; })()}
+                        </span>
+                        <ChevronsUpDown className="w-3 h-3 opacity-50 shrink-0" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-56">
+                      <DropdownMenuLabel className="text-xs">选择模型</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {props.availableModels.map((m) => (
+                        <DropdownMenuItem
+                          key={m.value}
+                          onClick={() => props.onModelChange?.(m.value)}
+                          className={cn(
+                            "text-xs cursor-pointer",
+                            props.selectedModelId === m.value && "bg-primary/10 text-primary font-medium"
+                          )}
+                        >
+                          <Brain className="w-3 h-3 mr-1.5" />
+                          <span className="flex-1 truncate">{m.label}</span>
+                          {props.selectedModelId === m.value && <Check className="w-3 h-3 ml-1" />}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
                 <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
                 <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                   <Paperclip className="w-3.5 h-3.5" />
