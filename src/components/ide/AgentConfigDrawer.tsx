@@ -39,7 +39,7 @@ import {
   SKILL_VARIABLES,
   DEFAULT_CUSTOM_TOOLS,
 } from "@/lib/agentConfig";
-import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, hermesTools, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer } from "@/lib/api";
+import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, hermesTools, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer, setSkillsEnable, fetchSkillsEnable } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +73,24 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
           }
           return rs;
         }), ...localOnly];
+
+        // 从 Hermes 拉取 api_server 平台的禁用列表，覆盖 enabled 状态
+        try {
+          const hermesEnable = await fetchSkillsEnable();
+          if (hermesEnable?.success) {
+            const disabledNames = new Set(hermesEnable.platforms?.api_server?.disabled ?? []);
+            for (const s of merged) {
+              const isDisabled = disabledNames.has(s.name);
+              if (isDisabled !== !s.enabled) {
+                // Hermes 状态与当前不一致时才更新
+                s.enabled = !isDisabled;
+              }
+            }
+          }
+        } catch {
+          // Hermes 不可用时保持现有状态
+        }
+
         setBundle({ ...local, skills: merged });
 
         // 自动重试：将仅存在于本地的 skill 同步到后端
@@ -492,9 +510,18 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
         await syncToBackend(s, true);
       }
     }
-    // ★ 导入完成后重新从后端拉取完整列表
+    // ★ 导入完成后重新从后端拉取完整列表，并应用 Hermes 禁用状态
     try {
       const remote = await fetchSkills(workspace);
+      try {
+        const hermesEnable = await fetchSkillsEnable();
+        if (hermesEnable?.success) {
+          const disabledNames = new Set(hermesEnable.platforms?.api_server?.disabled ?? []);
+          for (const s of remote) {
+            if (disabledNames.has(s.name)) s.enabled = false;
+          }
+        }
+      } catch {}
       setAll(remote);
     } catch { /* 拉取失败则保留当前本地状态 */ }
     // 通知外层刷新左侧技能树
@@ -561,7 +588,13 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
               </div>
               <Switch
                 checked={s.enabled}
-                onCheckedChange={(v) => update(s.id, { enabled: v })}
+                onCheckedChange={(v) => {
+                  const next = bundle.skills.map((sk) => sk.id === s.id ? { ...sk, enabled: v } : sk);
+                  setAll(next);
+                  // 通知 Hermes：收集所有 disabled 的技能名
+                  const disabledNames = next.filter((sk) => !sk.enabled).map((sk) => sk.name);
+                  setSkillsEnable(disabledNames).catch(() => {});
+                }}
                 onClick={(e) => e.stopPropagation()}
               />
               <div className="flex" onClick={(e) => e.stopPropagation()}>
@@ -593,7 +626,13 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
           update(s.id, s);
           setEditingId(null);
         }}
-        onToggleEnabled={(v) => editingId && update(editingId, { enabled: v })}
+        onToggleEnabled={(v) => {
+          if (!editingId) return;
+          const next = bundle.skills.map((s) => s.id === editingId ? { ...s, enabled: v } : s);
+          setAll(next);
+          const disabledNames = next.filter((s) => !s.enabled).map((s) => s.name);
+          setSkillsEnable(disabledNames).catch(() => {});
+        }}
       />
       <SkillImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={handleImport} workspace={workspace} />
     </div>

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
-import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, Telescope, User, Save, FolderOpen, Wrench, CheckCircle2, XCircle, Clock, Shield, AlertTriangle } from "lucide-react";
+import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, Telescope, User, Save, FolderOpen, Wrench, CheckCircle2, XCircle, Clock, Shield, AlertTriangle, ChevronsUpDown } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile, createSkill } from "@/lib/api";
 import type { OpenTab } from "./EditorTabs";
@@ -197,6 +197,7 @@ export function AIPanel(props: Props) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [previewAttach, setPreviewAttach] = useState<ChatAttachment | null>(null);
+  const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
   // 单一数据源：引用文件完全由父组件通过 props 控制，AIPanel 不维护本地缓存
   const referencedDocs = props.conversationReferencedDocs ?? [];
   const processedExtraCount = useRef(0);
@@ -498,8 +499,18 @@ export function AIPanel(props: Props) {
   const send = () => {
     if (!input.trim() && attachments.length === 0 && referencedDocs.length === 0) return;
     if (busy) return;
+    let text = input.trim();
+    // 如果选中了技能，自动注入技能指令
+    if (selectedSkillId && props.skills) {
+      const skill = props.skills.find((s) => s.id === selectedSkillId);
+      if (skill) {
+        const instruction = skill.instructions ?? skill.prompt ?? "";
+        text = `【调用 Skill：${skill.name}】\n${instruction}\n\n用户输入：${text}`;
+      }
+      setSelectedSkillId(null);
+    }
     props.onSend(
-      input.trim(),
+      text,
       attachments.length > 0 ? attachments : undefined,
       referencedDocs.length > 0 ? referencedDocs : undefined,
     );
@@ -826,7 +837,7 @@ export function AIPanel(props: Props) {
                   {props.streamingContent && (
                     <>
                       <div className="doc-prose !text-sm">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{props.streamingContent}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(props.streamingContent)}</ReactMarkdown>
                       </div>
                       <span className="inline-block w-1.5 h-3.5 align-middle bg-ai/70 rounded-sm ml-0.5 animate-pulse" />
                     </>
@@ -976,6 +987,58 @@ export function AIPanel(props: Props) {
                     <Telescope className="w-3.5 h-3.5" />
                     深度研究
                   </button>
+                )}
+                {props.skills && props.skills.length > 0 && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        title="选择技能处理当前会话"
+                        disabled={busy}
+                        className={cn(
+                          "h-7 px-2 rounded text-[11px] flex items-center gap-1 transition-colors disabled:opacity-40 disabled:hover:bg-transparent",
+                          selectedSkillId
+                            ? "text-emerald-600 bg-emerald-50 hover:bg-emerald-100"
+                            : "text-muted-foreground hover:bg-[hsl(var(--surface-2))]"
+                        )}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {selectedSkillId
+                          ? (props.skills.find((s) => s.id === selectedSkillId)?.name ?? "技能")
+                          : "技能"}
+                        <ChevronsUpDown className="w-3 h-3 opacity-50" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-48">
+                      <DropdownMenuLabel className="text-xs">选择技能</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {selectedSkillId && (
+                        <>
+                          <DropdownMenuItem
+                            onClick={() => setSelectedSkillId(null)}
+                            className="text-xs text-muted-foreground cursor-pointer"
+                          >
+                            <X className="w-3 h-3 mr-1.5" />
+                            清除选择
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      )}
+                      {props.skills.map((s) => (
+                        <DropdownMenuItem
+                          key={s.id}
+                          onClick={() => setSelectedSkillId(s.id)}
+                          className={cn(
+                            "text-xs cursor-pointer",
+                            selectedSkillId === s.id && "bg-primary/10 text-primary font-medium"
+                          )}
+                        >
+                          <Sparkles className="w-3 h-3 mr-1.5" />
+                          <span className="flex-1 truncate">{s.name}</span>
+                          {s.trigger && <span className="text-[10px] text-subtle ml-1">/{s.trigger}</span>}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
 
                 <div className="flex-1" />
@@ -1145,6 +1208,12 @@ function decodeEmoji(raw: string): string {
   } catch {
     return raw;
   }
+}
+
+/** 过滤 Hermes 模型自带的工具调用解说文字 */
+const TOOL_NARRATION_RE = /^>\s*正在(加载|调用工具)\s*\*\*.+?\*\*\s*\.{3}\s*\n*/gm;
+function stripToolNarration(text: string): string {
+  return text.replace(TOOL_NARRATION_RE, "");
 }
 
 /** 工具调用状态卡片 */
@@ -1579,7 +1648,7 @@ const ChatBubble = memo(({
                   seg.type === "tool" ? (
                     (() => { const data = parseToolProcess(seg.json); return data ? <ToolProcessCard key={i} data={data} /> : null; })()
                   ) : (
-                    <p key={i} className="whitespace-pre-wrap leading-relaxed">{seg.content}</p>
+                    <p key={i} className="whitespace-pre-wrap leading-relaxed">{stripToolNarration(seg.content)}</p>
                   )
                 )}
               </div>
@@ -1606,7 +1675,7 @@ const ChatBubble = memo(({
           </div>
         ) : (
           <div className="doc-prose !text-sm">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(msg.content)}</ReactMarkdown>
             <div className="mt-2 flex items-center gap-1 -mb-1 opacity-60 group-hover:opacity-100 transition-opacity">
               <button
                 onClick={() => copy(msg.content)}

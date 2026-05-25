@@ -1477,3 +1477,38 @@ async def hermes_register_mcp_server(name: str):
     except Exception as e:
         raise HTTPException(502, f"Hermes MCP 服务器重新注册失败: {e}")
 
+
+@router.put("/api/hermes/skills/enable")
+async def hermes_skills_enable(body: dict):
+    """设置 Skill 启用/禁用 — PUT /v1/skills/enable
+
+    请求体：{ "platform": "api_server", "disabled": ["skill_name", ...] }
+    """
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.put(
+                f"{HERMES_BASE}/v1/skills/enable",
+                json=body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {HERMES_API_KEY}",
+                },
+            )
+            return resp.json() if resp.text else {"ok": True}
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Skill 启用状态设置失败: {e}")
+
+
+@router.get("/api/hermes/skills/enable")
+async def hermes_get_skills_enable():
+    """查询 Skill 启用状态 — GET /v1/skills/enable"""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                f"{HERMES_BASE}/v1/skills/enable",
+                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+            )
+            return resp.json()
+    except Exception as e:
+        raise HTTPException(502, f"Hermes Skill 启用状态查询失败: {e}")
+

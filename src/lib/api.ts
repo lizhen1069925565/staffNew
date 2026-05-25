@@ -294,6 +294,27 @@ export async function registerMcpServer(name: string): Promise<{ name: string; r
   return request(`/api/hermes/mcp/servers/${encodeURIComponent(name)}/register`, { method: "POST" });
 }
 
+/** 设置 Skill 启用/禁用状态 — PUT /v1/skills/enable */
+export async function setSkillsEnable(disabled: string[]): Promise<{ ok?: boolean }> {
+  return request("/api/hermes/skills/enable", {
+    method: "PUT",
+    body: JSON.stringify({ platform: "api_server", disabled }),
+  });
+}
+
+/** 查询 Skill 启用状态 — GET /v1/skills/enable */
+export async function fetchSkillsEnable(): Promise<{
+  success: boolean;
+  global: { disabled: string[]; all_skills: string[] };
+  platforms: Record<string, { disabled: string[] }>;
+} | null> {
+  try {
+    return request("/api/hermes/skills/enable");
+  } catch {
+    return null;
+  }
+}
+
 /* ─── Hermes Dashboard API (会话同步) ─── */
 
 export interface HermesSession {
