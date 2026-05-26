@@ -34,6 +34,15 @@ def _resolve_skill_path(skill_id: str, ws: str = DEFAULT_WS) -> Optional[Path]:
     new_p = root / f"{skill_id}{SKILL_EXT}"
     if new_p.exists():
         return new_p
+    # 1b. 新格式：skills/*.skill.md — 通过解析 frontmatter id 匹配（文件名可能与 id 不一致）
+    for entry in root.iterdir():
+        if entry.is_file() and entry.name.endswith(SKILL_EXT):
+            try:
+                parsed = _parse_skill_md(entry.read_text(encoding="utf-8"))
+                if parsed.get("id") == skill_id:
+                    return entry
+            except Exception:
+                continue
     # 2. 目录格式：skills/<name>/SKILL.md（按目录名匹配 id）
     for subdir in root.iterdir():
         if subdir.is_dir() and subdir.name == skill_id:

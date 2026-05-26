@@ -116,8 +116,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   // ★ 嵌入式技能视图（中间区域展示，非 Dialog）
   const [embeddedSkill, setEmbeddedSkill] = useState<Skill | null>(null);
   const [embeddedSkillSel, setEmbeddedSkillSel] = useState<string | undefined>(undefined);
-  const workspace = "main";
-  const [agentConfig, setAgentConfig] = useState<AgentConfigBundle>(() => loadEffective(workspace));
+  const [agentConfig, setAgentConfig] = useState<AgentConfigBundle>(() => loadEffective(currentWs));
   const activeAgent = agentConfig.agents.find((a) => a.id === agentConfig.activeAgentId) ?? agentConfig.agents[0];
   const [availableModels, setAvailableModels] = useState<{ value: string; label: string }[]>([]);
   const modelSyncedRef = useRef(false); // 标记 Hermes 同步是否已完成（首次加载只同步一次，避免覆盖用户手动选择）
@@ -1104,8 +1103,15 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           setTabs([]);
           setActiveTabId(null);
           setWorkspaceRoot("");
-          // ★ 切换工作空间时重新加载 agentConfig，清除旧空间 skills/tools 等残留
-          setAgentConfig(loadEffective(ws));
+          // ★ 切换工作空间：重置 skills/tools/agents/mcps，但保留 customModels（用户级配置，不应随空间清除）
+          setAgentConfig((prev) => {
+            const fresh = loadEffective(ws);
+            return {
+              ...fresh,
+              customModels: prev.customModels,        // 保留用户级模型配置
+              channels: prev.channels,                 // 保留用户级 channel 配置
+            };
+          });
           modelSyncedRef.current = false; // 允许新空间重新同步 Hermes 模型
         }}
         onCreateWorkspace={async (name) => {
@@ -1117,6 +1123,12 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             localStorage.setItem(`quill-ws-${currentUser}`, name);
             setTabs([]);
             setActiveTabId(null);
+            // ★ 新工作空间同样保留 customModels
+            setAgentConfig((prev) => {
+              const fresh = loadEffective(name);
+              return { ...fresh, customModels: prev.customModels, channels: prev.channels };
+            });
+            modelSyncedRef.current = false;
             toast.success(`已创建工作区 ${name}`);
           } catch (e) {
             toast.error("创建工作区失败");

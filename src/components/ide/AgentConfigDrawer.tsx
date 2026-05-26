@@ -92,7 +92,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
           // Hermes 不可用时保持现有状态
         }
 
-        setBundle({ ...local, skills: merged });
+        setBundle((prev) => ({ ...local, skills: merged, customModels: prev.customModels, channels: prev.channels }));
 
         // 自动重试：将仅存在于本地的 skill 同步到后端
         for (const s of localOnly) {
@@ -115,7 +115,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
         }
       } catch {
         // 后端未启动，用本地数据
-        setBundle(local);
+        setBundle((prev) => ({ ...local, customModels: prev.customModels, channels: prev.channels }));
       }
     })();
   }, [open, scope, workspace]);

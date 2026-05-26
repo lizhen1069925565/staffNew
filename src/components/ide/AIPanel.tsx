@@ -953,7 +953,7 @@ export function AIPanel(props: Props) {
                       >
                         <Brain className="w-3 h-3 text-primary shrink-0" />
                         <span className="max-w-[120px] truncate">
-                          {(() => { const label = props.availableModels?.find((m) => m.value === props.selectedModelId)?.label ?? props.selectedModelId ?? "选择模型"; console.log("[AIPanel] model display:", { selectedModelId: props.selectedModelId, availableCount: props.availableModels?.length, label }); return label; })()}
+                          {(() => { const label = props.availableModels?.find((m) => m.value === props.selectedModelId)?.label ?? props.selectedModelId ?? "选择模型"; return label; })()}
                         </span>
                         <ChevronsUpDown className="w-3 h-3 opacity-50 shrink-0" />
                       </button>
