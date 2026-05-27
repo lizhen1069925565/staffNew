@@ -206,7 +206,7 @@ def _get_host_ip():
         return "localhost"
 
 _HOST_IP = _get_host_ip()
-ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://localhost:8088")
+ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://127.0.0.1:8088")
 # 后端自身的可达地址（OnlyOffice Docker 容器需要回调此地址下载/保存文件）
 # Windows Docker Desktop 中用 host.docker.internal 访问宿主机
 # 若 BACKEND_URL 未设置，优先用 host.docker.internal（Docker 标准），回退到探测 IP

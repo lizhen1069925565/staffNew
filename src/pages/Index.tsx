@@ -131,7 +131,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       try {
         const res = await hermesModels();
         for (const m of (res.data ?? [])) {
-          if (m.id && m.id !== "Hermes") {
+          // 过滤掉非 LLM 模型标识（如 hermes-agent 是 Agent 自身，不是可用模型）
+          if (m.id && m.id !== "Hermes" && m.id !== "hermes-agent") {
             models.push({ value: m.id, label: m.id });
           }
         }
@@ -159,8 +160,12 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             resolvedModel = matchedConfig.id;
           } else if (hermesModel === "hermes") {
             resolvedModel = "Hermes";
-          } else {
+          } else if (models.some(m => m.value === hermesModel)) {
+            // 是 Hermes 内置模型，直接使用
             resolvedModel = hermesModel;
+          } else {
+            // 不在当前用户已知模型列表中（可能是其他用户的 profile 残留），回退到默认
+            resolvedModel = "Hermes";
           }
           setAgentConfig((prev) => {
             const next = {

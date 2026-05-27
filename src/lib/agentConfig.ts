@@ -82,6 +82,8 @@ export interface CustomModel {
   name: string;
   /** API 调用的 model 参数，如 "gpt-4o" */
   modelId: string;
+  /** 模型提供商 */
+  provider: string;
   /** OpenAI 兼容 API 地址，如 "https://api.openai.com/v1" */
   apiBase: string;
   /** API Key */
@@ -90,6 +92,46 @@ export interface CustomModel {
   contextLength?: number;
   enabled: boolean;
 }
+
+/** 可选模型提供商列表（Provider ID → 显示名称 + 默认 API 地址） */
+export const MODEL_PROVIDERS = [
+  { value: "deepseek", label: "DeepSeek", apiBase: "https://api.deepseek.com/v1" },
+  { value: "openrouter", label: "OpenRouter", apiBase: "https://openrouter.ai/api/v1" },
+  { value: "openai", label: "OpenAI", apiBase: "https://api.openai.com/v1" },
+  { value: "anthropic", label: "Anthropic", apiBase: "https://api.anthropic.com" },
+  { value: "gemini", label: "Google AI Studio", apiBase: "https://generativelanguage.googleapis.com/v1beta" },
+  { value: "nous", label: "Nous Portal", apiBase: "https://inference-api.nousresearch.com/v1" },
+  { value: "qwen-oauth", label: "Qwen OAuth", apiBase: "https://portal.qwen.ai/v1" },
+  { value: "google-gemini-cli", label: "Google Gemini (OAuth)", apiBase: "cloudcode-pa://google" },
+  { value: "openai-codex", label: "OpenAI Codex", apiBase: "https://chatgpt.com/backend-api/codex" },
+  { value: "lmstudio", label: "LM Studio", apiBase: "http://127.0.0.1:1234/v1" },
+  { value: "copilot", label: "GitHub Copilot", apiBase: "https://api.githubcopilot.com" },
+  { value: "copilot-acp", label: "GitHub Copilot ACP", apiBase: "acp://copilot" },
+  { value: "zai", label: "Z.AI / GLM", apiBase: "https://api.z.ai/api/paas/v4" },
+  { value: "kimi-coding", label: "Kimi / Moonshot", apiBase: "https://api.moonshot.ai/v1" },
+  { value: "kimi-coding-cn", label: "Kimi / Moonshot (China)", apiBase: "https://api.moonshot.cn/v1" },
+  { value: "stepfun", label: "StepFun Step Plan", apiBase: "https://api.stepfun.ai/step_plan/v1" },
+  { value: "arcee", label: "Arcee AI", apiBase: "https://api.arcee.ai/api/v1" },
+  { value: "gmi", label: "GMI Cloud", apiBase: "https://api.gmi-serving.com/v1" },
+  { value: "minimax", label: "MiniMax", apiBase: "https://api.minimax.io/anthropic" },
+  { value: "minimax-cn", label: "MiniMax (China)", apiBase: "https://api.minimaxi.com/anthropic" },
+  { value: "minimax-oauth", label: "MiniMax (OAuth)", apiBase: "https://api.minimax.io/anthropic" },
+  { value: "alibaba", label: "Alibaba Cloud (DashScope)", apiBase: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
+  { value: "alibaba-coding-plan", label: "Alibaba Cloud (Coding Plan)", apiBase: "https://coding-intl.dashscope.aliyuncs.com/v1" },
+  { value: "xai", label: "xAI", apiBase: "https://api.x.ai/v1" },
+  { value: "nvidia", label: "NVIDIA NIM", apiBase: "https://integrate.api.nvidia.com/v1" },
+  { value: "ai-gateway", label: "Vercel AI Gateway", apiBase: "https://ai-gateway.vercel.sh/v1" },
+  { value: "opencode-zen", label: "OpenCode Zen", apiBase: "https://opencode.ai/zen/v1" },
+  { value: "opencode-go", label: "OpenCode Go", apiBase: "https://opencode.ai/zen/go/v1" },
+  { value: "kilocode", label: "Kilo Code", apiBase: "https://api.kilo.ai/api/gateway" },
+  { value: "huggingface", label: "Hugging Face", apiBase: "https://router.huggingface.co/v1" },
+  { value: "xiaomi", label: "Xiaomi MiMo", apiBase: "https://api.xiaomimimo.com/v1" },
+  { value: "tencent-tokenhub", label: "Tencent TokenHub", apiBase: "https://tokenhub.tencentmaas.com/v1" },
+  { value: "ollama-cloud", label: "Ollama Cloud", apiBase: "https://ollama.com/v1" },
+  { value: "bedrock", label: "AWS Bedrock", apiBase: "https://bedrock-runtime.us-east-1.amazonaws.com" },
+  { value: "azure-foundry", label: "Azure Foundry", apiBase: "" },
+  { value: "custom", label: "自定义 Provider", apiBase: "" },
+];
 
 export interface AgentConfigBundle {
   mcps: MCPServer[];

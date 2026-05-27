@@ -39,6 +39,7 @@ import {
   TOOL_TEMPLATES,
   SKILL_VARIABLES,
   DEFAULT_CUSTOM_TOOLS,
+  MODEL_PROVIDERS,
 } from "@/lib/agentConfig";
 import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, fetchToolsInfo, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer, setSkillsEnable, fetchSkillsEnable, testCustomModel, saveUserModelConfig, fetchUserModelConfig, getCurrentUser, type UserModelConfig } from "@/lib/api";
 import { toast } from "sonner";
@@ -135,6 +136,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
         id: m.id,
         name: m.name,
         modelId: m.model_id,
+        provider: m.provider || "",
         apiBase: m.base_url ?? "",
         apiKey: m.api_key,
         contextLength: m.context_length ?? 4096,
@@ -181,7 +183,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
         id: m.id,
         name: m.name,
         model_id: m.modelId,
-        provider: "",
+        provider: m.provider || "",
         base_url: m.apiBase,
         api_key: m.apiKey,
         api_mode: "chat_completions",
@@ -1154,12 +1156,12 @@ function ModelsSection({ bundle, onChange }: { bundle: AgentConfigBundle; onChan
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; models?: string[]; error?: string }>>({});
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<CustomModel>({ id: "", name: "", modelId: "", apiBase: "", apiKey: "", contextLength: 4096, enabled: true });
+  const [form, setForm] = useState<CustomModel>({ id: "", name: "", modelId: "", provider: "", apiBase: "", apiKey: "", contextLength: 4096, enabled: true });
 
   const setAll = (models: CustomModel[]) => onChange({ ...bundle, customModels: models });
 
   const startAdd = () => {
-    setForm({ id: newId("cm"), name: "", modelId: "", apiBase: "", apiKey: "", contextLength: 4096, enabled: true });
+    setForm({ id: newId("cm"), name: "", modelId: "", provider: "", apiBase: "", apiKey: "", contextLength: 4096, enabled: true });
     setEditingId(null);
     setShowForm(true);
   };
@@ -1227,6 +1229,21 @@ function ModelsSection({ bundle, onChange }: { bundle: AgentConfigBundle; onChan
             <Field label="模型 ID（model 参数）">
               <Input value={form.modelId} onChange={(e) => setForm({ ...form, modelId: e.target.value })} className="h-7 text-xs font-mono" placeholder="gpt-4o" />
             </Field>
+            <Field label="提供商（Provider）">
+              <Select value={form.provider || ""} onValueChange={(v) => {
+                const provider = MODEL_PROVIDERS.find(p => p.value === v);
+                setForm({ ...form, provider: v, apiBase: provider?.apiBase ?? form.apiBase });
+              }}>
+                <SelectTrigger className="h-7 text-xs">
+                  <SelectValue placeholder="选择提供商…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {MODEL_PROVIDERS.map((p) => (
+                    <SelectItem key={p.value} value={p.value} className="text-xs">{p.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
             <Field label="API 地址（OpenAI 兼容）">
               <Input value={form.apiBase} onChange={(e) => setForm({ ...form, apiBase: e.target.value })} className="h-7 text-xs font-mono" placeholder="https://api.openai.com/v1" />
             </Field>
@@ -1253,7 +1270,10 @@ function ModelsSection({ bundle, onChange }: { bundle: AgentConfigBundle; onChan
               <Brain className="w-3.5 h-3.5 text-primary shrink-0" />
               <div className="flex-1 min-w-0">
                 <div className="text-xs font-semibold truncate">{m.name}</div>
-                <div className="text-[10px] text-subtle truncate font-mono">{m.modelId} · {m.apiBase}</div>
+                <div className="text-[10px] text-subtle truncate font-mono">
+                  {m.provider && <Badge variant="secondary" className="text-[10px] mr-1">{MODEL_PROVIDERS.find(p => p.value === m.provider)?.label || m.provider}</Badge>}
+                  {m.modelId} · {m.apiBase}
+                </div>
                 {maskedKey && <div className="text-[10px] text-subtle font-mono">Key: {maskedKey}</div>}
               </div>
               <Switch checked={m.enabled} onCheckedChange={(v) => update(m.id, { enabled: v })} />
