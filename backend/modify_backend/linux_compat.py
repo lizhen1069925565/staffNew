@@ -19,7 +19,7 @@ def _safe_get_hermes_profile() -> str:
     try:
         r = subprocess.run(
             ["wsl", "--", "bash", "-c", "cat $HOME/.hermes/active_profile 2>/dev/null || echo ''"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace",
         )
         profile = r.stdout.strip()
         if profile:
@@ -46,7 +46,7 @@ def _safe_run_hermes_cmd(cmd: str, timeout: int = 10) -> subprocess.CompletedPro
     try:
         return subprocess.run(
             ["wsl", "--", "bash", "-c", f"/home/lizhen/hermes-agent/.venv/bin/{cmd}"],
-            capture_output=True, text=True, timeout=timeout,
+            capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace",
         )
     except FileNotFoundError:
         print("[auth] wsl not found (Linux), returning dummy result")

@@ -145,13 +145,17 @@ print(f"[config] HERMES_AGENT_VENV = {HERMES_AGENT_VENV}")
 print(f"[config] HERMES_PYTHON = {HERMES_PYTHON}")
 
 # ─── 路径常量 ───
-# DATA_DIR 可配置数据根目录，默认 backend/data（兼容旧部署）
-DATA_DIR = Path(os.environ.get("DATA_DIR", str(Path(__file__).parent / "data")))
+# DATA_DIR 可配置数据根目录，通过环境变量 DATA_DIR 覆盖
+# 默认指向网络共享存储，确保多节点共享同一份数据
+DATA_DIR = Path(os.environ.get("DATA_DIR", r"\\192.168.23.161\share\data"))
 BASE_DIR = DATA_DIR
 UPLOADS_DIR = BASE_DIR / "uploads"
 TEMPLATES_DIR = BASE_DIR / "templates"
 WORKSPACES_ROOT = Path(os.environ.get("WORKSPACES_ROOT", str(BASE_DIR / "workspaces")))
 DEFAULT_WS = "default"
+
+print(f"[config] DATA_DIR = {DATA_DIR}")
+print(f"[config] WORKSPACES_ROOT = {WORKSPACES_ROOT}")
 
 def get_user_workspaces_root(user_id: str = "") -> Path:
     """获取用户专属工作区根目录"""
@@ -164,18 +168,21 @@ def get_user_skills_root(ws: str = DEFAULT_WS, user_id: str = "") -> Path:
     return WORKSPACES_ROOT / uid / ws / "skills"
 
 for d in (UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
-    d.mkdir(parents=True, exist_ok=True)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except Exception as e:
+        print(f"[config] WARNING: 创建目录失败 {d}: {e}")
 # 注意：用户专属工作区目录在首次访问时按需创建（_get_ws_dir）
 
 # ─── Hermes Agent 配置 ───
-HERMES_BASE = "http://192.168.10.132:8642"
+HERMES_BASE = "http://192.168.22.222:8642"
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41")
 # Hermes 可访问的 skills 根路径（宿主机路径，默认跟随 DATA_DIR）
 HERMES_SKILLS_BASE = os.environ.get("HERMES_SKILLS_BASE", str(WORKSPACES_ROOT))
 
 # ─── Deep Research 后端配置 ───
 DEEP_RESEARCH_BASE = os.environ.get(
-"DEEP_RESEARCH_BASE", "http://192.168.10.132:8003"
+"DEEP_RESEARCH_BASE", "http://192.168.22.222:8003"
 ).rstrip("/")
 DEEP_RESEARCH_WORKSPACES_BASE = Path(
 os.environ.get(

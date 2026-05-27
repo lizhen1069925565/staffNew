@@ -1253,7 +1253,7 @@ function decodeEmoji(raw: string): string {
 }
 
 /** 过滤 Hermes 模型自带的工具调用解说文字 */
-const TOOL_NARRATION_RE = /^>\s*正在(加载|调用工具)\s*\*\*.+?\*\*\s*\.{3}\s*\n*/gm;
+const TOOL_NARRATION_RE = /^>\s*.+?正在(加载|调用工具|执行工具)\s*\*\*.+?\*\*\s*\.{3}\s*\n*/gm;
 function stripToolNarration(text: string): string {
   return text.replace(TOOL_NARRATION_RE, "");
 }
@@ -1715,49 +1715,52 @@ const ChatBubble = memo(({
           <div className="w-full">
             <DeepResearchView state={msg.deepResearch} />
           </div>
-        ) : (
+        ) : msg.toolProcesses && msg.toolProcesses.length > 0 ? null : (
           <div className="doc-prose !text-sm">
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(msg.content)}</ReactMarkdown>
-            <div className="mt-2 flex items-center gap-1 -mb-1 opacity-60 group-hover:opacity-100 transition-opacity">
+          </div>
+        )}
+        {/* 操作按钮（非用户、非深度研究时显示） */}
+        {!isUser && !msg.deepResearch && (
+          <div className="mt-2 flex items-center gap-1 -mb-1 opacity-60 group-hover:opacity-100 transition-opacity">
+            <button
+              onClick={() => copy(msg.content)}
+              className="h-6 px-2 text-[11px] rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1"
+              title="复制 Markdown"
+            >
+              {copied ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
+              {copied ? "已复制" : "复制"}
+            </button>
+            {onRegenerate && (
               <button
-                onClick={() => copy(msg.content)}
+                onClick={() => onRegenerate(msg.id)}
                 className="h-6 px-2 text-[11px] rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1"
-                title="复制 Markdown"
+                title="重新生成"
               >
-                {copied ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3" />}
-                {copied ? "已复制" : "复制"}
+                <RotateCw className="w-3 h-3" /> 重新生成
               </button>
-              {onRegenerate && (
-                <button
-                  onClick={() => onRegenerate(msg.id)}
-                  className="h-6 px-2 text-[11px] rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] flex items-center gap-1"
-                  title="重新生成"
-                >
-                  <RotateCw className="w-3 h-3" /> 重新生成
-                </button>
+            )}
+            <div className="flex-1" />
+            <button
+              onClick={() => setFb("up")}
+              className={cn(
+                "h-6 w-6 grid place-items-center rounded hover:bg-[hsl(var(--surface-2))] transition-colors",
+                feedback === "up" ? "text-success" : "text-muted-foreground"
               )}
-              <div className="flex-1" />
-              <button
-                onClick={() => setFb("up")}
-                className={cn(
-                  "h-6 w-6 grid place-items-center rounded hover:bg-[hsl(var(--surface-2))] transition-colors",
-                  feedback === "up" ? "text-success" : "text-muted-foreground"
-                )}
-                title="有帮助"
-              >
-                <ThumbsUp className="w-3 h-3" />
-              </button>
-              <button
-                onClick={() => setFb("down")}
-                className={cn(
-                  "h-6 w-6 grid place-items-center rounded hover:bg-[hsl(var(--surface-2))] transition-colors",
-                  feedback === "down" ? "text-destructive" : "text-muted-foreground"
-                )}
-                title="不太行"
-              >
-                <ThumbsDown className="w-3 h-3" />
-              </button>
-            </div>
+              title="有帮助"
+            >
+              <ThumbsUp className="w-3 h-3" />
+            </button>
+            <button
+              onClick={() => setFb("down")}
+              className={cn(
+                "h-6 w-6 grid place-items-center rounded hover:bg-[hsl(var(--surface-2))] transition-colors",
+                feedback === "down" ? "text-destructive" : "text-muted-foreground"
+              )}
+              title="不太行"
+            >
+              <ThumbsDown className="w-3 h-3" />
+            </button>
           </div>
         )}
       </div>
