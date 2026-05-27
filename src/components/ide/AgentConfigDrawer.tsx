@@ -56,10 +56,12 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
   const [scope, setScope] = useState<Scope>("workspace");
   const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [], customModels: [] });
   const [tab, setTab] = useState("skills");
+  const [skillsLoading, setSkillsLoading] = useState(false);
 
   // 加载当前 scope 的配置，并从后端拉取 skills 合并；同时自动重试同步本地孤立 skill
   useEffect(() => {
     if (!open) return;
+    setSkillsLoading(true);
     const local = loadScope(scope, workspace);
     (async () => {
       try {
@@ -116,6 +118,8 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
       } catch {
         // 后端未启动，用本地数据
         setBundle((prev) => ({ ...local, customModels: prev.customModels, channels: prev.channels }));
+      } finally {
+        setSkillsLoading(false);
       }
     })();
   }, [open, scope, workspace]);
@@ -243,7 +247,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
 
           <div className="flex-1 overflow-y-auto scrollbar-thin px-5 py-4">
             <TabsContent value="skills" className="mt-0">
-              <SkillsSection bundle={bundle} onChange={persist} onSetBundle={setBundle} scope={scope} workspace={workspace ?? ""} onSkillsChanged={onSkillsChanged} />
+              <SkillsSection bundle={bundle} onChange={persist} onSetBundle={setBundle} scope={scope} workspace={workspace ?? ""} onSkillsChanged={onSkillsChanged} skillsLoading={skillsLoading} />
             </TabsContent>
             <TabsContent value="tools" className="mt-0">
               <ToolsSection bundle={bundle} effective={effective} onChange={persist} />
@@ -471,7 +475,7 @@ interface SkillsSectionProps {
   onSkillsChanged?: () => void;
 }
 
-function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkillsChanged }: SkillsSectionProps) {
+function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkillsChanged, skillsLoading }: SkillsSectionProps & { skillsLoading: boolean }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [newSkillIds, setNewSkillIds] = useState<Set<string>>(new Set());
@@ -610,7 +614,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
           }
         }
       } catch {}
-      setAll(remote);
+      setAll(remote as Skill[]);
     } catch { /* 拉取失败则保留当前本地状态 */ }
     // 通知外层刷新左侧技能树
     onSkillsChanged?.();
@@ -644,7 +648,14 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
         <Button size="sm" onClick={addBlank} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
       </div>
 
-      {bundle.skills.length === 0 && (
+      {skillsLoading && bundle.skills.length === 0 && (
+        <div className="border border-dashed border-border rounded-md p-6 text-center">
+          <Loader2 className="w-5 h-5 animate-spin mx-auto text-muted-foreground" />
+          <div className="text-xs text-subtle mt-2">正在加载技能列表…</div>
+        </div>
+      )}
+
+      {!skillsLoading && bundle.skills.length === 0 && (
         <div className="border border-dashed border-border rounded-md p-6 text-center space-y-2">
           <div className="text-xs text-subtle">本 scope 还没有 Skill</div>
           <div className="flex justify-center gap-2 flex-wrap">
@@ -658,9 +669,12 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
       {bundle.skills.map((s, i) => {
         return (
           <Card key={s.id}>
-            <button
-              className="w-full text-left flex items-center gap-2 group"
+            <div
+              className="w-full text-left flex items-center gap-2 group cursor-pointer"
               onClick={() => setEditingId(s.id)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setEditingId(s.id); }}
             >
               <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
               <div className="flex-1 min-w-0">
@@ -692,7 +706,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => duplicate(s)}><Copy className="w-3.5 h-3.5" /></Button>
                 <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(s.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
               </div>
-            </button>
+            </div>
           </Card>
         );
       })}
