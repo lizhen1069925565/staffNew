@@ -49,6 +49,12 @@ def _resolve_skill_path(skill_id: str, ws: str = DEFAULT_WS) -> Optional[Path]:
             p = subdir / "SKILL.md"
             if p.exists():
                 return p
+    # 2b. 子目录 .skill.md 格式：skills/<id>/<id>.skill.md（新版 create_skill 产出）
+    for subdir in root.iterdir():
+        if subdir.is_dir() and subdir.name == skill_id:
+            p = subdir / f"{skill_id}{SKILL_EXT}"
+            if p.exists():
+                return p
     # 3. 目录格式：通过解析 SKILL.md 中的 id 字段匹配
     for subdir in root.iterdir():
         if subdir.is_dir():
@@ -180,6 +186,10 @@ async def list_skills(ws: str = DEFAULT_WS):
             md = entry / "SKILL.md"
             if md.exists():
                 return _read_skill_file(md, entry.name)
+            # ★ 新版子目录 .skill.md 格式：skills/<id>/<id>.skill.md
+            smd = entry / f"{entry.name}{SKILL_EXT}"
+            if smd.exists():
+                return _read_skill_file(smd, entry.name)
         return None
 
     for entry in sorted(root.iterdir(), key=lambda e: e.name):
@@ -222,6 +232,10 @@ async def create_skill(body: dict, ws: str = DEFAULT_WS):
     root = _skill_dir(ws)
     root.mkdir(parents=True, exist_ok=True)
 
+    # ★ 加一层子目录，方便后续扩展（scripts/references/assets）
+    skill_dir = root / skill_id
+    skill_dir.mkdir(parents=True, exist_ok=True)
+
     meta = {
         "id": skill_id,
         "name": name,
@@ -239,8 +253,14 @@ async def create_skill(body: dict, ws: str = DEFAULT_WS):
         "assets": [],
     }
 
-    filepath = root / f"{skill_id}{SKILL_EXT}"
+    filepath = skill_dir / f"{skill_id}{SKILL_EXT}"
     filepath.write_text(_serialize_skill_md(meta), encoding="utf-8")
+    # ★ 同时将 scripts/references/assets 写入子目录
+    for asset in meta.get("assets", []):
+        if isinstance(asset, dict) and asset.get("path") and asset.get("content"):
+            ap = skill_dir / asset["path"]
+            ap.parent.mkdir(parents=True, exist_ok=True)
+            ap.write_text(asset["content"], encoding="utf-8")
     return meta
 
 
