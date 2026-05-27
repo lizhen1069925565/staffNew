@@ -27,7 +27,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, hermesModels, fetchUserModelConfig, activateModel, getModelConfig, type Template, type QuestData, getCurrentUser } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, hermesModels, fetchUserModelConfig, activateModel, resetModel, getModelConfig, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -208,6 +208,11 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         toast.error("模型切换失败", { description: e?.message || "激活请求失败" });
         return; // ★ 不更新本地状态
       }
+    } else {
+      // ★ 切回 Hermes 默认模型：通知后端重置，确保刷新后不回到旧模型
+      try {
+        await resetModel(currentUser);
+      } catch { /* 重置失败也不阻塞本地状态更新 */ }
     }
     setAgentConfig((prev) => {
       const next = {

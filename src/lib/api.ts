@@ -272,7 +272,7 @@ export async function saveMcpServer(body: {
   timeout?: number;
   connect_timeout?: number;
   register_immediately?: boolean;
-}): Promise<any> {
+}): Promise<{ name?: string; enabled?: boolean; _tool_count?: number; _tools?: Array<{ name: string; description: string }>; [key: string]: any }> {
   return request("/api/hermes/mcp/servers", {
     method: "POST",
     body: JSON.stringify(body),
@@ -284,9 +284,9 @@ export async function deleteMcpServer(name: string): Promise<{ name: string; del
   return request(`/api/hermes/mcp/servers/${encodeURIComponent(name)}`, { method: "DELETE" });
 }
 
-/** 测试 MCP 服务器连接 — POST /v1/mcp/servers/{name}/test */
-export async function testMcpServer(name: string): Promise<{ name: string; connected: boolean; message: string; tools: string[]; tools_total: number; tools_filtered: number }> {
-  return request(`/api/hermes/mcp/servers/${encodeURIComponent(name)}/test`, { method: "POST" });
+/** 测试 MCP 服务器连接 — POST /api/mcp/test（直接探测，不走 Hermes 代理） */
+export async function testMcpServer(params: { url: string; transport: string; token?: string }): Promise<{ ok: boolean; serverInfo?: { name?: string; version?: string }; tools?: Array<{ name: string; description: string }>; error?: string; protocol?: string }> {
+  return request("/api/mcp/test", { method: "POST", body: JSON.stringify(params) });
 }
 
 /** 重新注册 MCP 服务器 — POST /v1/mcp/servers/{name}/register */
@@ -374,6 +374,13 @@ export async function saveUserModelConfig(userId: string, models: UserModelConfi
 /** 激活指定模型 — POST /api/model-config/{user_id}/activate/{model_id} */
 export async function activateModel(userId: string, modelId: string): Promise<unknown> {
   return request(`/api/model-config/${encodeURIComponent(userId)}/activate/${encodeURIComponent(modelId)}`, {
+    method: "POST",
+  });
+}
+
+/** 重置 Hermes 为默认模型 — POST /api/model-config/{user_id}/reset */
+export async function resetModel(userId: string): Promise<unknown> {
+  return request(`/api/model-config/${encodeURIComponent(userId)}/reset`, {
     method: "POST",
   });
 }

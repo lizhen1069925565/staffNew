@@ -116,7 +116,7 @@ export const MODEL_PROVIDERS = [
   { value: "minimax", label: "MiniMax", apiBase: "https://api.minimax.io/anthropic" },
   { value: "minimax-cn", label: "MiniMax (China)", apiBase: "https://api.minimaxi.com/anthropic" },
   { value: "minimax-oauth", label: "MiniMax (OAuth)", apiBase: "https://api.minimax.io/anthropic" },
-  { value: "alibaba", label: "Alibaba Cloud (DashScope)", apiBase: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1" },
+  { value: "alibaba", label: "Alibaba Cloud (DashScope)", apiBase: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
   { value: "alibaba-coding-plan", label: "Alibaba Cloud (Coding Plan)", apiBase: "https://coding-intl.dashscope.aliyuncs.com/v1" },
   { value: "xai", label: "xAI", apiBase: "https://api.x.ai/v1" },
   { value: "nvidia", label: "NVIDIA NIM", apiBase: "https://integrate.api.nvidia.com/v1" },

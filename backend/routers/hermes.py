@@ -1507,7 +1507,35 @@ async def hermes_add_mcp_server(body: dict):
                     "Authorization": f"Bearer {HERMES_API_KEY}",
                 },
             )
-            return resp.json()
+            data = resp.json()
+
+            # 提取 tools 列表和数量（兼容 Hermes 多种返回格式）
+            tools = []
+            tool_count = 0
+
+            # 格式 1：顶层 tools 数组
+            if isinstance(data.get("tools"), list):
+                tools = data["tools"]
+                tool_count = len(tools)
+            # 格式 2：server.tools 嵌套
+            elif isinstance(data.get("server", {}).get("tools"), list):
+                tool_list = data["server"]["tools"]
+                if tool_list and isinstance(tool_list[0], dict):
+                    tools = [{"name": t.get("name", ""), "description": t.get("description", "")} for t in tool_list]
+                else:
+                    tools = [{"name": str(t), "description": ""} for t in tool_list]
+                tool_count = len(tools)
+            # 格式 3：result 路径
+            elif isinstance(data.get("result", {}).get("tools"), list):
+                tools = data["result"]["tools"]
+                tool_count = len(tools)
+
+            # 返回原始数据 + 额外提取的工具信息
+            return {
+                **data,
+                "_tools": tools if tools else data.get("_tools", []),
+                "_tool_count": tool_count if tool_count else data.get("_tool_count", 0),
+            }
     except httpx.TimeoutException:
         raise HTTPException(504, "Hermes MCP 服务器注册超时")
     except Exception as e:
@@ -1613,6 +1641,7 @@ async def hermes_custom_model_test(body: dict):
 
     # 确保 apiBase 以 /v1 结尾时能正确处理 /models 端点
     url = f"{api_base.rstrip('/')}/models"
+    print(f"Testing custom model at {url}")
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"

@@ -196,3 +196,44 @@ async def activate_model(user_id: str, model_id: str):
         if isinstance(e, HTTPException):
             raise
         raise HTTPException(502, f"模型激活失败: {str(e)}")
+
+
+@router.post("/api/model-config/{user_id}/reset")
+async def reset_model(user_id: str):
+    """POST /api/model-config/{user_id}/reset
+
+    重置 Hermes 为默认模型（hermes provider），清空自定义 base_url / api_key。
+    用于用户从自定义模型切回 Hermes 默认模型时。
+    """
+    hermes_body: dict = {
+        "model": "hermes",
+        "provider": "hermes",
+        "base_url": None,
+        "api_key": "",
+    }
+    hermes_body = {k: v for k, v in hermes_body.items() if v is not None}
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.put(
+                f"{HERMES_BASE}/v1/model/config",
+                json=hermes_body,
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {HERMES_API_KEY}",
+                },
+            )
+            if resp.status_code >= 400:
+                detail = ""
+                try:
+                    detail = resp.text[:500]
+                except Exception:
+                    pass
+                raise HTTPException(502, f"Hermes 返回 {resp.status_code}: {detail}")
+            return resp.json()
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes 模型重置超时")
+    except Exception as e:
+        if isinstance(e, HTTPException):
+            raise
+        raise HTTPException(502, f"模型重置失败: {str(e)}")

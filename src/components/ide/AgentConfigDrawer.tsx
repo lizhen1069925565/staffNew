@@ -977,9 +977,17 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
         if (m.url) body.url = m.url;
         if (m.token) body.headers = { Authorization: m.token };
       }
-      await saveMcpServer(body as any);
+      const data = await saveMcpServer(body as any);
       // 同步完成后刷新列表
       await refreshFromHermes();
+      // 提示注册了几个工具
+      const toolCount = data._tool_count ?? 0;
+      if (toolCount > 0) {
+        const toolNames = (data._tools || []).map((t: { name: string }) => t.name).join(", ");
+        toast.success(`MCP「${m.name}」已同步到 Hermes`, { description: `注册了 ${toolCount} 个工具${toolNames ? "：" + toolNames : ""}` });
+      } else {
+        toast.success(`MCP「${m.name}」已同步到 Hermes`);
+      }
     } catch {
       toast.error(`MCP「${m.name}」同步到 Hermes 失败`);
     }
@@ -1011,29 +1019,29 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
   const testConnection = async (m: MCPServer) => {
     setTestingId(m.id);
     try {
-      const data = await testMcpServer(m.name);
-      const ok = data.connected;
+      const data = await testMcpServer({ url: m.url, transport: m.transport, token: m.token });
+      const ok = data.ok;
       setTestResult((prev) => ({
         ...prev,
         [m.id]: {
           ok,
-          error: ok ? undefined : (data.message ?? "连接失败"),
-          serverInfo: { name: data.name },
-          tools: (data.tools ?? []).map((t: string) => ({ name: t, description: "" })),
+          error: ok ? undefined : (data.error ?? "连接失败"),
+          serverInfo: data.serverInfo ?? { name: m.name },
+          tools: data.tools ?? [],
         },
       }));
       if (ok) {
         const toolCount = data.tools?.length ?? 0;
-        toast.success(`MCP Server「${m.name}」连接成功`, { description: toolCount > 0 ? `发现 ${toolCount} 个 Tool（共 ${data.tools_total ?? toolCount} 个，已过滤 ${data.tools_filtered ?? 0} 个）` : (data.message ?? "") });
+        toast.success(`MCP Server「${m.name}」连接成功`, { description: toolCount > 0 ? `发现 ${toolCount} 个 Tool` : (data.protocol ? `协议: ${data.protocol}` : "") });
         // 自动添加新工具到 Tools 列表
         if (data.tools && data.tools.length > 0) {
           const existingNames = new Set(bundle.tools.map((t) => t.name));
           const newTools: AgentTool[] = data.tools
-            .filter((t: string) => !existingNames.has(t))
-            .map((t: string) => ({
+            .filter((t) => !existingNames.has(t.name))
+            .map((t) => ({
               id: newId("tool"),
-              name: t,
-              description: `来自 MCP「${m.name}」`,
+              name: t.name,
+              description: t.description || `来自 MCP「${m.name}」`,
               source: m.id,
               enabled: true,
             }));
@@ -1043,7 +1051,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
           }
         }
       } else {
-        toast.error(`MCP Server「${m.name}」连接失败`, { description: data.message ?? "未知错误" });
+        toast.error(`MCP Server「${m.name}」连接失败`, { description: data.error ?? "未知错误" });
       }
     } catch (err) {
       setTestResult((prev) => ({ ...prev, [m.id]: { ok: false, error: `测试失败: ${err instanceof Error ? err.message : String(err)}` } }));
@@ -1073,10 +1081,10 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
             <div className="flex items-center gap-2 mb-2">
               <Input value={m.name} onChange={(e) => update(m.id, { name: e.target.value })} className="h-7 text-xs flex-1" placeholder="名称" />
               <Switch checked={m.enabled} onCheckedChange={async (v) => { update(m.id, { enabled: v }); try { const body: Record<string, unknown> = { name: m.name, enabled: v }; if (m.transport === "stdio") { if (m.command) body.command = m.command; if (m.args?.length) body.args = m.args; if (m.env && Object.keys(m.env).length > 0) body.env = m.env; } else { if (m.url) body.url = m.url; if (m.token) body.headers = { Authorization: m.token }; } await saveMcpServer(body as any); } catch { /* 静默 */ } }} />
-              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id} title="测试连接（通过 Hermes）">
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id} title="测试连接">
                 {testingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
               </Button>
-              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => syncToHermes(m)} title="同步到 Hermes">
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => syncToHermes(m)} title="保存并同步到 Hermes">
                 <Save className="w-3.5 h-3.5" />
               </Button>
               <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(m.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
@@ -1091,7 +1099,6 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
                 <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="http" className="text-xs">HTTP</SelectItem>
-                  <SelectItem value="sse" className="text-xs">SSE</SelectItem>
                   <SelectItem value="stdio" className="text-xs">stdio</SelectItem>
                 </SelectContent>
               </Select>
