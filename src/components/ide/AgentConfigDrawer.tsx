@@ -199,6 +199,8 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
   const persist = (next: AgentConfigBundle) => {
     setBundle(next);
     saveScope(scope, workspace, next);
+    // ★ 每次变更立即同步到父组件（Index.tsx），确保开关切换等操作即时生效
+    onApply?.(next);
   };
 
   const handleApply = () => {

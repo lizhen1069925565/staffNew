@@ -1065,7 +1065,7 @@ export function AIPanel(props: Props) {
                           <DropdownMenuSeparator />
                         </>
                       )}
-                      {props.skills.map((s) => (
+                      {props.skills.filter((s) => s.enabled !== false).map((s) => (
                         <DropdownMenuItem
                           key={s.id}
                           onClick={() => setSelectedSkillId(s.id)}
