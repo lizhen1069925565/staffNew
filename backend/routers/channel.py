@@ -41,27 +41,35 @@ async def mcp_test_connection(body: dict):
     if transport == "stdio":
         return {"ok": False, "error": "stdio 模式暂不支持远程测试"}
 
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     base_url = url.rstrip("/")
 
     async def do_jsonrpc(client: httpx.AsyncClient, endpoint: str) -> dict:
         """向指定 endpoint 执行 JSON-RPC initialize + tools/list"""
-        init_resp = await client.post(
-            endpoint,
-            json={
-                "jsonrpc": "2.0", "id": 1, "method": "initialize",
-                "params": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {},
-                    "clientInfo": {"name": "V-Staffl-test", "version": "0.1.0"},
+        print(f"[mcp-test] do_jsonrpc -> {endpoint}")
+        try:
+            init_resp = await client.post(
+                endpoint,
+                json={
+                    "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {},
+                        "clientInfo": {"name": "V-Staffl-test", "version": "0.1.0"},
+                    },
                 },
-            },
-            headers=headers,
-        )
+                headers=headers,
+            )
+            print(f"[mcp-test] do_jsonrpc {endpoint} -> status={init_resp.status_code}")
+        except Exception as e:
+            print(f"[mcp-test] do_jsonrpc {endpoint} -> exception: {e}")
+            return {"ok": False, "error": f"请求异常: {e}"}
         if init_resp.status_code >= 300:
-            return {"ok": False, "error": f"Initialize 失败: HTTP {init_resp.status_code}"}
+            body_preview = init_resp.text[:200] if init_resp.text else ""
+            print(f"[mcp-test] do_jsonrpc {endpoint} -> 非2xx, body={body_preview}")
+            return {"ok": False, "error": f"Initialize 失败: HTTP {init_resp.status_code}, body={body_preview}"}
 
         init_data = init_resp.json()
         server_info = init_data.get("result", {}).get("serverInfo", {})
@@ -94,44 +102,54 @@ async def mcp_test_connection(body: dict):
         """探测 REST 风格 MCP（GET /mcp/info + GET /mcp/tools）
         如果同时支持 JSON-RPC（POST /mcp），优先标记为标准协议（Hermes 原生调用）
         """
-        info_url = f"{base}/mcp/info"
-        tools_url = f"{base}/mcp/tools"
-        try:
-            info_resp = await client.get(info_url, headers=headers, timeout=5.0)
-            if info_resp.status_code >= 300:
-                return None
-            server_info = info_resp.json()
-            tools = []
+        # 尝试多种 REST 路径组合
+        rest_paths: list[tuple[str, str, str]] = [
+            (f"{base}/mcp/info", f"{base}/mcp/tools", "/mcp/info"),
+            (f"{base}/info", f"{base}/tools", "/info"),
+        ]
+        
+        for info_url, tools_url, label in rest_paths:
+            print(f"[mcp-test] do_rest_probe -> GET {info_url}")
             try:
-                tools_resp = await client.get(tools_url, headers=headers, timeout=5.0)
-                if tools_resp.status_code < 300:
-                    tool_list = tools_resp.json().get("tools", [])
-                    tools = [{"name": t.get("name", ""), "description": t.get("description", "")} for t in tool_list]
-            except Exception:
-                pass
-
-            # 额外检测：同时支持 JSON-RPC 则标记为标准协议（Hermes 原生可调用）
-            protocol = "rest"
-            for rpc_path in ["/mcp", ""]:
+                info_resp = await client.get(info_url, headers=headers, timeout=5.0)
+                print(f"[mcp-test] do_rest_probe {info_url} -> status={info_resp.status_code}")
+                if info_resp.status_code >= 300:
+                    continue
+                server_info = info_resp.json()
+                tools = []
                 try:
-                    init_resp = await client.post(
-                        f"{base}{rpc_path}",
-                        json={"jsonrpc": "2.0", "id": 99, "method": "initialize",
-                              "params": {"protocolVersion": "2024-11-05", "capabilities": {},
-                                         "clientInfo": {"name": "V-Staffl-probe", "version": "0.1"}}},
-                        headers=headers, timeout=5.0,
-                    )
-                    if init_resp.status_code < 300:
-                        data = init_resp.json()
-                        if data.get("result", {}).get("protocolVersion"):
-                            protocol = "jsonrpc"
-                            break
+                    tools_resp = await client.get(tools_url, headers=headers, timeout=5.0)
+                    if tools_resp.status_code < 300:
+                        tool_list = tools_resp.json().get("tools", [])
+                        tools = [{"name": t.get("name", ""), "description": t.get("description", "")} for t in tool_list]
                 except Exception:
                     pass
 
-            return {"ok": True, "serverInfo": server_info, "tools": tools, "protocol": protocol}
-        except Exception:
-            return None
+                # 额外检测：同时支持 JSON-RPC 则标记为标准协议（Hermes 原生可调用）
+                protocol = "rest"
+                for rpc_path in ["/mcp", ""]:
+                    try:
+                        init_resp = await client.post(
+                            f"{base}{rpc_path}",
+                            json={"jsonrpc": "2.0", "id": 99, "method": "initialize",
+                                  "params": {"protocolVersion": "2024-11-05", "capabilities": {},
+                                             "clientInfo": {"name": "V-Staffl-probe", "version": "0.1"}}},
+                            headers=headers, timeout=5.0,
+                        )
+                        if init_resp.status_code < 300:
+                            data = init_resp.json()
+                            if data.get("result", {}).get("protocolVersion"):
+                                protocol = "jsonrpc"
+                                break
+                    except Exception:
+                        pass
+
+                print(f"[mcp-test] do_rest_probe SUCCESS via {label}, protocol={protocol}, tools={len(tools)}")
+                return {"ok": True, "serverInfo": server_info, "tools": tools, "protocol": protocol}
+            except Exception as e:
+                print(f"[mcp-test] do_rest_probe {info_url} -> exception: {e}")
+                continue
+        return None
 
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
@@ -226,10 +244,8 @@ async def mcp_test_connection(body: dict):
                 try:
                     ping = await client.get(base_url, headers=headers, timeout=5.0)
                     return {
-                        "ok": True,
-                        "serverInfo": {"name": "MCP Server"},
-                        "tools": [],
-                        "note": f"服务器可达（HTTP {ping.status_code}），但无法完成 MCP 协议握手。请检查 URL 路径和 transport 类型。",
+                        "ok": False,
+                        "error": f"服务器可达（HTTP {ping.status_code}），但无法完成 MCP 协议握手。\n请确认该地址是否支持 MCP JSON-RPC 或 REST 协议。",
                     }
                 except Exception as e:
                     return {"ok": False, "error": f"无法连接: {e}"}
