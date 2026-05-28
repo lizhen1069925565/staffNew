@@ -877,12 +877,6 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             ? `vstaff-wechat-${currentUser}`
             : (conv.active?.hermesSessionId ?? `quill-${conv.activeId}`),
           sessionKey: `vstaff-user-${currentUser}`,
-          // ★ 自定义模型配置：检查当前 Agent 是否选中了自定义模型
-          customModelConfig: (() => {
-            const cm = agentConfig.customModels?.find((m) => m.id === activeAgent?.model && m.enabled);
-            if (cm) return { apiBase: cm.apiBase, apiKey: cm.apiKey, modelId: cm.modelId };
-            return undefined;
-          })(),
         },
       );
     } catch (err) {

@@ -651,60 +651,8 @@ async def hermes_chat(body: dict, request: Request):
         if conv and not conv.startswith(f"user-{user_id}-"):
             body["conversation"] = f"user-{user_id}-{conv}"
 
-    # ★ 自定义模型分流：如果请求体中有 custom_model_config，转发到自定义 endpoint
-    custom_config = body.pop("custom_model_config", None)
-    if custom_config:
-        api_base = custom_config.get("apiBase", "").strip()
-        api_key = custom_config.get("apiKey", "").strip()
-        model_id = custom_config.get("modelId", "").strip()
-        if not api_base or not model_id:
-            raise HTTPException(400, "custom_model_config 必须包含 apiBase 和 modelId")
-
-        # 覆盖 model 字段
-        body["model"] = model_id
-        # 移除可能存在的 workspace / doc_path（自定义模型不需要）
-        body.pop("workspace", None)
-        body.pop("doc_path", None)
-
-        stream = body.get("stream", False)
-        custom_headers = {"Content-Type": "application/json"}
-        if api_key:
-            custom_headers["Authorization"] = f"Bearer {api_key}"
-
-        try:
-            if stream:
-                async def custom_stream_generator():
-                    async with httpx.AsyncClient(timeout=120.0) as client:
-                        async with client.stream(
-                            "POST",
-                            f"{api_base.rstrip('/')}/chat/completions",
-                            json=body,
-                            headers=custom_headers,
-                        ) as resp:
-                            async for chunk in resp.aiter_bytes():
-                                yield chunk
-
-                return StreamingResponse(
-                    custom_stream_generator(),
-                    media_type="text/event-stream",
-                    headers={
-                        "Cache-Control": "no-cache",
-                        "Connection": "keep-alive",
-                        "X-Accel-Buffering": "no",
-                    },
-                )
-            else:
-                async with httpx.AsyncClient(timeout=120.0) as client:
-                    resp = await client.post(
-                        f"{api_base.rstrip('/')}/chat/completions",
-                        json=body,
-                        headers=custom_headers,
-                    )
-                    return JSONResponse(content=resp.json(), status_code=resp.status_code)
-        except httpx.TimeoutException:
-            raise HTTPException(504, "自定义模型响应超时")
-        except Exception as e:
-            raise HTTPException(502, f"自定义模型连接失败: {e}")
+    # ★ 清理前端遗留的 custom_model_config（模型路由现在由 Hermes PUT /v1/model/config 管理）
+    body.pop("custom_model_config", None)
 
     # 注入 system prompt（读取 workspace/skills/tools 文件内容）
     body = _inject_system_prompt(body)

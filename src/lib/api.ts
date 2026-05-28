@@ -513,8 +513,6 @@ export async function hermesChatStream(
     sessionId?: string;
     /** 透传给后端的 X-Hermes-Session-Key */
     sessionKey?: string;
-    /** 自定义模型配置（非 Hermes 模型时使用） */
-    customModelConfig?: { apiBase: string; apiKey: string; modelId: string };
   },
 ): Promise<void> {
   const body: Record<string, unknown> = {
@@ -528,10 +526,6 @@ export async function hermesChatStream(
   }
   if (options?.workspace) body.workspace = options.workspace;
   if (options?.doc_path) body.doc_path = options.doc_path;
-  // ★ 自定义模型配置
-  if (options?.customModelConfig) {
-    body.custom_model_config = options.customModelConfig;
-  }
   // ★ 构建请求头（含 X-Hermes-Session-Id / X-Hermes-Session-Key）
   const reqHeaders: Record<string, string> = { "Content-Type": "application/json" };
   if (options?.sessionId) reqHeaders["X-Hermes-Session-Id"] = options.sessionId;
