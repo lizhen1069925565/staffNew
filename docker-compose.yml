@@ -1,0 +1,44 @@
+# ============================================================
+# V-Staff Studio Docker Compose
+# ============================================================
+# 简单模式（仅后端，自带前端服务）：
+#   docker compose up -d
+#
+# 生产模式（nginx 反代 + 后端）：
+#   docker compose --profile production up -d
+# ============================================================
+
+services:
+  # ─── 后端 API + 前端静态文件 ───
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: v-staff-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      # 数据持久化（workspaces、skills、uploads、templates 等）
+      - ./data:/app/data
+    environment:
+      - PORT=8000
+      - DATA_DIR=/app/data
+      - WORKSPACES_ROOT=/app/data/workspaces
+      # ★ 根据实际 Hermes Agent 地址修改
+      - HERMES_BASE=http://192.168.22.222:8642
+      - HERMES_API_KEY=22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41
+
+  # ─── nginx 反向代理（生产模式） ───
+  nginx:
+    image: nginx:alpine
+    container_name: v-staff-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx-prod.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+    profiles:
+      - production

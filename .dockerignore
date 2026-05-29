@@ -1,0 +1,54 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build output (will be rebuilt in Docker)
+dist
+build
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.venv
+venv
+
+# Data (mounted at runtime)
+data
+backend/data
+
+# IDE / Editor
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Git
+.git
+.gitignore
+
+# Test
+coverage
+.nyc_output
+
+# Logs
+*.log
+npm-debug.log*
+
+# Misc
+.lovable
+.qoder
+DEPLOY*.md
+*.bat
+*.sh
+nginx.conf
+.bun.lock
+bun.lockb
+.env
