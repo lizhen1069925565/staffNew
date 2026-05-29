@@ -33,8 +33,8 @@ export function ApprovalDialog({ open, request, onResolve, onClose }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
+      <DialogContent className="max-w-xl flex flex-col max-h-[85vh]">
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-amber-500" />
             需要您的审批
@@ -45,7 +45,7 @@ export function ApprovalDialog({ open, request, onResolve, onClose }: Props) {
         </DialogHeader>
 
         {request && (
-          <div className="space-y-3 text-sm">
+          <div className="space-y-3 text-sm overflow-y-auto flex-1 min-h-0">
             <div>
               <div className="text-muted-foreground text-xs mb-1">工具</div>
               <div className="font-mono">{request.tool}</div>
@@ -78,7 +78,7 @@ export function ApprovalDialog({ open, request, onResolve, onClose }: Props) {
           </div>
         )}
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2 shrink-0 border-t">
           <Button variant="outline" disabled={!!submitting} onClick={() => handle("deny")}>
             <X className="w-4 h-4" /> 拒绝
           </Button>
