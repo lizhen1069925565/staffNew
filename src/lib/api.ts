@@ -572,6 +572,7 @@ export async function hermesChatStream(
   };
 
   try {
+    let sseEventType = ""; // ★ 追踪当前 SSE 事件类型（跨行）
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -581,7 +582,11 @@ export async function hermesChatStream(
       for (const line of lines) {
         tapHermesSSE(line); // ★ 嗅探 hermes.approval.request 事件
         const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith(":")) continue; // 空行或注释
+        if (!trimmed || trimmed.startsWith(":")) { sseEventType = ""; continue; } // 空行重置事件类型
+        if (trimmed.startsWith("event: ")) {
+          sseEventType = trimmed.slice(7).trim();
+          continue;
+        }
         if (trimmed === "data: [DONE]") {
           if (rafId !== null) cancelAnimationFrame(rafId);
           // 最后一批 delta 先 flush
@@ -593,6 +598,19 @@ export async function hermesChatStream(
         if (trimmed.startsWith("data: ")) {
           const raw = trimmed.slice(6);
           try {
+            // ★ Hermes 自定义推理事件：hermes.reasoning.delta
+            if (sseEventType === "hermes.reasoning.delta") {
+              sseEventType = ""; // 消费后重置
+              const obj = JSON.parse(raw);
+              const rDelta = obj.delta;
+              if (rDelta) {
+                fullReasoning += rDelta;
+                pendingReasoning += rDelta;
+                scheduleFlush();
+              }
+              continue;
+            }
+
             // ★ 检测 hermes.tool.process / 命令结果 JSON
             if (options?.onToolProcess && raw.trim().startsWith("{")) {
               const obj = JSON.parse(raw);
@@ -622,6 +640,7 @@ export async function hermesChatStream(
               scheduleFlush();
             }
           } catch { /* 忽略解析失败的行 */ }
+          sseEventType = ""; // data 行消费后重置事件类型
         }
       }
     }
