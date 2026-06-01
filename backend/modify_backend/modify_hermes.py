@@ -135,6 +135,8 @@ def _build_system_prompt(meta: dict) -> str:
     ws = meta.get("workspace")
     doc_path = meta.get("docPath", "")
     doc_path_norm = doc_path.replace("\\", "/").lstrip("./")
+    referenced_docs = meta.get("referencedDocs", [])
+    print(f"[modify_hermes] _build_system_prompt: ws={ws} docPath={doc_path_norm} refs={referenced_docs}")
 
     # ── 1. 工作区信息（路径）──────────────────────────────────────────────
     if ws:
@@ -153,7 +155,15 @@ def _build_system_prompt(meta: dict) -> str:
         # ── 2. 精准文件内容注入 ────────────────────────────────────────
         ws_path = user_ws_root / ws
 
-        # 只注入当前在编辑器中打开的文件
+        # ★ referencedDocs：列出用户引用的文件路径（不注入内容）
+        if referenced_docs:
+            parts.append("### 用户引用的文件")
+            parts.append("用户正在引用以下文件，文件中可能包含用户关心的信息：")
+            parts.append("")
+            for ref_path in referenced_docs:
+                parts.append(f"  - {ref_path}")
+            parts.append("")
+
         if doc_path_norm:
             parts.append("### 文件内容（已注入）")
             parts.append("以下文件的内容已完整注入，请直接引用：")
@@ -230,7 +240,7 @@ def _build_system_prompt(meta: dict) -> str:
     if ws:
         ws_root = _to_host_path(str(get_user_workspaces_root() / ws).replace("\\", "/"))
         data_root = str(BASE_DIR).replace("\\", "/")
-        injected = [doc_path_norm] if doc_path_norm else []
+        injected = referenced_docs if referenced_docs else ([doc_path_norm] if doc_path_norm else [])
         injected_str = "、".join(injected) if injected else "无"
         parts.append(
             f"## ⚠️ 路径与文件查询约束（严格遵守）\n"
@@ -242,6 +252,15 @@ def _build_system_prompt(meta: dict) -> str:
             f"- 禁止查询或操作 Hermes 自身运行目录、系统临时目录（如 /tmp）等。\n"
             f"- 如果用户询问「有哪些文件」「工作目录在哪」等问题，只回答 {ws_root} 下的内容。\n"
         )
+
+    # ── 5.5. 引用文件提示
+    if referenced_docs:
+        parts.append("## 用户引用的文件")
+        parts.append("用户正在引用以下文件作为对话上下文：")
+        parts.append("")
+        for ref_path in referenced_docs:
+            parts.append(f"- {ref_path}")
+        parts.append("")
 
     # ── 6. Skill 生成规则 ───────────────────────────────────────────────
     parts.append("## Skill 生成规则")
