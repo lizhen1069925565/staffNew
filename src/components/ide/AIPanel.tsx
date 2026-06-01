@@ -846,14 +846,11 @@ export function AIPanel(props: Props) {
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                 </div>
                 <div className="max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 py-2 text-sm bg-background border border-border shadow-soft">
-                  {/* ★ 按 SSE 到达顺序依次渲染；reasoning 始终合并为一个顶部块 */}
+                  {/* ★ 按 SSE 到达顺序依次渲染；连续同类型自动合并 */}
                   {(() => {
-                    // reasoning 全部合并为一个连续块（与历史消息一致）
-                    const allReasoning = props.streamItems!.filter(it => it.type === "reasoning").map(it => it.content).join("");
-                    // 其余条目按顺序分组（连续同类型聚合）
-                    const rest = props.streamItems!.filter(it => it.type !== "reasoning");
+                    const items = props.streamItems!;
                     const groups: { type: string; items: StreamItem[] }[] = [];
-                    for (const item of rest) {
+                    for (const item of items) {
                       const last = groups[groups.length - 1];
                       if (last && last.type === item.type) {
                         last.items.push(item);
@@ -863,8 +860,11 @@ export function AIPanel(props: Props) {
                     }
                     return (
                       <>
-                        {allReasoning && <ReasoningBlock content={allReasoning} streaming />}
                         {groups.map((group, gi) => {
+                          if (group.type === "reasoning") {
+                            const text = group.items.map(it => it.content).join("");
+                            return <ReasoningBlock key={`sg-${gi}`} content={text} streaming />;
+                          }
                           if (group.type === "tool") {
                             return group.items.map((item, ti) => {
                               const data = parseToolProcess(item.content);
@@ -1734,8 +1734,43 @@ const ChatBubble = memo(({
         isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : "bg-background border border-border shadow-soft",
       )}>
         {(() => {
-          // ★ 历史消息：按 reasoning → content(tools交错) 顺序渲染，与流式一致
+          // ★ 历史消息：优先用 streamItems 按 SSE 到达顺序渲染（与流式一致）
           if (!isUser) {
+            if (msg.streamItems && msg.streamItems.length > 0) {
+              // 按 SSE 到达顺序，连续同类型合并
+              const groups: { type: string; items: Array<{ type: string; content: string }> }[] = [];
+              for (const item of msg.streamItems) {
+                const last = groups[groups.length - 1];
+                if (last && last.type === item.type) {
+                  last.items.push(item);
+                } else {
+                  groups.push({ type: item.type, items: [item] });
+                }
+              }
+              return (
+                <div className="space-y-1.5">
+                  {groups.map((group, gi) => {
+                    if (group.type === "reasoning") {
+                      const text = group.items.map(it => it.content).join("");
+                      return <ReasoningBlock key={gi} content={text} streaming={false} />;
+                    }
+                    if (group.type === "tool") {
+                      return group.items.map((item, ti) => {
+                        const data = parseToolProcess(item.content);
+                        return data ? <ToolProcessCard key={`${gi}-${ti}`} data={data} /> : null;
+                      });
+                    }
+                    const text = group.items.map(it => it.content).join("");
+                    return (
+                      <div key={gi} className="doc-prose !text-sm">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(text)}</ReactMarkdown>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            }
+            // 回退：旧消息按 reasoning → content(tools交错) 顺序渲染
             const segments: Array<{ type: "reasoning"; content: string } | { type: "text"; content: string } | { type: "tool"; json: string }> = [];
             // 1) reasoning 先（始终在最前）
             if (msg.reasoning) {

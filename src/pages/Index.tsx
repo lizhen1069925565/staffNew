@@ -254,6 +254,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const abortedRef = useRef(false); // 标记用户是否已手动终止
   const streamingToolRef = useRef<Array<{ offset: number; json: string }>>([]); // ★ 流式期间收集 tool process（含文本偏移量）
   const streamingTextRef = useRef(""); // ★ 流式期间追踪当前文本长度
+  const streamItemsRef = useRef<Array<{ type: string; content: string }>>([]); // ★ 流式渲染顺序 ref（避免闭包陷阱）
   const [saveLabel, setSaveLabel] = useState("已保存");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -716,6 +717,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setStreamingContent("");
     streamingToolRef.current = []; // ★ 重置
     streamingTextRef.current = "";
+    streamItemsRef.current = []; // ★ 重置
 
     // 只发送最后一条用户消息（不含历史上下文）
     const history: Array<{ role: string; content: string }> = [];
@@ -785,6 +787,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             return next;
           });
           setStreamItems((prev) => [...prev, { type: "content", content: delta }]);
+          streamItemsRef.current.push({ type: "content", content: delta });
         },
         // onDone: 流式完成，写入完整消息到锁定的 conversation，清空 streaming
         (fullText, fullReasoning) => {
@@ -796,6 +799,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             reasoning: fullReasoning,
             toolProcesses: streamingToolRef.current.length > 0 ? streamingToolRef.current.map(t => t.json) : undefined,
             toolProcessOffsets: streamingToolRef.current.length > 0 ? streamingToolRef.current.map(t => t.offset) : undefined,
+            streamItems: streamItemsRef.current.length > 0 ? [...streamItemsRef.current] : undefined,
             contextDocs: activeDoc ? [activeDoc.name] : undefined,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
           };
@@ -803,7 +807,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           setStreamingContent(null);
           setStreamingReasoning(null);
           setStreamingToolProcesses([]);
-          setStreamItems([]);
+          setStreamItems([]); streamItemsRef.current = [];
           // ★ 如果是微信会话，AI 回复完成后尝试推送到微信
           //    未绑定微信时静默跳过（用户需先扫码绑定）
           const lockedConv = conv.conversations.find(c => c.id === lockedConvId);
@@ -860,7 +864,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           setStreamingContent(null);
           setStreamingReasoning(null);
           setStreamingToolProcesses([]);
-          setStreamItems([]);
+          setStreamItems([]); streamItemsRef.current = [];
           toast.error("Hermes 请求失败");
         },
         {
@@ -874,10 +878,24 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           onReasoning: (delta) => {
             setStreamingReasoning((prev) => (prev ?? "") + delta);
             setStreamItems((prev) => [...prev, { type: "reasoning", content: delta }]);
+            streamItemsRef.current.push({ type: "reasoning", content: delta });
           },
           onToolProcess: (json) => {
-            const obj = JSON.parse(json);
+            let obj = JSON.parse(json);
             const callId = obj.toolCallId as string | undefined;
+
+            // ★ 合并：completed 事件可能缺少 emoji/label，从旧状态保留
+            if (callId) {
+              const oldEntry = streamingToolRef.current.find(t => {
+                try { return JSON.parse(t.json).toolCallId === callId; } catch { return false; }
+              });
+              if (oldEntry) {
+                const oldObj = JSON.parse(oldEntry.json);
+                if (!obj.emoji && oldObj.emoji) obj.emoji = oldObj.emoji;
+                if (!obj.label && oldObj.label) obj.label = oldObj.label;
+                json = JSON.stringify(obj);
+              }
+            }
             // ★ 按 toolCallId upsert 三个状态数组：支持 status 从 running→completed 更新
 
             // streamingToolRef
@@ -922,6 +940,22 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
               }
               return [...prev, { type: "tool", content: json }];
             });
+            // ★ 同步 ref
+            {
+              if (!callId) {
+                streamItemsRef.current.push({ type: "tool", content: json });
+              } else {
+                const idx = streamItemsRef.current.findIndex(item => {
+                  if (item.type !== "tool") return false;
+                  try { return JSON.parse(item.content).toolCallId === callId; } catch { return false; }
+                });
+                if (idx >= 0) {
+                  streamItemsRef.current[idx] = { type: "tool", content: json };
+                } else {
+                  streamItemsRef.current.push({ type: "tool", content: json });
+                }
+              }
+            }
           },
           // ★ Hermes Session Headers：conversation 即 Session-Id，用户 ID 即 Session-Key
           sessionId: convPlatform === "wechat"
@@ -936,7 +970,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         setStreamingContent(null);
         setStreamingReasoning(null);
         setStreamingToolProcesses([]);
-        setStreamItems([]);
+        setStreamItems([]); streamItemsRef.current = [];
       } else {
         const reply: ChatMessage = {
           id: `m-${Date.now() + 1}`,
@@ -949,7 +983,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         setStreamingContent(null);
         setStreamingReasoning(null);
         setStreamingToolProcesses([]);
-        setStreamItems([]);
+        setStreamItems([]); streamItemsRef.current = [];
         toast.error("Hermes 请求失败");
       }
     } finally {
@@ -984,7 +1018,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setStreamingContent(null);
     setStreamingReasoning(null);
     setStreamingToolProcesses([]);
-    setStreamItems([]);
+    setStreamItems([]); streamItemsRef.current = [];
     toast.info("已终止生成", { description: partial || partialReasoning ? "已保留已生成内容" : undefined });
   };
 

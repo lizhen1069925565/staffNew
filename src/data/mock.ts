@@ -67,6 +67,8 @@ export interface ChatMessage {
   toolProcesses?: string[];
   /** tool process 在 content 中的文本偏移量（与 toolProcesses 一一对应） */
   toolProcessOffsets?: number[];
+  /** 流式渲染顺序（保存 SSE 到达次序，历史消息按此渲染而非强制 reasoning 顶置） */
+  streamItems?: Array<{ type: string; content: string }>;
   time: string;
 }
 
