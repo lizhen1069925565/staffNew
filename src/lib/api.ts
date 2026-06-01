@@ -614,7 +614,8 @@ export async function hermesChatStream(
             // ★ 检测 hermes.tool.process / 命令结果 JSON
             if (options?.onToolProcess && raw.trim().startsWith("{")) {
               const obj = JSON.parse(raw);
-              if ((obj.tool && obj.emoji && obj.toolCallId && obj.status) ||
+              // tool+toolCallId+status 即为工具状态事件（emoji/label 仅在首次出现）
+              if ((obj.tool && obj.toolCallId && obj.status) ||
                   (obj.command && obj.pattern_key !== undefined && obj.description && obj.request_id)) {
                 options.onToolProcess(raw);
                 continue;
@@ -635,8 +636,11 @@ export async function hermesChatStream(
 
             // 处理普通内容
             if (delta.content) {
-              fullText += delta.content;
-              pendingDelta += delta.content;
+              // ★ 实时过滤工具解说文字（避免流式中闪现）
+              const cleaned = delta.content.replace(/^>\s*.+?正在(加载|调用工具|执行工具)\s*\*\*.+?\*\*\s*\.{3}\s*\n?/gm, "");
+              if (!cleaned) continue;
+              fullText += cleaned;
+              pendingDelta += cleaned;
               scheduleFlush();
             }
           } catch { /* 忽略解析失败的行 */ }

@@ -177,58 +177,72 @@ def _build_system_prompt(meta: dict) -> str:
     # 1. 工作区上下文（文件列表 + 文件内容）
     ws = meta.get("workspace")
     referenced_docs = meta.get("referencedDocs", [])
-    if ws:
+    # ★ referencedDocs 独立于 ws 注入（没有 workspace 也能注入引用文件）
+    if referenced_docs:
+        print(f"[hermes] _build_system_prompt: injecting {len(referenced_docs)} referenced docs: {referenced_docs}")
+        # 有 workspace 时先输出工作区文件列表
+        if ws:
+            parts.append(f"## 当前工作区：{ws}")
+            tree = _list_workspace_tree(ws)
+            if tree:
+                parts.append("工作区文件列表：")
+                parts.extend([f"- {p}" for p in tree[:100]])
+                if len(tree) > 100:
+                    parts.append(f"... 共 {len(tree)} 个文件")
+            parts.append("")
+
+        parts.append("### 工作区文件内容（用户引用）")
+        parts.append("⚠️ 用户已明确引用以下文件，你必须只基于这些引用的文件内容回答用户问题。")
+        parts.append("除非用户明确要求，否则不要查阅或提及工作区中的其他文件。")
+        parts.append("")
+        # 取 ws 或默认工作区作为文件根目录
+        ws_root = get_user_workspaces_root() / (ws or DEFAULT_WS)
+        for ref_path in referenced_docs:
+            full_path = ws_root / ref_path
+            if full_path.exists():
+                ext = full_path.suffix.lstrip(".").lower()
+                if ext == "pdf":
+                    content = _load_pdf_text(full_path)
+                else:
+                    try:
+                        content = full_path.read_text(encoding="utf-8")
+                    except (UnicodeDecodeError, PermissionError):
+                        content = ""
+                if len(content) > 5000:
+                    content = content[:5000] + "\n... (内容过长已截断)"
+                parts.append(f"#### 文件：{ref_path}")
+                parts.append("```")
+                parts.append(content or "（该文件内容为空或无法提取文本）")
+                parts.append("```")
+                parts.append("")
+            else:
+                parts.append(f"- {ref_path}（文件不存在）")
+                parts.append("")
+    elif ws:
         parts.append(f"## 当前工作区：{ws}")
         tree = _list_workspace_tree(ws)
         if tree:
             parts.append("工作区文件列表：")
-            parts.extend([f"- {p}" for p in tree[:100]])  # 最多 100 个
+            parts.extend([f"- {p}" for p in tree[:100]])
             if len(tree) > 100:
                 parts.append(f"... 共 {len(tree)} 个文件")
         parts.append("")
 
-        # ★ 文件内容注入：referencedDocs 优先，有值时只注入引用文件；无值时才注入全部
-        if referenced_docs:
-            parts.append("### 工作区文件内容（用户引用）")
-            parts.append("以下是用户引用的文件内容，请直接引用这些内容回答用户问题：")
+        # 无引用文件时，注入工作区所有文本文件的内容
+        file_contents = _collect_workspace_file_contents(ws)
+        if file_contents:
+            parts.append("### 工作区文件内容")
+            parts.append("以下是当前工作区中所有文本文件的内容，你可以直接引用这些内容回答用户问题，无需再去读取文件：")
             parts.append("")
-            for ref_path in referenced_docs:
-                full_path = get_user_workspaces_root() / ws / ref_path
-                if full_path.exists():
-                    ext = full_path.suffix.lstrip(".").lower()
-                    if ext == "pdf":
-                        content = _load_pdf_text(full_path)
-                    else:
-                        try:
-                            content = full_path.read_text(encoding="utf-8")
-                        except (UnicodeDecodeError, PermissionError):
-                            content = ""
-                    if len(content) > 5000:
-                        content = content[:5000] + "\n... (内容过长已截断)"
-                    parts.append(f"#### 文件：{ref_path}")
-                    parts.append("```")
-                    parts.append(content or "（该文件内容为空或无法提取文本）")
-                    parts.append("```")
-                    parts.append("")
-                else:
-                    parts.append(f"- {ref_path}（文件不存在）")
-                    parts.append("")
+            for fc in file_contents:
+                parts.append(f"#### 文件：{fc['path']}")
+                parts.append(f"```")
+                parts.append(fc["content"])
+                parts.append("```")
+                parts.append("")
         else:
-            # 无引用文件时，注入工作区所有文本文件的内容
-            file_contents = _collect_workspace_file_contents(ws)
-            if file_contents:
-                parts.append("### 工作区文件内容")
-                parts.append("以下是当前工作区中所有文本文件的内容，你可以直接引用这些内容回答用户问题，无需再去读取文件：")
-                parts.append("")
-                for fc in file_contents:
-                    parts.append(f"#### 文件：{fc['path']}")
-                    parts.append(f"```")
-                    parts.append(fc["content"])
-                    parts.append("```")
-                    parts.append("")
-            else:
-                parts.append("（当前工作区没有文本文件）")
-                parts.append("")
+            parts.append("（当前工作区没有文本文件）")
+            parts.append("")
     print(f'================={meta.get("skills", [])}')
     # 2. 可用 Skill 注入
     skill_ids = meta.get("skills", [])
@@ -300,14 +314,16 @@ def _build_system_prompt(meta: dict) -> str:
                 parts.append("... (内容过长已截断)")
             parts.append("")
 
-    # 5. 用户引用的文件提示（内容已在第 1 部分注入，此处仅作强调）
+    # 5. 用户引用的文件提示（在末尾再次强制强调，确保长上下文中不遗忘）
     referenced_docs = meta.get("referencedDocs", [])
-    if referenced_docs and ws:
-        parts.append("## 用户引用的文件")
-        parts.append("用户特别引用了以下文件，请在回答时重点关注：")
+    if referenced_docs:
+        parts.append("## ⚠️ 用户引用的文件（最高优先级）")
+        parts.append("用户正在引用以下文件，你的回答必须严格基于这些文件的内容：")
         parts.append("")
         for ref_path in referenced_docs:
             parts.append(f"- {ref_path}")
+        parts.append("")
+        parts.append("如果引用的文件内容不足以回答用户问题，请明确说明，不要猜测或使用工作区中其他文件的内容。")
         parts.append("")
 
     if not parts:
@@ -340,7 +356,9 @@ def _build_system_prompt(meta: dict) -> str:
     parts.append("")
 
     system_prompt = "你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：\n\n"
-    system_prompt += "\n".join(parts)
+    body = "\n".join(parts)
+    system_prompt += body
+    print(f"[hermes] _build_system_prompt: total prompt {len(system_prompt)} chars, parts count {len(parts)}, refs={meta.get('referencedDocs', [])}")
     # 路径约束：明确限定工作区根目录，防止 Hermes 去查自己的工作目录
     ws = meta.get("workspace")
     if ws:
@@ -414,7 +432,7 @@ def _inject_system_prompt(body: dict) -> dict:
             content = msg.get("content", "")
             try:
                 parsed = json.loads(content)
-                if isinstance(parsed, dict) and ("workspace" in parsed or "skills" in parsed or "tools" in parsed):
+                if isinstance(parsed, dict) and ("workspace" in parsed or "skills" in parsed or "tools" in parsed or "referencedDocs" in parsed):
                     system_idx = i
                     meta = parsed
                     break
@@ -425,7 +443,7 @@ def _inject_system_prompt(body: dict) -> dict:
         print("[hermes] _inject_system_prompt: no JSON meta found in messages, returning body unchanged")
         return body
 
-    print(f"[hermes] _inject_system_prompt: found meta: skills={meta.get('skills', [])} tools={meta.get('tools', [])} ws={meta.get('workspace')}")
+    print(f"[hermes] _inject_system_prompt: found meta: skills={meta.get('skills', [])} tools={meta.get('tools', [])} ws={meta.get('workspace')} refs={meta.get('referencedDocs', [])}")
     # 构建实际 system prompt
     system_prompt = _build_system_prompt(meta)
     if not system_prompt:

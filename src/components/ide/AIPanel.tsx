@@ -12,7 +12,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { WechatPanel } from "./WechatPanel";
-import { AttachPopover } from "./AttachPopover";
 import type { ChatMessage, ChatAttachment, Citation, Conversation, DocNode } from "@/data/mock";
 import { ConversationList } from "./ConversationList";
 import { CitationStack } from "./CitationStack";
@@ -119,6 +118,12 @@ function extractCodeBlocks(text: string): { language: string; code: string }[] {
   return blocks;
 }
 
+/** 流式渲染条目（按 SSE 到达顺序） */
+export interface StreamItem {
+  type: "reasoning" | "tool" | "content";
+  content: string;
+}
+
 interface Props {
   messages: ChatMessage[];
   activeDoc: string;
@@ -145,6 +150,10 @@ interface Props {
   streamingContent?: string | null;
   /** 流式推理内容 */
   streamingReasoning?: string | null;
+  /** 流式工具调用（JSON 字符串数组，实时渲染） */
+  streamingToolProcesses?: string[];
+  /** ★ 流式条目（按到达顺序），替代分类渲染 */
+  streamItems?: StreamItem[];
   /** 点击终止按钮 */
   onStop?: () => void;
   /** 重新生成某条 assistant 回复 */
@@ -831,27 +840,55 @@ export function AIPanel(props: Props) {
                 }}
               />
             ))}
-            {(props.streamingContent || props.streamingReasoning) && (
+            {(props.streamItems && props.streamItems.length > 0) && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                 </div>
                 <div className="max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 py-2 text-sm bg-background border border-border shadow-soft">
-                  {props.streamingReasoning && (
-                    <ReasoningBlock content={props.streamingReasoning} streaming />
-                  )}
-                  {props.streamingContent && (
-                    <>
-                      <div className="doc-prose !text-sm">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(props.streamingContent)}</ReactMarkdown>
-                      </div>
-                      <span className="inline-block w-1.5 h-3.5 align-middle bg-ai/70 rounded-sm ml-0.5 animate-pulse" />
-                    </>
-                  )}
+                  {/* ★ 按 SSE 到达顺序依次渲染；reasoning 始终合并为一个顶部块 */}
+                  {(() => {
+                    // reasoning 全部合并为一个连续块（与历史消息一致）
+                    const allReasoning = props.streamItems!.filter(it => it.type === "reasoning").map(it => it.content).join("");
+                    // 其余条目按顺序分组（连续同类型聚合）
+                    const rest = props.streamItems!.filter(it => it.type !== "reasoning");
+                    const groups: { type: string; items: StreamItem[] }[] = [];
+                    for (const item of rest) {
+                      const last = groups[groups.length - 1];
+                      if (last && last.type === item.type) {
+                        last.items.push(item);
+                      } else {
+                        groups.push({ type: item.type, items: [item] });
+                      }
+                    }
+                    return (
+                      <>
+                        {allReasoning && <ReasoningBlock content={allReasoning} streaming />}
+                        {groups.map((group, gi) => {
+                          if (group.type === "tool") {
+                            return group.items.map((item, ti) => {
+                              const data = parseToolProcess(item.content);
+                              return data ? <ToolProcessCard key={`sg-${gi}-${ti}`} data={data} streaming /> : null;
+                            });
+                          }
+                          // content
+                          const text = group.items.map(it => it.content).join("");
+                          return (
+                            <div key={`sg-${gi}`} className="doc-prose !text-sm">
+                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(text)}</ReactMarkdown>
+                              {busy && gi === groups.length - 1 && (
+                                <span className="inline-block w-1.5 h-3.5 align-middle bg-ai/70 rounded-sm ml-0.5 animate-pulse" />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             )}
-            {busy && !props.streamingContent && !props.streamingReasoning && (
+            {busy && !(props.streamItems && props.streamItems.length > 0) && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
@@ -1177,8 +1214,13 @@ function AttachmentPreviewDialog({ attachment, onClose }: { attachment: ChatAtta
 }
 
 /* ─── 推理过程展示组件 ─── */
-function ReasoningBlock({ content, streaming = false }: { content: string; streaming?: boolean }) {
-  const [expanded, setExpanded] = useState(true);
+function ReasoningBlock({ content, streaming = false, defaultExpanded }: { content: string; streaming?: boolean; defaultExpanded?: boolean }) {
+  const [expanded, setExpanded] = useState(defaultExpanded ?? !streaming ? false : true);
+
+  // 流式模式下始终保持展开
+  useEffect(() => {
+    if (streaming) setExpanded(true);
+  }, [streaming]);
 
   if (!content) return null;
 
@@ -1222,10 +1264,14 @@ function ContextChip({ label }: { label: string }) {
 
 interface ToolProcessData {
   tool: string;
-  emoji: string;
-  label: string;
+  /** emoji 在首次 running 时有，completed 更新时可能缺失 */
+  emoji?: string;
+  /** label 在首次 running 时有，completed 更新时可能缺失 */
+  label?: string;
   toolCallId: string;
   status: string;
+  /** 工具执行结果（完成时由 Hermes 回传） */
+  result?: string;
 }
 
 /** 尝试从消息内容中解析 hermes.tool.process JSON */
@@ -1234,7 +1280,8 @@ function parseToolProcess(content: string): ToolProcessData | null {
     const trimmed = content.trim();
     if (!trimmed.startsWith("{")) return null;
     const obj = JSON.parse(trimmed);
-    if (obj.tool && obj.emoji && obj.label && obj.toolCallId && obj.status) {
+    // emoji/label 在首次 running 事件中有，completed 更新时可能缺失
+    if (obj.tool && obj.toolCallId && obj.status) {
       return obj as ToolProcessData;
     }
     return null;
@@ -1259,8 +1306,10 @@ function stripToolNarration(text: string): string {
 }
 
 /** 工具调用状态卡片 */
-function ToolProcessCard({ data }: { data: ToolProcessData }) {
-  const emoji = decodeEmoji(data.emoji);
+function ToolProcessCard({ data, streaming = false }: { data: ToolProcessData; streaming?: boolean }) {
+  const [resultExpanded, setResultExpanded] = useState(false);
+  const emoji = data.emoji ? decodeEmoji(data.emoji) : null;
+  // ★ 状态始终由 data.status 决定（支持运行中→完成的状态更新）
   const isRunning = data.status === "running";
   const isDone = data.status === "completed" || data.status === "success" || data.status === "done";
   const isError = data.status === "error" || data.status === "failed";
@@ -1299,8 +1348,8 @@ function ToolProcessCard({ data }: { data: ToolProcessData }) {
       {/* 信息区 */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
-          <span className="text-[13px] leading-none">{emoji}</span>
-          <span className="font-medium text-foreground truncate">{data.label}</span>
+          {emoji && <span className="text-[13px] leading-none">{emoji}</span>}
+          <span className="font-medium text-foreground truncate">{data.label ?? data.tool}</span>
         </div>
         <div className="flex items-center gap-1.5 mt-0.5">
           <span className="text-[10px] text-muted-foreground">{data.tool}</span>
@@ -1344,6 +1393,26 @@ function ToolProcessCard({ data }: { data: ToolProcessData }) {
           </>
         )}
       </div>
+      {/* ★ 工具执行结果（完成态可展开） */}
+      {isDone && data.result && (
+        <div className="pt-1.5 border-t border-border/40">
+          <button
+            onClick={() => setResultExpanded(!resultExpanded)}
+            className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors py-0.5"
+          >
+            {resultExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            执行结果
+            {!resultExpanded && (
+              <span className="truncate max-w-[150px] opacity-50">{data.result.slice(0, 40)}...</span>
+            )}
+          </button>
+          {resultExpanded && (
+            <pre className="mt-1 p-2 rounded bg-muted/60 text-[11px] leading-relaxed max-h-32 overflow-y-auto whitespace-pre-wrap break-all font-mono text-muted-foreground">
+              {data.result}
+            </pre>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1664,35 +1733,49 @@ const ChatBubble = memo(({
         "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
         isUser ? "bg-[hsl(var(--surface-2))] text-foreground" : "bg-background border border-border shadow-soft",
       )}>
-        {!isUser && msg.reasoning && (
-          <ReasoningBlock content={msg.reasoning} />
-        )}
         {(() => {
-          // ★ 工具调用卡片：按偏移量交错插入文本间
-          if (!isUser && msg.toolProcesses && msg.toolProcesses.length > 0) {
-            const offsets = msg.toolProcessOffsets ?? [];
-            const segments: Array<{ type: "text"; content: string } | { type: "tool"; json: string }> = [];
-            let lastPos = 0;
-            for (let i = 0; i < msg.toolProcesses.length; i++) {
-              const offset = offsets[i] ?? 0;
-              if (offset > lastPos) {
-                segments.push({ type: "text", content: msg.content.slice(lastPos, offset) });
-              }
-              segments.push({ type: "tool", json: msg.toolProcesses[i] });
-              lastPos = offset;
+          // ★ 历史消息：按 reasoning → content(tools交错) 顺序渲染，与流式一致
+          if (!isUser) {
+            const segments: Array<{ type: "reasoning"; content: string } | { type: "text"; content: string } | { type: "tool"; json: string }> = [];
+            // 1) reasoning 先（始终在最前）
+            if (msg.reasoning) {
+              segments.push({ type: "reasoning", content: msg.reasoning });
             }
-            if (lastPos < msg.content.length) {
-              segments.push({ type: "text", content: msg.content.slice(lastPos) });
+            // 2) content 按 toolProcessOffsets 与工具卡片交错
+            if (msg.toolProcesses && msg.toolProcesses.length > 0) {
+              const offsets = msg.toolProcessOffsets ?? [];
+              let lastPos = 0;
+              for (let i = 0; i < msg.toolProcesses.length; i++) {
+                const offset = offsets[i] ?? 0;
+                if (offset > lastPos) {
+                  segments.push({ type: "text", content: msg.content.slice(lastPos, offset) });
+                }
+                segments.push({ type: "tool", json: msg.toolProcesses[i] });
+                lastPos = offset;
+              }
+              if (lastPos < msg.content.length) {
+                segments.push({ type: "text", content: msg.content.slice(lastPos) });
+              }
+            } else if (msg.content) {
+              segments.push({ type: "text", content: msg.content });
             }
             return (
               <div className="space-y-1.5">
-                {segments.map((seg, i) =>
-                  seg.type === "tool" ? (
-                    (() => { const data = parseToolProcess(seg.json); return data ? <ToolProcessCard key={i} data={data} /> : null; })()
-                  ) : (
-                    <p key={i} className="whitespace-pre-wrap leading-relaxed">{stripToolNarration(seg.content)}</p>
-                  )
-                )}
+                {segments.map((seg, i) => {
+                  if (seg.type === "reasoning") {
+                    return <ReasoningBlock key={i} content={seg.content} streaming={false} />;
+                  }
+                  if (seg.type === "tool") {
+                    const data = parseToolProcess(seg.json);
+                    return data ? <ToolProcessCard key={i} data={data} /> : null;
+                  }
+                  // text → markdown
+                  return (
+                    <div key={i} className="doc-prose !text-sm">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(seg.content)}</ReactMarkdown>
+                    </div>
+                  );
+                })}
               </div>
             );
           }
@@ -1715,11 +1798,7 @@ const ChatBubble = memo(({
           <div className="w-full">
             <DeepResearchView state={msg.deepResearch} />
           </div>
-        ) : msg.toolProcesses && msg.toolProcesses.length > 0 ? null : (
-          <div className="doc-prose !text-sm">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(msg.content)}</ReactMarkdown>
-          </div>
-        )}
+        ) : null}
         {/* 操作按钮（非用户、非深度研究时显示） */}
         {!isUser && !msg.deepResearch && (
           <div className="mt-2 flex items-center gap-1 -mb-1 opacity-60 group-hover:opacity-100 transition-opacity">

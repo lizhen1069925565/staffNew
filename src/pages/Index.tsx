@@ -235,6 +235,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const [hermesConnected, setHermesConnected] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
   const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
+  const [streamingToolProcesses, setStreamingToolProcesses] = useState<string[]>([]);
+  const [streamItems, setStreamItems] = useState<Array<{ type: "reasoning" | "tool" | "content"; content: string }>>([]);
   const [chatExtras, setChatExtras] = useState<string[]>([]);
   // 切换工作空间时：清空所有会话引用 + 自动新建干净会话（避免历史消息中旧文件内容污染回答）
   const isFirstWs = useRef(true);
@@ -697,6 +699,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     const lockedConvId = conv.activeId; // ★ 锁定当前会话 ID，防止回答期间切换导致消息错位
     // 只使用用户手动指定的引用，不再自动合并当前打开的文件
     const allRefs = [...(referencedDocs ?? [])];
+    console.log("📎 [sendChat] referencedDocs from params:", referencedDocs, "allRefs:", allRefs, "conv.active?.referencedDocs:", conv.active?.referencedDocs);
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
       role: "user",
@@ -781,6 +784,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             streamingTextRef.current = next;
             return next;
           });
+          setStreamItems((prev) => [...prev, { type: "content", content: delta }]);
         },
         // onDone: 流式完成，写入完整消息到锁定的 conversation，清空 streaming
         (fullText, fullReasoning) => {
@@ -798,6 +802,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
           setStreamingReasoning(null);
+          setStreamingToolProcesses([]);
+          setStreamItems([]);
           // ★ 如果是微信会话，AI 回复完成后尝试推送到微信
           //    未绑定微信时静默跳过（用户需先扫码绑定）
           const lockedConv = conv.conversations.find(c => c.id === lockedConvId);
@@ -853,6 +859,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           conv.appendMessageTo(lockedConvId, reply);
           setStreamingContent(null);
           setStreamingReasoning(null);
+          setStreamingToolProcesses([]);
+          setStreamItems([]);
           toast.error("Hermes 请求失败");
         },
         {
@@ -865,11 +873,54 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           doc_path: activeDoc?.workspacePath,
           onReasoning: (delta) => {
             setStreamingReasoning((prev) => (prev ?? "") + delta);
+            setStreamItems((prev) => [...prev, { type: "reasoning", content: delta }]);
           },
           onToolProcess: (json) => {
-            streamingToolRef.current.push({
-              offset: streamingTextRef.current.length,
-              json,
+            const obj = JSON.parse(json);
+            const callId = obj.toolCallId as string | undefined;
+            // ★ 按 toolCallId upsert 三个状态数组：支持 status 从 running→completed 更新
+
+            // streamingToolRef
+            if (callId) {
+              const existIdx = streamingToolRef.current.findIndex(t => {
+                try { return JSON.parse(t.json).toolCallId === callId; } catch { return false; }
+              });
+              if (existIdx >= 0) {
+                streamingToolRef.current[existIdx] = { offset: streamingToolRef.current[existIdx].offset, json };
+              } else {
+                streamingToolRef.current.push({ offset: streamingTextRef.current.length, json });
+              }
+            } else {
+              streamingToolRef.current.push({ offset: streamingTextRef.current.length, json });
+            }
+
+            // streamingToolProcesses（legacy）
+            setStreamingToolProcesses((prev) => {
+              if (!callId) return [...prev, json];
+              const idx = prev.findIndex(p => {
+                try { return JSON.parse(p).toolCallId === callId; } catch { return false; }
+              });
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = json;
+                return next;
+              }
+              return [...prev, json];
+            });
+
+            // streamItems（流式按序渲染）
+            setStreamItems((prev) => {
+              if (!callId) return [...prev, { type: "tool", content: json }];
+              const idx = prev.findIndex(item => {
+                if (item.type !== "tool") return false;
+                try { return JSON.parse(item.content).toolCallId === callId; } catch { return false; }
+              });
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = { type: "tool", content: json };
+                return next;
+              }
+              return [...prev, { type: "tool", content: json }];
             });
           },
           // ★ Hermes Session Headers：conversation 即 Session-Id，用户 ID 即 Session-Key
@@ -884,6 +935,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         // 用户主动终止，handleStop 已处理，这里不再写入消息
         setStreamingContent(null);
         setStreamingReasoning(null);
+        setStreamingToolProcesses([]);
+        setStreamItems([]);
       } else {
         const reply: ChatMessage = {
           id: `m-${Date.now() + 1}`,
@@ -895,6 +948,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         conv.appendMessageTo(lockedConvId, reply);
         setStreamingContent(null);
         setStreamingReasoning(null);
+        setStreamingToolProcesses([]);
+        setStreamItems([]);
         toast.error("Hermes 请求失败");
       }
     } finally {
@@ -928,6 +983,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setAgentBusy(false);
     setStreamingContent(null);
     setStreamingReasoning(null);
+    setStreamingToolProcesses([]);
+    setStreamItems([]);
     toast.info("已终止生成", { description: partial || partialReasoning ? "已保留已生成内容" : undefined });
   };
 
@@ -1396,6 +1453,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   agentBusy={agentBusy}
               streamingContent={streamingContent}
               streamingReasoning={streamingReasoning}
+              streamingToolProcesses={streamingToolProcesses.length > 0 ? streamingToolProcesses : undefined}
+              streamItems={streamItems.length > 0 ? streamItems : undefined}
               onStop={handleStop}
                   onRegenerate={regenerateMessage}
                   onEditUserMessage={editUserMessage}
