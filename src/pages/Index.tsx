@@ -238,7 +238,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
   const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
   const [streamingToolProcesses, setStreamingToolProcesses] = useState<string[]>([]);
-  const [streamItems, setStreamItems] = useState<Array<{ type: "reasoning" | "tool" | "content" | "clarify"; content: string }>>([]);
+  const [streamItems, setStreamItems] = useState<Array<{ type: "reasoning" | "tool" | "content" | "clarify"; content: string; ts?: number }>>([]);
   const [chatExtras, setChatExtras] = useState<string[]>([]);
   const [clarifyRequest, setClarifyRequest] = useClarifyRequest(); // ★ Hermes clarify 内联
   const [clarifySubmitted, setClarifySubmitted] = useState<string | null>(null);
@@ -262,7 +262,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const abortedRef = useRef(false); // 标记用户是否已手动终止
   const streamingToolRef = useRef<Array<{ offset: number; json: string }>>([]); // ★ 流式期间收集 tool process（含文本偏移量）
   const streamingTextRef = useRef(""); // ★ 流式期间追踪当前文本长度
-  const streamItemsRef = useRef<Array<{ type: string; content: string }>>([]); // ★ 流式渲染顺序 ref（避免闭包陷阱）
+  const streamItemsRef = useRef<Array<{ type: "reasoning" | "tool" | "content" | "clarify"; content: string; ts?: number }>>([]); // ★ 流式渲染顺序 ref（避免闭包陷阱）
   const [saveLabel, setSaveLabel] = useState("已保存");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -794,8 +794,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             streamingTextRef.current = next;
             return next;
           });
-          setStreamItems((prev) => [...prev, { type: "content", content: delta }]);
-          streamItemsRef.current.push({ type: "content", content: delta });
+          setStreamItems((prev) => [...prev, { type: "content", content: delta, ts: Date.now() }]);
+          streamItemsRef.current.push({ type: "content", content: delta, ts: Date.now() });
         },
         // onDone: 流式完成，写入完整消息到锁定的 conversation，清空 streaming
         (fullText, fullReasoning) => {
@@ -885,8 +885,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           doc_path: activeDoc?.workspacePath,
           onReasoning: (delta) => {
             setStreamingReasoning((prev) => (prev ?? "") + delta);
-            setStreamItems((prev) => [...prev, { type: "reasoning", content: delta }]);
-            streamItemsRef.current.push({ type: "reasoning", content: delta });
+            setStreamItems((prev) => [...prev, { type: "reasoning", content: delta, ts: Date.now() }]);
+            streamItemsRef.current.push({ type: "reasoning", content: delta, ts: Date.now() });
           },
           onToolProcess: (json) => {
             let obj = JSON.parse(json);
@@ -936,31 +936,31 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
             // streamItems（流式按序渲染）
             setStreamItems((prev) => {
-              if (!callId) return [...prev, { type: "tool", content: json }];
+              if (!callId) return [...prev, { type: "tool", content: json, ts: Date.now() }];
               const idx = prev.findIndex(item => {
                 if (item.type !== "tool") return false;
                 try { return JSON.parse(item.content).toolCallId === callId; } catch { return false; }
               });
               if (idx >= 0) {
                 const next = [...prev];
-                next[idx] = { type: "tool", content: json };
+                next[idx] = { type: "tool", content: json, ts: Date.now() };
                 return next;
               }
-              return [...prev, { type: "tool", content: json }];
+              return [...prev, { type: "tool", content: json, ts: Date.now() }];
             });
             // ★ 同步 ref
             {
               if (!callId) {
-                streamItemsRef.current.push({ type: "tool", content: json });
+                streamItemsRef.current.push({ type: "tool", content: json, ts: Date.now() });
               } else {
                 const idx = streamItemsRef.current.findIndex(item => {
                   if (item.type !== "tool") return false;
                   try { return JSON.parse(item.content).toolCallId === callId; } catch { return false; }
                 });
                 if (idx >= 0) {
-                  streamItemsRef.current[idx] = { type: "tool", content: json };
+                  streamItemsRef.current[idx] = { type: "tool", content: json, ts: Date.now() };
                 } else {
-                  streamItemsRef.current.push({ type: "tool", content: json });
+                  streamItemsRef.current.push({ type: "tool", content: json, ts: Date.now() });
                 }
               }
             }
@@ -1068,7 +1068,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     conv.appendMessage(reply);
     setClarifySubmitted(answer);
     // ★ 注入 clarify 结果到 streamItems，随消息一起提交
-    const clarifyItem = { type: "clarify" as const, content: JSON.stringify({ question: req.question, choices: req.choices, answer }) };
+    const clarifyItem = { type: "clarify" as const, content: JSON.stringify({ question: req.question, choices: req.choices, answer }), ts: Date.now() };
     setStreamItems((prev) => [...prev, clarifyItem]);
     streamItemsRef.current.push(clarifyItem);
     toast.success(`已回复: ${answer}`);

@@ -123,6 +123,8 @@ function extractCodeBlocks(text: string): { language: string; code: string }[] {
 export interface StreamItem {
   type: "reasoning" | "tool" | "content" | "clarify";
   content: string;
+  /** SSE 事件携带的时间戳（毫秒），用于最终排序 */
+  ts?: number;
 }
 
 interface Props {
@@ -1496,6 +1498,8 @@ function mergeToolUpdates(items: StreamItem[]): StreamItem[] {
     }
     result.push(item);
   }
+  // ★ 按时间戳排序（ts 由 SSE 事件到达时 Date.now() 填充）
+  result.sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0));
   return result;
 }
 
