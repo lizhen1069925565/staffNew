@@ -10,5 +10,5 @@ export interface HermesClarifyRequest {
   clarify_id: string;
   session_key?: string;
   question: string;
-  choices: string[];
+  choices: string[] | null;
 }

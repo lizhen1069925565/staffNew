@@ -1448,14 +1448,14 @@ function ToolProcessCard({ data, streaming = false }: { data: ToolProcessData; s
 
 interface ClarifyResultData {
   question: string;
-  choices: string[];
+  choices: string[] | null;
   answer: string;
 }
 
 function parseClarifyItem(content: string): ClarifyResultData | null {
   try {
     const obj = JSON.parse(content);
-    if (obj.question && obj.choices && obj.answer) return obj as ClarifyResultData;
+    if (obj.question && obj.answer) return obj as ClarifyResultData;
     return null;
   } catch { return null; }
 }

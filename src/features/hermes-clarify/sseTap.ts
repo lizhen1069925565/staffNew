@@ -27,7 +27,7 @@ export function tapHermesClarifySSE(rawLine: string): void {
     if (!payload) return;
     try {
       const data = JSON.parse(payload) as HermesClarifyRequest;
-      if (data?.clarify_id && data?.choices?.length > 0) {
+      if (data?.clarify_id && (data?.choices?.length > 0 || data?.choices === null)) {
         emitClarifyRequest(data);
       }
     } catch (e) {

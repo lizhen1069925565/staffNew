@@ -69,6 +69,7 @@ export function ClarifyInlineCard({ request, submittedAnswer, inline, onSubmit }
         </p>
 
         {/* 预定义选项 */}
+        {request.choices && request.choices.length > 0 && (
         <div className="flex flex-col gap-1.5">
           {request.choices.map((choice, idx) => {
             const isSelected = isDone && submittedAnswer === choice;
@@ -99,8 +100,10 @@ export function ClarifyInlineCard({ request, submittedAnswer, inline, onSubmit }
             </Button>
           )})}
         </div>
+        )}
 
         {/* 自定义输入 */}
+        {request.choices && request.choices.length > 0 && (
         <div className="pt-2 border-t border-border">
           <p className="text-[11px] text-muted-foreground mb-2">或输入自定义回复：</p>
           <div className="flex gap-2">
@@ -122,6 +125,28 @@ export function ClarifyInlineCard({ request, submittedAnswer, inline, onSubmit }
             </Button>
           </div>
         </div>
+        )}
+        {/* 开放式问题：仅输入框 */}
+        {(!request.choices || request.choices.length === 0) && (
+        <div className="flex gap-2">
+          <Input
+            value={customText}
+            onChange={(e) => setCustomText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !isDone) handleCustomSubmit(); }}
+            placeholder={isDone ? "已回复" : "输入你的回答..."}
+            disabled={!!submitting || isDone}
+            className="h-8 text-sm"
+          />
+          <Button
+            size="sm"
+            disabled={!!submitting || isDone || !customText.trim()}
+            onClick={handleCustomSubmit}
+            className="h-8 px-3"
+          >
+            <Send className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+        )}
       </div>
   );
 
