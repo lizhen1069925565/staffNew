@@ -8,3 +8,4 @@ aiofiles>=24.1.0
 qrcode>=7.4
 PyPDF2>=3.0.1
 PyJWT>=2.8.0
+python-dotenv>=1.0.0

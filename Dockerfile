@@ -43,11 +43,10 @@ RUN mkdir -p /app/data /app/data/uploads /app/data/templates /app/data/workspace
 WORKDIR /app/backend
 
 # 环境变量默认值（可在 docker run / docker-compose 中覆盖）
+# ★ 推荐使用 .env 文件统一管理，见 backend/.env.example
 ENV PORT=8000
 ENV DATA_DIR=/app/data
 ENV WORKSPACES_ROOT=/app/data/workspaces
-ENV HERMES_BASE=http://192.168.22.222:8642
-ENV HERMES_API_KEY=22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41
 
 EXPOSE 8000
 

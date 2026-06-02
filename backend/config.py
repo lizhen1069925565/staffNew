@@ -1,4 +1,8 @@
-"""V-Staffl Backend — Skills / 文件上传 / Hermes Agent 对接"""
+"""V-Staffl Backend — Skills / 文件上传 / Hermes Agent 对接
+
+所有可配置项集中在同目录的 .env 文件中管理。
+.env.example 是模板文件，部署时复制为 .env 并修改。
+"""
 from pathlib import Path
 from typing import Optional
 import os
@@ -11,6 +15,21 @@ import platform
 import subprocess
 import contextvars
 from urllib.parse import quote as url_quote
+
+# ─── 加载 .env 文件 ───
+def _load_dotenv():
+    """加载 backend/.env 环境变量文件（python-dotenv 不可用时静默回退）"""
+    try:
+        from dotenv import load_dotenv
+        env_path = Path(__file__).resolve().parent / ".env"
+        if env_path.exists():
+            load_dotenv(env_path, override=True)
+            print(f"[config] 已加载环境变量文件: {env_path}")
+        elif (Path(__file__).resolve().parent / ".env.example").exists():
+            print("[config] 提示: 未找到 .env 文件，请复制 .env.example 为 .env 并修改配置")
+    except ImportError:
+        pass  # python-dotenv 未安装，使用系统环境变量
+_load_dotenv()
 
 # ─── 用户上下文（通过中间件注入，每个请求独立） ───
 _user_ctx: contextvars.ContextVar[str] = contextvars.ContextVar("vstaff_user", default="anonymous")
@@ -175,7 +194,7 @@ for d in (UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 # 注意：用户专属工作区目录在首次访问时按需创建（_get_ws_dir）
 
 # ─── Hermes Agent 配置 ───
-HERMES_BASE = "http://192.168.22.222:8642"
+HERMES_BASE = os.environ.get("HERMES_BASE", "http://192.168.22.222:8642")
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41")
 # Hermes 可访问的 skills 根路径（宿主机路径，默认跟随 DATA_DIR）
 HERMES_SKILLS_BASE = os.environ.get("HERMES_SKILLS_BASE", str(WORKSPACES_ROOT))

@@ -21,13 +21,13 @@ services:
     volumes:
       # 数据持久化（workspaces、skills、uploads、templates 等）
       - ./data:/app/data
+      # ★ 挂载 .env 文件，配置统一管理（复制 backend/.env.example 为 backend/.env 并修改）
+      - ./backend/.env:/app/backend/.env:ro
+    # 容器内的基础环境变量（仅路径类），其余服务地址等敏感配置从 .env 读取
     environment:
       - PORT=8000
       - DATA_DIR=/app/data
       - WORKSPACES_ROOT=/app/data/workspaces
-      # ★ 根据实际 Hermes Agent 地址修改
-      - HERMES_BASE=http://192.168.22.222:8642
-      - HERMES_API_KEY=22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41
 
   # ─── nginx 反向代理（生产模式） ───
   nginx:
