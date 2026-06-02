@@ -31,9 +31,9 @@ def _get_ws_dir(ws: str) -> Path:
     return ws_dir
 
 
-def _resolve_file_path(path: str, ws: str) -> Path:
+def _resolve_file_path(path: str, ws: str, user: str = "") -> Path:
     """解析文件路径（skills 现在是 workspace 内的普通子文件夹）"""
-    user_root = get_user_workspaces_root()
+    user_root = get_user_workspaces_root(user)
     ws_dir = user_root / ws
     try:
         ws_dir.resolve().relative_to(user_root.resolve())
@@ -277,11 +277,11 @@ async def upload_to_workspace(
     elif file_kind:
         node["kind"] = "file"
         node["fileKind"] = file_kind
-        node["dataUrl"] = f"/api/workspace/file?path={url_quote(rel_clean, safe='')}&ws={url_quote(ws, safe='')}"
+        node["dataUrl"] = f"/api/workspace/file?path={url_quote(rel_clean, safe='')}&ws={url_quote(ws, safe='')}&user={url_quote(get_current_user_id(), safe='')}"
     else:
         node["kind"] = "file"
         node["fileKind"] = "file"
-        node["dataUrl"] = f"/api/workspace/file?path={url_quote(rel_clean, safe='')}&ws={url_quote(ws, safe='')}"
+        node["dataUrl"] = f"/api/workspace/file?path={url_quote(rel_clean, safe='')}&ws={url_quote(ws, safe='')}&user={url_quote(get_current_user_id(), safe='')}"
     return node
 
 
@@ -512,12 +512,12 @@ async def get_workspace_context(ws: str = DEFAULT_WS, max_files: int = 50, max_c
 
 
 @router.get("/api/workspace/file")
-async def read_workspace_file(path: str = "", ws: str = DEFAULT_WS):
+async def read_workspace_file(path: str = "", ws: str = DEFAULT_WS, user: str = ""):
     """读取工作区文件内容"""
     if not path:
         raise HTTPException(400, "缺少文件路径")
-    p = _resolve_file_path(path, ws)
-    user_root = get_user_workspaces_root()
+    p = _resolve_file_path(path, ws, user)
+    user_root = get_user_workspaces_root(user)
     try:
         p.resolve().relative_to(user_root.resolve())
     except ValueError:
@@ -693,11 +693,11 @@ def _workspace_to_tree(dir_path: Path, ws: str = DEFAULT_WS, max_depth: int = 5,
             elif file_kind:
                 node["kind"] = "file"
                 node["fileKind"] = file_kind
-                node["dataUrl"] = f"/api/workspace/file?path={url_quote(full_path, safe='')}&ws={url_quote(ws, safe='')}"
+                node["dataUrl"] = f"/api/workspace/file?path={url_quote(full_path, safe='')}&ws={url_quote(ws, safe='')}&user={url_quote(get_current_user_id(), safe='')}"
             else:
                 node["kind"] = "file"
                 node["fileKind"] = "file"
-                node["dataUrl"] = f"/api/workspace/file?path={url_quote(full_path, safe='')}&ws={url_quote(ws, safe='')}"
+                node["dataUrl"] = f"/api/workspace/file?path={url_quote(full_path, safe='')}&ws={url_quote(ws, safe='')}&user={url_quote(get_current_user_id(), safe='')}"
             nodes.append(node)
     return nodes
 
