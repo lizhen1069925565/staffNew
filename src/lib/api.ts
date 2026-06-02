@@ -5,6 +5,7 @@
  */
 
 import { tapHermesSSE } from "@/features/hermes-approval/sseTap";
+import { tapHermesClarifySSE } from "@/features/hermes-clarify";
 
 const API_BASE = "";
 
@@ -581,6 +582,7 @@ export async function hermesChatStream(
       buffer = lines.pop() ?? ""; // 保留未完成的行
       for (const line of lines) {
         tapHermesSSE(line); // ★ 嗅探 hermes.approval.request 事件
+        tapHermesClarifySSE(line); // ★ 嗅探 hermes.clarify.request 事件
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith(":")) { sseEventType = ""; continue; } // 空行重置事件类型
         if (trimmed.startsWith("event: ")) {
@@ -611,13 +613,19 @@ export async function hermesChatStream(
               continue;
             }
 
-            // ★ 检测 hermes.tool.process / 命令结果 JSON
+            // ★ 检测 hermes.tool.process / hermes.tool.result / 命令结果 JSON
             if (options?.onToolProcess && raw.trim().startsWith("{")) {
               const obj = JSON.parse(raw);
-              // tool+toolCallId+status 即为工具状态事件（emoji/label 仅在首次出现）
+              // tool+toolCallId+status → hermes.tool.process（运行中/完成）
+              // tool+toolCallId+result（无status）→ hermes.tool.result（结果）
+              // command+pattern_key → 命令扫描结果
               if ((obj.tool && obj.toolCallId && obj.status) ||
                   (obj.command && obj.pattern_key !== undefined && obj.description && obj.request_id)) {
                 options.onToolProcess(raw);
+                continue;
+              }
+              if (obj.tool && obj.toolCallId && obj.result && !obj.status) {
+                options.onToolProcess(JSON.stringify({ ...obj, status: "completed" }));
                 continue;
               }
             }

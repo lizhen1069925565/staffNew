@@ -12,6 +12,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { WechatPanel } from "./WechatPanel";
+import { ClarifyInlineCard } from "@/features/hermes-clarify/ClarifyCard";
 import type { ChatMessage, ChatAttachment, Citation, Conversation, DocNode } from "@/data/mock";
 import { ConversationList } from "./ConversationList";
 import { CitationStack } from "./CitationStack";
@@ -120,7 +121,7 @@ function extractCodeBlocks(text: string): { language: string; code: string }[] {
 
 /** 流式渲染条目（按 SSE 到达顺序） */
 export interface StreamItem {
-  type: "reasoning" | "tool" | "content";
+  type: "reasoning" | "tool" | "content" | "clarify";
   content: string;
 }
 
@@ -194,6 +195,12 @@ interface Props {
   selectedModelId?: string;
   /** 切换模型 */
   onModelChange?: (modelId: string) => void;
+  /** Hermes clarify 澄清请求（内联渲染） */
+  clarifyRequest?: { clarify_id: string; session_key?: string; question: string; choices: string[] } | null;
+  /** 已提交的答案（置灰保留卡片） */
+  clarifySubmitted?: string | null;
+  /** 提交 clarify 答案 */
+  onSubmitClarify?: (answer: string) => Promise<void> | void;
 }
 
 function findDocInTree(nodes: DocNode[], id: string): DocNode | undefined {
@@ -840,14 +847,14 @@ export function AIPanel(props: Props) {
                 }}
               />
             ))}
-            {(props.streamItems && props.streamItems.length > 0) && (
+            {((props.streamItems && props.streamItems.length > 0) || (props.clarifyRequest && !props.clarifySubmitted)) && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
                 </div>
                 <div className="max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 py-2 text-sm bg-background border border-border shadow-soft">
                   {/* ★ 按 SSE 到达顺序依次渲染；连续同类型自动合并 */}
-                  {(() => {
+                  {props.streamItems && props.streamItems.length > 0 && (() => {
                     const items = props.streamItems!;
                     const groups: { type: string; items: StreamItem[] }[] = [];
                     for (const item of items) {
@@ -871,6 +878,10 @@ export function AIPanel(props: Props) {
                               return data ? <ToolProcessCard key={`sg-${gi}-${ti}`} data={data} streaming /> : null;
                             });
                           }
+                          if (group.type === "clarify") {
+                            const parsed = parseClarifyItem(group.items[0]?.content ?? "");
+                            return parsed ? <ClarifyResultRow key={`sg-${gi}`} data={parsed} /> : null;
+                          }
                           // content
                           const text = group.items.map(it => it.content).join("");
                           return (
@@ -885,10 +896,21 @@ export function AIPanel(props: Props) {
                       </>
                     );
                   })()}
+                  {/* ★ Hermes Clarify 嵌入流式气泡（未提交时交互） */}
+                  {props.clarifyRequest && !props.clarifySubmitted && (
+                    <div className="mt-3 pt-3 border-t border-border/40">
+                      <ClarifyInlineCard
+                        inline
+                        request={props.clarifyRequest}
+                        submittedAnswer={props.clarifySubmitted ?? undefined}
+                        onSubmit={props.onSubmitClarify}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
             )}
-            {busy && !(props.streamItems && props.streamItems.length > 0) && (
+            {busy && !(props.streamItems && props.streamItems.length > 0) && !props.clarifyRequest && (
               <div className="flex items-start gap-2 animate-in fade-in slide-in-from-left-1 duration-200">
                 <div className="w-6 h-6 rounded-full ai-gradient grid place-items-center text-white shadow-soft shrink-0">
                   <Sparkles className="w-3.5 h-3.5 animate-pulse" />
@@ -1280,8 +1302,8 @@ function parseToolProcess(content: string): ToolProcessData | null {
     const trimmed = content.trim();
     if (!trimmed.startsWith("{")) return null;
     const obj = JSON.parse(trimmed);
-    // emoji/label 在首次 running 事件中有，completed 更新时可能缺失
-    if (obj.tool && obj.toolCallId && obj.status) {
+    // emoji/label 在首次 running 事件中有，completed/result 更新时可能缺失
+    if (obj.tool && obj.toolCallId && (obj.status || obj.result)) {
       return obj as ToolProcessData;
     }
     return null;
@@ -1317,13 +1339,15 @@ function ToolProcessCard({ data, streaming = false }: { data: ToolProcessData; s
   return (
     <div
       className={cn(
-        "flex items-center gap-2.5 px-3 py-2 rounded-lg border text-xs transition-colors",
+        "flex flex-col rounded-lg border text-xs transition-colors",
         isRunning && "border-ai/20 bg-ai/5",
         isDone && "border-green-500/20 bg-green-500/5",
         isError && "border-red-500/20 bg-red-500/5",
         !isRunning && !isDone && !isError && "border-border bg-[hsl(var(--surface-2))]"
       )}
     >
+      {/* 第一行：图标 + 信息 + 状态 */}
+      <div className="flex items-center gap-2.5 px-3 py-2">
       {/* 工具图标 */}
       <div
         className={cn(
@@ -1349,14 +1373,14 @@ function ToolProcessCard({ data, streaming = false }: { data: ToolProcessData; s
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
           {emoji && <span className="text-[13px] leading-none">{emoji}</span>}
-          <span className="font-medium text-foreground truncate">{data.label ?? data.tool}</span>
+          <span className="font-medium text-foreground truncate" title={data.label ?? data.tool}>{data.label ?? data.tool}</span>
         </div>
         <div className="flex items-center gap-1.5 mt-0.5">
-          <span className="text-[10px] text-muted-foreground">{data.tool}</span>
+          <span className="text-[10px] text-muted-foreground" title={data.tool}>{data.tool}</span>
           {data.toolCallId && (
             <>
               <span className="text-[10px] text-subtle">·</span>
-              <span className="text-[10px] text-subtle font-mono truncate max-w-[120px]">
+              <span className="text-[10px] text-subtle font-mono truncate max-w-[120px]" title={data.toolCallId}>
                 {data.toolCallId.replace("call_", "#")}
               </span>
             </>
@@ -1393,9 +1417,11 @@ function ToolProcessCard({ data, streaming = false }: { data: ToolProcessData; s
           </>
         )}
       </div>
-      {/* ★ 工具执行结果（完成态可展开） */}
+      </div>
+      {/* ★ 工具执行结果（完成态可展开），独立一行 */}
       {isDone && data.result && (
-        <div className="pt-1.5 border-t border-border/40">
+        <div className="px-3 pb-2">
+          <div className="pt-1.5 border-t border-border/40">
           <button
             onClick={() => setResultExpanded(!resultExpanded)}
             className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors py-0.5"
@@ -1403,16 +1429,48 @@ function ToolProcessCard({ data, streaming = false }: { data: ToolProcessData; s
             {resultExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             执行结果
             {!resultExpanded && (
-              <span className="truncate max-w-[150px] opacity-50">{data.result.slice(0, 40)}...</span>
+              <span className="truncate max-w-[150px] opacity-50" title={data.result}>{data.result.slice(0, 40)}...</span>
             )}
           </button>
           {resultExpanded && (
-            <pre className="mt-1 p-2 rounded bg-muted/60 text-[11px] leading-relaxed max-h-32 overflow-y-auto whitespace-pre-wrap break-all font-mono text-muted-foreground">
+            <pre className="mt-1 p-2 rounded text-[11px] leading-relaxed max-h-32 overflow-y-auto whitespace-pre-wrap break-all font-mono text-muted-foreground" style={{backgroundColor:"#fbf9f2"}} title={data.result}>
               {data.result}
             </pre>
           )}
+          </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ─── Clarify 结果展示 ─── */
+
+interface ClarifyResultData {
+  question: string;
+  choices: string[];
+  answer: string;
+}
+
+function parseClarifyItem(content: string): ClarifyResultData | null {
+  try {
+    const obj = JSON.parse(content);
+    if (obj.question && obj.choices && obj.answer) return obj as ClarifyResultData;
+    return null;
+  } catch { return null; }
+}
+
+function ClarifyResultRow({ data }: { data: ClarifyResultData }) {
+  return (
+    <div className="rounded-lg border border-green-200 dark:border-green-800 bg-green-500/5 px-3 py-2 text-xs space-y-1">
+      <div className="flex items-center gap-1.5 text-muted-foreground">
+        <MessageCircle className="w-3 h-3" />
+        <span>{data.question}</span>
+      </div>
+      <div className="flex items-center gap-1.5 text-green-600 dark:text-green-400 font-medium">
+        <CheckCircle2 className="w-3 h-3" />
+        <span>{data.answer}</span>
+      </div>
     </div>
   );
 }
@@ -1759,6 +1817,10 @@ const ChatBubble = memo(({
                         const data = parseToolProcess(item.content);
                         return data ? <ToolProcessCard key={`${gi}-${ti}`} data={data} /> : null;
                       });
+                    }
+                    if (group.type === "clarify") {
+                      const parsed = parseClarifyItem(group.items[0]?.content ?? "");
+                      return parsed ? <ClarifyResultRow key={gi} data={parsed} /> : null;
                     }
                     const text = group.items.map(it => it.content).join("");
                     return (

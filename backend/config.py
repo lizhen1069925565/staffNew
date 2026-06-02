@@ -210,6 +210,70 @@ str(BASE_DIR / "workspaces"),
 )
 )
 
+def _detect_onlyoffice_secret() -> str:
+    """自动探测 OnlyOffice JWT secret
+
+    优先级：
+    1. 环境变量 ONLYOFFICE_JWT_SECRET（显式配置最高）
+    2. Docker 容器内直接挂载的 local.json
+    3. 通过 docker exec 从宿主机 OnlyOffice 容器读取
+    4. 兜底默认值
+    """
+    import subprocess as _subprocess
+
+    # 1. 环境变量
+    env_val = os.environ.get("ONLYOFFICE_JWT_SECRET", "")
+    if env_val:
+        print("[config] ONLYOFFICE_JWT_SECRET: from env var")
+        return env_val
+
+    # JSON 提取辅助
+    def _extract(path_or_text: str, is_path: bool = True) -> str:
+        try:
+            cfg = json.loads(path_or_text) if not is_path else json.load(open(path_or_text, encoding="utf-8"))
+            coauth = cfg.get("services", {}).get("CoAuthoring", {})
+            secret = coauth.get("secret", {})
+            if isinstance(secret, dict):
+                for key in ("session", "browser"):
+                    val = secret.get(key, {})
+                    if isinstance(val, dict):
+                        s = val.get("string", "")
+                        if s:
+                            return s
+            elif isinstance(secret, str) and secret:
+                return secret
+        except Exception:
+            pass
+        return ""
+
+    # 2. 容器内挂载的 local.json
+    for p in ("/etc/onlyoffice/documentserver/local.json", "/etc/onlyoffice/local.json"):
+        secret = _extract(p, is_path=True)
+        if secret:
+            print(f"[config] ONLYOFFICE_JWT_SECRET: from {p}")
+            return secret
+
+    # 3. 通过 docker exec 探测 OnlyOffice 容器
+    for cname in ("onlyoffice-documentserver", "onlyoffice", "oo-documentserver"):
+        try:
+            r = _subprocess.run(
+                ["docker", "exec", cname, "cat", "/etc/onlyoffice/documentserver/local.json"],
+                capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace",
+            )
+            if r.returncode == 0 and r.stdout.strip():
+                secret = _extract(r.stdout, is_path=False)
+                if secret:
+                    print(f"[config] ONLYOFFICE_JWT_SECRET: from docker exec {cname}")
+                    return secret
+        except Exception:
+            continue
+
+    # 4. 兜底
+    fallback = "I7Ru9D3ajMOTZ8Q0l0SWNQfnChtXwZRt"
+    print("[config] ONLYOFFICE_JWT_SECRET: using default")
+    return fallback
+
+
 # ─── OnlyOffice Document Server 配置 ───
 def _get_host_ip():
     """获取本机 IP 用于 Docker 中的 OnlyOffice 回调"""
@@ -232,8 +296,8 @@ ONLYOFFICE_URL = os.environ.get("ONLYOFFICE_URL", "http://127.0.0.1:8088")
 # 若 BACKEND_URL 未设置，优先用 host.docker.internal（Docker 标准），回退到探测 IP
 _BACKEND_DEFAULT = f"http://host.docker.internal:{_BACKEND_PORT}" if platform.system() == "Windows" else f"http://{_HOST_IP}:{_BACKEND_PORT}"
 BACKEND_URL = os.environ.get("BACKEND_URL", _BACKEND_DEFAULT)
-# JWT 密钥（须与 Document Server 的 JWT_SECRET 一致）
-ONLYOFFICE_JWT_SECRET = os.environ.get("ONLYOFFICE_JWT_SECRET", "I7Ru9D3ajMOTZ8Q0l0SWNQfnChtXwZRt")
+# JWT 密钥（自动探测或显式配置）
+ONLYOFFICE_JWT_SECRET = _detect_onlyoffice_secret()
 
 # ─── 文件类型与映射 ───
 TEXT_EXTS = {

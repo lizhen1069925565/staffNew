@@ -21,8 +21,10 @@ services:
     volumes:
       # 数据持久化（workspaces、skills、uploads、templates 等）
       - ./data:/app/data
-      # ★ 挂载 .env 文件，配置统一管理（复制 backend/.env.example 为 backend/.env 并修改）
+      # ★ 挂载 .env 文件，配置统一管理
       - ./backend/.env:/app/backend/.env:ro
+      # ★ Docker socket（用于自动探测 OnlyOffice JWT secret 等）
+      - /var/run/docker.sock:/var/run/docker.sock
     # 容器内的基础环境变量（仅路径类），其余服务地址等敏感配置从 .env 读取
     environment:
       - PORT=8000

@@ -29,6 +29,8 @@ import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
 import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, hermesModels, fetchUserModelConfig, activateModel, resetModel, getModelConfig, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
+import { submitClarify } from "@/features/hermes-clarify/api";
+import { useClarifyRequest } from "@/features/hermes-clarify";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Sparkles, MessageCircle, PanelLeftClose, PanelRightClose, FolderOpen, Quote, Copy as CopyIcon } from "lucide-react";
@@ -236,8 +238,14 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
   const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
   const [streamingToolProcesses, setStreamingToolProcesses] = useState<string[]>([]);
-  const [streamItems, setStreamItems] = useState<Array<{ type: "reasoning" | "tool" | "content"; content: string }>>([]);
+  const [streamItems, setStreamItems] = useState<Array<{ type: "reasoning" | "tool" | "content" | "clarify"; content: string }>>([]);
   const [chatExtras, setChatExtras] = useState<string[]>([]);
+  const [clarifyRequest, setClarifyRequest] = useClarifyRequest(); // ★ Hermes clarify 内联
+  const [clarifySubmitted, setClarifySubmitted] = useState<string | null>(null);
+  // 新的 clarify 请求到达时重置提交状态
+  useEffect(() => {
+    if (clarifyRequest) setClarifySubmitted(null);
+  }, [clarifyRequest]);
   // 切换工作空间时：清空所有会话引用 + 自动新建干净会话（避免历史消息中旧文件内容污染回答）
   const isFirstWs = useRef(true);
   useEffect(() => {
@@ -1046,6 +1054,26 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     return msgs[idx].content;
   };
 
+  /** Clarify 提交：调用 Hermes API 并在会话中记录用户选择 */
+  const handleClarifySubmit = useCallback(async (answer: string) => {
+    const req = clarifyRequest;
+    if (!req) return;
+    await submitClarify(req.clarify_id, answer);
+    const reply: ChatMessage = {
+      id: `m-${Date.now()}`,
+      role: "user",
+      content: answer,
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+    conv.appendMessage(reply);
+    setClarifySubmitted(answer);
+    // ★ 注入 clarify 结果到 streamItems，随消息一起提交
+    const clarifyItem = { type: "clarify" as const, content: JSON.stringify({ question: req.question, choices: req.choices, answer }) };
+    setStreamItems((prev) => [...prev, clarifyItem]);
+    streamItemsRef.current.push(clarifyItem);
+    toast.success(`已回复: ${answer}`);
+  }, [clarifyRequest, conv]);
+
   const applyToDoc = (snippet: string) => {
     if (!activeDoc) return;
     const before = activeDoc.content ?? "";
@@ -1526,6 +1554,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   availableModels={availableModels}
                   selectedModelId={activeAgent?.model}
                   onModelChange={handleModelChange}
+                  clarifyRequest={clarifyRequest}
+                  clarifySubmitted={clarifySubmitted}
+                  onSubmitClarify={handleClarifySubmit}
                 />
               </ResizablePanel>
         </ResizablePanelGroup>
