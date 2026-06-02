@@ -1047,7 +1047,7 @@ export function wechatChatToWeixinStream(params: {
 
 /* ─── 用户认证 ─── */
 
-export async function login(username: string): Promise<{ ok: boolean; username: string; profile_created: boolean }> {
+export async function login(username: string): Promise<{ ok: boolean; username: string }> {
   const res = await fetch("/api/auth/login", withUserHeaders({
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1057,7 +1057,7 @@ export async function login(username: string): Promise<{ ok: boolean; username: 
   return res.json();
 }
 
-export async function me(): Promise<{ username: string; hermes_profile: string }> {
+export async function me(): Promise<{ username: string }> {
   return request("/api/auth/me");
 }
 

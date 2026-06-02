@@ -13,7 +13,6 @@ import { getApiBase } from "@/lib/apiBase";
 export interface LoginResult {
   ok: boolean;
   username: string;
-  profile_created: boolean;
 }
 
 export async function loginRequest(username: string): Promise<LoginResult> {

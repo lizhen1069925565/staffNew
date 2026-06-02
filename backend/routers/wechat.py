@@ -25,29 +25,13 @@ def _wsl_hermes(cmd: str, timeout: int = 15) -> subprocess.CompletedProcess:
     )
 
 
-# user_id -> hermes profile name（运行时映射，由 auth.login 填充）
-_user_profile_map: dict = {}
-
-
-def set_user_profile(user_id: str, profile: str) -> None:
-    """注册用户到 Hermes profile 的映射，供 auth.login 调用。"""
-    if user_id and profile:
-        _user_profile_map[user_id] = profile
-        print(f"[wechat] set_user_profile: {user_id} -> {profile}")
+# Hermes profile 固定为 "default"（工作区隔离由 WORKSPACES_ROOT/{user_id}/ 目录实现）
+_HERMES_PROFILE = "default"
 
 
 def _get_hermes_profile() -> str:
-    """根据当前活跃用户获取 Hermes profile 名称
-
-    策略：
-    1. 优先查 _user_profile_map（auth.login 成功后写入）
-    2. 否则用户 ID 本身即为 profile 名
-    """
-    mapped = _user_profile_map.get(_active_user_id)
-    if mapped:
-        return mapped
-    # 没有显式映射时，用户 ID 本身即为 profile 名
-    return _active_user_id
+    """返回固定的 Hermes profile 名称"""
+    return _HERMES_PROFILE
 
 
 def _kill_hermes_web_server() -> None:

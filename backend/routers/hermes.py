@@ -1193,7 +1193,6 @@ async def admin_delete_user(request: Request, target_user: str):
     wc._user_ilink_states.pop(target_user, None)
     wc._user_ilink_messages = getattr(wc, "_user_ilink_messages", {})
     wc._user_ilink_messages.pop(target_user, None)
-    wc._user_profile_map.pop(target_user, None) if hasattr(wc, "_user_profile_map") else None
 
     # 4. 停掉对应 profile 的 gateway
     try:
