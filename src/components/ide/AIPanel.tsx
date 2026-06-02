@@ -855,7 +855,7 @@ export function AIPanel(props: Props) {
                 <div className="max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 py-2 text-sm bg-background border border-border shadow-soft">
                   {/* ★ 按 SSE 到达顺序依次渲染；连续同类型自动合并 */}
                   {props.streamItems && props.streamItems.length > 0 && (() => {
-                    const items = props.streamItems!;
+                    const items = mergeToolUpdates(props.streamItems!);
                     const groups: { type: string; items: StreamItem[] }[] = [];
                     for (const item of items) {
                       const last = groups[groups.length - 1];
@@ -1475,6 +1475,30 @@ function ClarifyResultRow({ data }: { data: ClarifyResultData }) {
   );
 }
 
+/**
+ * 按 toolCallId 合并工具更新：后续 completed/result 事件原地替换 running 条目，
+ * 确保渲染时不出现同一工具的重复卡片，且严格保持首次出现的顺序。
+ */
+function mergeToolUpdates(items: StreamItem[]): StreamItem[] {
+  const result: StreamItem[] = [];
+  const toolPos = new Map<string, number>(); // toolCallId → index in result
+  for (const item of items) {
+    if (item.type === "tool") {
+      try {
+        const obj = JSON.parse(item.content);
+        const callId = obj.toolCallId as string | undefined;
+        if (callId && toolPos.has(callId)) {
+          result[toolPos.get(callId)!] = item;
+          continue;
+        }
+        if (callId) toolPos.set(callId, result.length);
+      } catch { /* 非 JSON，原样保留 */ }
+    }
+    result.push(item);
+  }
+  return result;
+}
+
 /* ─── 命令/安全扫描结果展示 ─── */
 
 interface CommandResultData {
@@ -1795,9 +1819,10 @@ const ChatBubble = memo(({
           // ★ 历史消息：优先用 streamItems 按 SSE 到达顺序渲染（与流式一致）
           if (!isUser) {
             if (msg.streamItems && msg.streamItems.length > 0) {
-              // 按 SSE 到达顺序，连续同类型合并
+              // ★ 预处理：合并工具更新 + 按 SSE 到达顺序，连续同类型合并
+              const items = mergeToolUpdates(msg.streamItems as StreamItem[]);
               const groups: { type: string; items: Array<{ type: string; content: string }> }[] = [];
-              for (const item of msg.streamItems) {
+              for (const item of items) {
                 const last = groups[groups.length - 1];
                 if (last && last.type === item.type) {
                   last.items.push(item);

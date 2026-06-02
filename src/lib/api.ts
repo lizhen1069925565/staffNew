@@ -552,16 +552,16 @@ export async function hermesChatStream(
   let pendingReasoning = ""; // 蓄积 reasoning
   let rafId: number | null = null; // requestAnimationFrame id
 
-  // 批量刷新：把蓄积的 delta 一次性回调
+  // 批量刷新：把蓄积的 delta 一次性回调（先推理后内容，保持 SSE 到达顺序）
   const flush = () => {
     rafId = null;
-    if (pendingDelta) {
-      onChunk(pendingDelta);
-      pendingDelta = "";
-    }
     if (pendingReasoning && options?.onReasoning) {
       options.onReasoning(pendingReasoning);
       pendingReasoning = "";
+    }
+    if (pendingDelta) {
+      onChunk(pendingDelta);
+      pendingDelta = "";
     }
   };
 
@@ -591,9 +591,9 @@ export async function hermesChatStream(
         }
         if (trimmed === "data: [DONE]") {
           if (rafId !== null) cancelAnimationFrame(rafId);
-          // 最后一批 delta 先 flush
-          if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
+          // 最后一批 delta 先 flush（先推理后内容）
           if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+          if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
           onDone(fullText, fullReasoning);
           return;
         }
