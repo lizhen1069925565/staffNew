@@ -27,6 +27,17 @@ from config import set_current_user_id
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # ★ 启动时确保默认 admin 用户工作区存在
+    from config import WORKSPACES_ROOT, DEFAULT_WS
+    admin_ws = WORKSPACES_ROOT / "admin" / DEFAULT_WS
+    try:
+        admin_ws.mkdir(parents=True, exist_ok=True)
+        # 确保 skills 目录也存在
+        (WORKSPACES_ROOT / "admin" / DEFAULT_WS / "skills").mkdir(parents=True, exist_ok=True)
+        print(f"[startup] 默认用户工作区已就绪: {admin_ws}")
+    except Exception as e:
+        print(f"[startup] WARNING: 创建默认用户工作区失败: {e}")
+
     # 启动时初始化 iLink 状态并启动长轮询
     # （延迟5秒等 Hermes gateway 先就绪）
     async def delayed_start():
