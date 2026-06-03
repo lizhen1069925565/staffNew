@@ -317,9 +317,14 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           });
           // 只保留当前空间远程返回的 skills + 本地尚未持久化的 skills（同空间内）
           const localOnly = prev.skills.filter((s) => !remoteIds.has(s.id) && (s as any)._localPending);
+          const combined = [...merged, ...localOnly];
+          // ★ 按 name 去重，保留最后一个（同名取最新）
+          const nameMap = new Map<string, typeof combined[0]>();
+          for (const s of combined) nameMap.set(s.name, s);
+          const skills = Array.from(nameMap.values());
           // 如果本地没有任何 tools，也注入默认自定义 tools
           const tools = prev.tools.length > 0 ? prev.tools : DEFAULT_CUSTOM_TOOLS;
-          return { ...prev, skills: [...merged, ...localOnly], tools };
+          return { ...prev, skills, tools };
         });
       })
       .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
@@ -703,6 +708,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], referencedDocs?: string[]) => {
     setChatExtras([]); // 发送后清空已引用的外部文件
+    // ★ 新一轮发送：清掉上轮未回答的 clarify 卡片（选择框 + 开放式输入框）
+    setClarifyRequest(null);
+    setClarifySubmitted(null);
     const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const userCitations = citations;
     const lockedConvId = conv.activeId; // ★ 锁定当前会话 ID，防止回答期间切换导致消息错位

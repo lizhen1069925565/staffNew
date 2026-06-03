@@ -210,14 +210,25 @@ async def list_skills(ws: str = DEFAULT_WS):
                         meta.setdefault("category", entry.name)
                         skills.append(meta)
     # ★ 按 id 去重（兼容多种存储格式并存的情况）
-    seen = set()
-    unique = []
+    seen_ids = set()
+    id_unique = []
     for s in skills:
         sid = s.get("id")
-        if sid and sid not in seen:
-            seen.add(sid)
-            unique.append(s)
-    return unique
+        if sid and sid not in seen_ids:
+            seen_ids.add(sid)
+            id_unique.append(s)
+
+    # ★ 再按 name 去重：同名 skill 只保留 id 字典序最大的（最新创建的）
+    seen_names: dict = {}
+    for s in id_unique:
+        name = s.get("name", "")
+        if name not in seen_names:
+            seen_names[name] = s
+        else:
+            # 保留 id 更大的（字典序更大 ≈ 更晚创建）
+            if (s.get("id") or "") > (seen_names[name].get("id") or ""):
+                seen_names[name] = s
+    return list(seen_names.values())
 
 
 @router.get("/api/skills/{skill_id}")
