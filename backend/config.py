@@ -165,8 +165,11 @@ print(f"[config] HERMES_PYTHON = {HERMES_PYTHON}")
 
 # ─── 路径常量 ───
 # DATA_DIR 可配置数据根目录，通过环境变量 DATA_DIR 覆盖
-# 默认指向网络共享存储，确保多节点共享同一份数据
-DATA_DIR = Path(os.environ.get("DATA_DIR", r"\\192.168.23.161\share\data"))
+# 未配置时自动回退到 backend/data（自动创建），生产环境应通过 .env 显式配置
+_DATA_DIR_RAW = os.environ.get("DATA_DIR", "").strip()
+if not _DATA_DIR_RAW:
+    _DATA_DIR_RAW = str(Path(__file__).resolve().parent / "data")
+DATA_DIR = Path(_DATA_DIR_RAW)
 BASE_DIR = DATA_DIR
 UPLOADS_DIR = BASE_DIR / "uploads"
 TEMPLATES_DIR = BASE_DIR / "templates"
@@ -186,7 +189,8 @@ def get_user_skills_root(ws: str = DEFAULT_WS, user_id: str = "") -> Path:
     uid = user_id or get_current_user_id()
     return WORKSPACES_ROOT / uid / ws / "skills"
 
-for d in (UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
+# ★ 自动创建所有数据根目录（包括 DATA_DIR 自身）
+for d in (DATA_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
     try:
         d.mkdir(parents=True, exist_ok=True)
     except Exception as e:
