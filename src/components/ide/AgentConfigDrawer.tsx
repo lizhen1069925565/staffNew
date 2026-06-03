@@ -931,6 +931,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string; serverInfo?: { name?: string; version?: string }; tools?: Array<{ name: string; description: string }> }>>({});
   const [loading, setLoading] = useState(false);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
   const [hermesSynced, setHermesSynced] = useState(false);
 
   // 从 Hermes API 拉取已注册的 MCP 服务器列表
@@ -951,8 +952,10 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
         description: s.tools_summary || "",
       }));
       onChange({ ...bundle, mcps: servers });
-    } catch {
-      // Hermes 不可用，保持本地数据
+    } catch (err) {
+      // Hermes 不可用，清空列表（不保留缓存）
+      onChange({ ...bundle, mcps: [] });
+      toast.error("MCP 列表加载失败", { description: err instanceof Error ? err.message : "Hermes 服务不可用" });
     } finally {
       setLoading(false);
     }
@@ -963,6 +966,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
 
   /** 将 MCP 服务器变更同步到 Hermes */
   const syncToHermes = async (m: MCPServer) => {
+    setSyncingId(m.id);
     try {
       const body: Record<string, unknown> = {
         name: m.name,
@@ -970,28 +974,32 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
         register_immediately: true,
       };
       if (m.transport === "stdio") {
-        // stdio 传输：发送 command / args / env
         if (m.command) body.command = m.command;
         if (m.args?.length) body.args = m.args;
         if (m.env && Object.keys(m.env).length > 0) body.env = m.env;
       } else {
-        // http / sse 传输：发送 url / headers
         if (m.url) body.url = m.url;
         if (m.token) body.headers = { Authorization: m.token };
       }
       const data = await saveMcpServer(body as any);
       // 同步完成后刷新列表
       await refreshFromHermes();
-      // 提示注册了几个工具
-      const toolCount = data._tool_count ?? 0;
-      if (toolCount > 0) {
-        const toolNames = (data._tools || []).map((t: { name: string }) => t.name).join(", ");
-        toast.success(`MCP「${m.name}」已同步到 Hermes`, { description: `注册了 ${toolCount} 个工具${toolNames ? "：" + toolNames : ""}` });
+      // ★ 检查 Hermes 是否真的连上了 MCP Server
+      if (data.connected === false) {
+        toast.error(`MCP「${m.name}」配置已保存，但连接失败`, { description: data.message || "服务器未响应" });
       } else {
-        toast.success(`MCP「${m.name}」已同步到 Hermes`);
+        const toolCount = data._tool_count ?? 0;
+        if (toolCount > 0) {
+          const toolNames = (data._tools || []).map((t: { name: string }) => t.name).join(", ");
+          toast.success(`MCP「${m.name}」已同步到 Hermes`, { description: `注册了 ${toolCount} 个工具${toolNames ? "：" + toolNames : ""}` });
+        } else {
+          toast.success(`MCP「${m.name}」已同步到 Hermes`);
+        }
       }
     } catch {
       toast.error(`MCP「${m.name}」同步到 Hermes 失败`);
+    } finally {
+      setSyncingId(null);
     }
   };
 
@@ -1035,23 +1043,6 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
       if (ok) {
         const toolCount = data.tools?.length ?? 0;
         toast.success(`MCP Server「${m.name}」连接成功`, { description: toolCount > 0 ? `发现 ${toolCount} 个 Tool` : (data.protocol ? `协议: ${data.protocol}` : "") });
-        // 自动添加新工具到 Tools 列表
-        if (data.tools && data.tools.length > 0) {
-          const existingNames = new Set(bundle.tools.map((t) => t.name));
-          const newTools: AgentTool[] = data.tools
-            .filter((t) => !existingNames.has(t.name))
-            .map((t) => ({
-              id: newId("tool"),
-              name: t.name,
-              description: t.description || `来自 MCP「${m.name}」`,
-              source: m.id,
-              enabled: true,
-            }));
-          if (newTools.length > 0) {
-            onChange({ ...bundle, tools: [...bundle.tools, ...newTools] });
-            toast.success(`已自动添加 ${newTools.length} 个 Tool`, { description: newTools.map((t) => t.name).join(", ") });
-          }
-        }
       } else {
         toast.error(`MCP Server「${m.name}」连接失败`, { description: data.error ?? "未知错误" });
       }
@@ -1086,8 +1077,8 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id} title="测试连接">
                 {testingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
               </Button>
-              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => syncToHermes(m)} title="保存并同步到 Hermes">
-                <Save className="w-3.5 h-3.5" />
+              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => syncToHermes(m)} disabled={syncingId === m.id} title="保存并同步到 Hermes">
+                {syncingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
               </Button>
               <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(m.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
             </div>
