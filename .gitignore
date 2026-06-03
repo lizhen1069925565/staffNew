@@ -26,6 +26,6 @@ package-lock.json
 # python
 .venv/
 __pycache__/
-.env
+# .env
 # backend 数据目录（uploads、workspaces、skills 等运行时生成，不入库）
 backend/data/
