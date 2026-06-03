@@ -209,7 +209,15 @@ async def list_skills(ws: str = DEFAULT_WS):
                     if meta:
                         meta.setdefault("category", entry.name)
                         skills.append(meta)
-    return skills
+    # ★ 按 id 去重（兼容多种存储格式并存的情况）
+    seen = set()
+    unique = []
+    for s in skills:
+        sid = s.get("id")
+        if sid and sid not in seen:
+            seen.add(sid)
+            unique.append(s)
+    return unique
 
 
 @router.get("/api/skills/{skill_id}")
@@ -226,8 +234,23 @@ async def get_skill(skill_id: str, ws: str = DEFAULT_WS):
 
 @router.post("/api/skills")
 async def create_skill(body: dict, ws: str = DEFAULT_WS):
-    """新建 skill"""
+    """新建 skill（同名时直接返回已有记录，防止重复创建）"""
     name = body.get("name", "未命名 Skill")
+    root = _skill_dir(ws)
+    root.mkdir(parents=True, exist_ok=True)
+
+    # ★ 同名校验：扫描现有 skills，同名直接返回，避免重复目录
+    safe_name = re.sub(r"[^a-zA-Z0-9_-]", "-", name.lower()).strip("-")
+    for entry in root.iterdir():
+        if entry.is_dir() and entry.name.startswith(safe_name + "-"):
+            md = entry / "SKILL.md"
+            smd = entry / f"{entry.name}{SKILL_EXT}"
+            target = md if md.exists() else (smd if smd.exists() else None)
+            if target:
+                existing = _read_skill_file(target, entry.name)
+                if existing and existing.get("name") == name:
+                    return existing
+
     skill_id = _generate_id(name)
     root = _skill_dir(ws)
     root.mkdir(parents=True, exist_ok=True)

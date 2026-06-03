@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -78,12 +78,20 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
           return rs;
         }), ...localOnly];
 
+        // ★ 去重：同 id 的 skill 只保留第一个
+        const seenIds = new Set<string>();
+        const deduped = merged.filter((s) => {
+          if (seenIds.has(s.id)) return false;
+          seenIds.add(s.id);
+          return true;
+        });
+
         // 从 Hermes 拉取 api_server 平台的禁用列表，覆盖 enabled 状态
         try {
           const hermesEnable = await fetchSkillsEnable();
           if (hermesEnable?.success) {
             const disabledNames = new Set(hermesEnable.platforms?.api_server?.disabled ?? []);
-            for (const s of merged) {
+            for (const s of deduped) {
               const isDisabled = disabledNames.has(s.name);
               if (isDisabled !== !s.enabled) {
                 // Hermes 状态与当前不一致时才更新
@@ -95,22 +103,35 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
           // Hermes 不可用时保持现有状态
         }
 
-        setBundle((prev) => ({ ...local, skills: merged, customModels: prev.customModels, channels: prev.channels }));
+        setBundle((prev) => ({ ...local, skills: deduped, customModels: prev.customModels, channels: prev.channels }));
 
         // 自动重试：将仅存在于本地的 skill 同步到后端
+        // ★ 先按 name 匹配：后端已有同名则只更新本地 ID，不重复创建
+        const remoteByName = new Map(remoteSkills.map((s: any) => [s.name, s]));
         for (const s of localOnly) {
           try {
-            const result = await createSkill({
-              name: s.name, description: s.description, trigger: s.trigger,
-              instructions: s.instructions ?? s.prompt, version: s.version,
-              author: s.author, tags: s.tags, enabled: s.enabled,
-              source: s.source, scripts: s.scripts, references: s.references, assets: s.assets,
-            }, workspace);
-            if (result.id && result.id !== s.id) {
-              saveScope(scope, workspace, {
-                ...local,
-                skills: local.skills.map((sk) => sk.id === s.id ? { ...sk, id: result.id } : sk),
-              });
+            const existing = remoteByName.get(s.name);
+            if (existing) {
+              // 后端已有同名，只更新本地 ID 对齐
+              if (existing.id !== s.id) {
+                saveScope(scope, workspace, {
+                  ...local,
+                  skills: local.skills.map((sk) => sk.id === s.id ? { ...sk, id: existing.id } : sk),
+                });
+              }
+            } else {
+              const result = await createSkill({
+                name: s.name, description: s.description, trigger: s.trigger,
+                instructions: s.instructions ?? s.prompt, version: s.version,
+                author: s.author, tags: s.tags, enabled: s.enabled,
+                source: s.source, scripts: s.scripts, references: s.references, assets: s.assets,
+              }, workspace);
+              if (result.id && result.id !== s.id) {
+                saveScope(scope, workspace, {
+                  ...local,
+                  skills: local.skills.map((sk) => sk.id === s.id ? { ...sk, id: result.id } : sk),
+                });
+              }
             }
           } catch {
             // 重试失败不提示，下次再试
@@ -483,6 +504,8 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
   const [editingId, setEditingId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [newSkillIds, setNewSkillIds] = useState<Set<string>>(new Set());
+  // ★ 已触发过 createSkill 的 id 集合（用 ref 同步读写，避免 setState 延迟导致重复 create）
+  const creatingRef = React.useRef<Set<string>>(new Set());
 
   const setAll = (skills: Skill[]) => onChange({ ...bundle, skills });
 
@@ -568,9 +591,13 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
     setAll(updated);
     const skill = updated.find((s) => s.id === id);
     if (skill) {
-      if (newSkillIds.has(id)) {
-        syncToBackend(skill, true);
-        setNewSkillIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
+      if (newSkillIds.has(id) && !creatingRef.current.has(id)) {
+        // ★ 新 skill 且尚未触发过 create：只执行一次，后续改动走 update
+        creatingRef.current.add(id);
+        syncToBackend(skill, true).finally(() => {
+          setNewSkillIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
+          creatingRef.current.delete(id);
+        });
       } else {
         syncToBackend(skill, false);
       }
@@ -580,6 +607,8 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
     setAll(bundle.skills.filter((s) => s.id !== id));
     setNewSkillIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
     try { await apiDeleteSkill(id, workspace); } catch {}
+    // ★ 删除后同步刷新左侧技能树
+    onSkillsChanged?.();
   };
   const duplicate = async (s: Skill) => {
     const copy: Skill = { ...s, id: newId("skill"), name: `${s.name} 副本` };

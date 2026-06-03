@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect, memo, useCallback } from "react";
 import { Sparkles, Send, Paperclip, AtSign, ChevronDown, ChevronUp, MessageCircle, Copy, Check, X, Plus, History, Quote, SlidersHorizontal, Zap, Eye, FileText, Image as ImageIcon, Square, Settings, Wand2, Loader2, Pencil, RotateCw, ThumbsUp, ThumbsDown, Brain, Smartphone, QrCode, Trash2, Terminal as TerminalIcon, Telescope, User, Save, FolderOpen, Wrench, CheckCircle2, XCircle, Clock, Shield, AlertTriangle, ChevronsUpDown } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { setupWeixin, cleanupWeixin, getCurrentUser, forceStopWechatSetup, readWorkspaceFile, createSkill } from "@/lib/api";
@@ -451,10 +451,21 @@ export function AIPanel(props: Props) {
   };
 
   // P9：智能跟随滚动 —— 仅当用户停留在底部时才自动滚动
-  useEffect(() => {
+  const isAutoScrollingRef = React.useRef(false);
+
+  const scrollToBottom = (force = false) => {
     const el = scrollRef.current;
-    if (!el || !autoFollow) return;
+    if (!el) return;
+    if (force) setAutoFollow(true);
+    isAutoScrollingRef.current = true;
     el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    // smooth scroll 结束后解除标记（保守估计 600ms）
+    setTimeout(() => { isAutoScrollingRef.current = false; }, 600);
+  };
+
+  useEffect(() => {
+    if (!autoFollow) return;
+    scrollToBottom();
   }, [props.messages, props.streamingContent, autoFollow]);
 
   // P9：监听用户滚动行为
@@ -462,7 +473,9 @@ export function AIPanel(props: Props) {
     const el = scrollRef.current;
     if (!el) return;
     const onScroll = () => {
-      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+      // 程序触发的滚动不中断 autoFollow
+      if (isAutoScrollingRef.current) return;
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
       setAutoFollow(atBottom);
       setShowJumpBtn(!atBottom);
     };
@@ -471,10 +484,7 @@ export function AIPanel(props: Props) {
   }, []);
 
   const jumpToBottom = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    setAutoFollow(true);
+    scrollToBottom(true);
     setShowJumpBtn(false);
   };
 
@@ -542,6 +552,8 @@ export function AIPanel(props: Props) {
     setAttachments([]);
     // 引用保留，不清空，方便连续对话
     processedExtraCount.current = props.extraReferences?.length ?? 0;
+    // ★ 发送后立即强制滚到底部，恢复自动跟随
+    setTimeout(() => scrollToBottom(true), 0);
   };
 
   return (

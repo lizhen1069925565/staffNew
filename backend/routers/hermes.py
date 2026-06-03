@@ -473,10 +473,14 @@ def _inject_system_prompt(body: dict) -> dict:
 @router.get("/api/hermes/health")
 async def hermes_health():
     """Hermes Agent 健康检查"""
+    import asyncio
+    def _sync_check():
+        with httpx.Client(timeout=5.0, trust_env=False) as c:
+            return c.get(f"{HERMES_BASE}/health", headers={"Authorization": f"Bearer {HERMES_API_KEY}"})
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(f"{HERMES_BASE}/health", headers={"Authorization": f"Bearer {HERMES_API_KEY}"})
-            return {"connected": True, "health": resp.json()}
+        loop = asyncio.get_event_loop()
+        resp = await loop.run_in_executor(None, _sync_check)
+        return {"connected": True, "health": resp.json()}
     except Exception as e:
         return {"connected": False, "error": str(e)}
 
