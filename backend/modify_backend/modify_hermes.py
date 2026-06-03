@@ -1,6 +1,7 @@
 """Hermes system prompt 补丁 — 重写 _build_system_prompt：路径展示 + 精准文件注入"""
 import os
 import time
+import datetime
 import re
 import yaml
 from pathlib import Path
@@ -242,6 +243,7 @@ def _build_system_prompt(meta: dict) -> str:
         data_root = str(BASE_DIR).replace("\\", "/")
         injected = referenced_docs if referenced_docs else ([doc_path_norm] if doc_path_norm else [])
         injected_str = "、".join(injected) if injected else "无"
+        print(f"打印时间时分秒 ★★★★★ :  {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
         parts.append(
             f"## ⚠️ 路径与文件查询约束（严格遵守）\n"
             f"- 工作区根目录是：{ws_root}\n"

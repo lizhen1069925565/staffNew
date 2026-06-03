@@ -461,7 +461,9 @@ def _inject_system_prompt(body: dict) -> dict:
         for i in range(len(messages) - 1, -1, -1):
             if messages[i].get("role") == "user":
                 messages.insert(i, {"role": "system", "content": reminder})
-                print(f"[hermes] ★ 在 messages[{i}] 前插入技能提醒: {reminder}")
+                # 打印时间时分秒
+                print(f"打印时间时分秒 ★★★★★ : {reminder} {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+                print(f"[hermes] ★★★★★ 在 messages[{i}] 前插入技能提醒: {reminder}")
                 break
 
     body["messages"] = messages

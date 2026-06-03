@@ -107,7 +107,17 @@ async def health():
 # ══════════════════════════════════════════════
 #  前端静态文件托管（生产模式，vite build 后生效）
 # ══════════════════════════════════════════════
-DIST_DIR = Path("/tmp/v-staff-dist")
+# 自动探测 dist 目录：优先 Docker 内的 backend/dist/，其次本地项目 root 的 dist/
+_DIST_CANDIDATES = [
+    Path(__file__).resolve().parent / "dist",          # Docker: /app/backend/dist/
+    Path(__file__).resolve().parent.parent / "dist",   # Local: 项目根/dist/
+]
+_DIST_DIR = None
+for d in _DIST_CANDIDATES:
+    if (d / "index.html").exists():
+        _DIST_DIR = d
+        break
+DIST_DIR = _DIST_DIR or Path("/tmp/v-staff-dist")  # 兜底
 
 if DIST_DIR.exists() and DIST_DIR.is_dir() and (DIST_DIR / "index.html").exists():
     # 挂载 assets 等静态资源
