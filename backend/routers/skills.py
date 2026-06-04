@@ -319,11 +319,17 @@ async def update_skill(skill_id: str, body: dict, ws: str = DEFAULT_WS):
 
 @router.delete("/api/skills/{skill_id}")
 async def delete_skill(skill_id: str, ws: str = DEFAULT_WS):
-    """删除 skill"""
+    """删除 skill（连文件带目录一并清理）"""
     sp = _resolve_skill_path(skill_id, ws)
     if not sp:
         raise HTTPException(404, "Skill 不存在")
+    parent = sp.parent
+    skills_root = _skill_dir(ws)
+    # 删除 skill 文件（.skill.md 或 SKILL.md）
     sp.unlink()
+    # ★ 如果父目录是 skills/<anything>/ 子目录（不是 skills 根目录），删除整个子目录
+    if parent != skills_root and skills_root in parent.parents:
+        shutil.rmtree(parent, ignore_errors=True)
     return {"ok": True}
 
 

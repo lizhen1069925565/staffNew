@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -504,6 +505,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
   const [editingId, setEditingId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [newSkillIds, setNewSkillIds] = useState<Set<string>>(new Set());
+  const [deleteConfirm, setDeleteConfirm] = useState<Skill | null>(null);
   // ★ 已触发过 createSkill 的 id 集合（用 ref 同步读写，避免 setState 延迟导致重复 create）
   const creatingRef = React.useRef<Set<string>>(new Set());
 
@@ -737,7 +739,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => move(s.id, -1)} disabled={i === 0}><ArrowUp className="w-3.5 h-3.5" /></Button>
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => move(s.id, 1)} disabled={i === bundle.skills.length - 1}><ArrowDown className="w-3.5 h-3.5" /></Button>
                 <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => duplicate(s)}><Copy className="w-3.5 h-3.5" /></Button>
-                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(s.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteConfirm(s)} title="删除"><Trash2 className="w-3.5 h-3.5" /></Button>
               </div>
             </div>
           </Card>
@@ -770,6 +772,23 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
         }}
       />
       <SkillImportDialog open={importOpen} onOpenChange={setImportOpen} onImport={handleImport} workspace={workspace} />
+      {/* ★ 删除确认弹窗 */}
+      <Dialog open={deleteConfirm !== null} onOpenChange={(v) => { if (!v) setDeleteConfirm(null); }}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>确认删除</DialogTitle>
+            <DialogDescription>
+              确定要删除 Skill「{deleteConfirm?.name}」吗？此操作不可撤销。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>取消</Button>
+            <Button variant="destructive" onClick={() => {
+              if (deleteConfirm) { remove(deleteConfirm.id); setDeleteConfirm(null); }
+            }}>确认删除</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

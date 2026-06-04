@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import type { DocNode } from "@/data/mock";
 import { importDirectory, uploadToWorkspace, uploadToWorkspaceWithProgress, createWorkspaceFile, createWorkspaceFolder } from "@/lib/api";
 import { UploadProgressOverlay, type UploadItem } from "./UploadProgressOverlay";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -40,6 +40,7 @@ interface RowProps {
   onOpen: (d: DocNode) => void;
   onRename?: (id: string, name: string) => void;
   onDelete?: (id: string) => void;
+  onRequestDelete?: (node: DocNode) => void;
   onDownload?: (node: DocNode) => void;
   onCreateFile?: (parentNode?: DocNode) => void;
   onCreateFolder?: (parentNode?: DocNode) => void;
@@ -55,7 +56,7 @@ interface RowProps {
 }
 
 function NodeRow(props: RowProps) {
-  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onDownload, onCreateFile, onCreateFolder, onAddToChat, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds, selectedIds, onToggleSelect, onClearSelect } = props;
+  const { node, depth, activeId, expanded, onToggleExpand, onOpen, onRename, onDelete, onRequestDelete, onDownload, onCreateFile, onCreateFolder, onAddToChat, menuOpenId, setMenuOpenId, editingId, setEditingId, expandedIds, selectedIds, onToggleSelect, onClearSelect } = props;
   const open = expanded;
   const [draft, setDraft] = useState(node.name);
   const isFolder = node.type === "folder";
@@ -81,7 +82,9 @@ function NodeRow(props: RowProps) {
   };
   const handleDelete = () => {
     setMenuOpenId(null);
-    if (confirm(isFolder ? `删除文件夹「${node.name}」及其全部内容？此操作不可撤销。` : `删除「${node.name}」？`)) {
+    if (onRequestDelete) {
+      onRequestDelete(node);
+    } else {
       onDelete?.(node.id);
     }
   };
@@ -204,7 +207,7 @@ function NodeRow(props: RowProps) {
           activeId={activeId} onOpen={onOpen}
           expanded={expandedIds.has(c.id)}
           onToggleExpand={onToggleExpand}
-          onRename={onRename} onDelete={onDelete} onDownload={onDownload}
+          onRename={onRename} onDelete={onDelete} onRequestDelete={onRequestDelete} onDownload={onDownload}
           onCreateFile={onCreateFile} onCreateFolder={onCreateFolder}
           onAddToChat={onAddToChat}
           menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
@@ -460,6 +463,19 @@ export function DocTree({ tree, loading, activeId, ws, onOpen, onUpload, onRenam
   const [isDragOver, setIsDragOver] = useState(false);
   // ★ Ctrl 多选引用
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // ★ 删除确认弹窗
+  const [deleteConfirmNode, setDeleteConfirmNode] = useState<{ id: string; name: string; isFolder: boolean } | null>(null);
+
+  // ★ 删除确认：拦截删除请求，弹窗确认后再执行
+  const handleRequestDelete = useCallback((node: DocNode) => {
+    setDeleteConfirmNode({ id: node.id, name: node.name, isFolder: node.type === "folder" });
+  }, []);
+  const handleConfirmDelete = useCallback(() => {
+    if (deleteConfirmNode) {
+      onDelete?.(deleteConfirmNode.id);
+      setDeleteConfirmNode(null);
+    }
+  }, [deleteConfirmNode, onDelete]);
 
   // 文件夹展开状态：持久化在 DocTree 层面，不随 tree prop 刷新而重置
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(collectFolderIds(tree)));
@@ -883,7 +899,7 @@ export function DocTree({ tree, loading, activeId, ws, onOpen, onUpload, onRenam
             activeId={activeId} onOpen={onOpen}
             expanded={expandedIds.has(n.id)}
             onToggleExpand={toggleExpand}
-            onRename={onRename} onDelete={onDelete} onDownload={onDownload}
+            onRename={onRename} onDelete={onDelete} onRequestDelete={handleRequestDelete} onDownload={onDownload}
             onCreateFile={openCreateFileDialog} onCreateFolder={openCreateFolderDialog}
             onAddToChat={onAddToChat}
             menuOpenId={menuOpenId} setMenuOpenId={setMenuOpenId}
@@ -998,6 +1014,23 @@ export function DocTree({ tree, loading, activeId, ws, onOpen, onUpload, onRenam
               <Button size="sm" onClick={handleCreateFolder}>创建</Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+      {/* ★ 删除确认弹窗 */}
+      <Dialog open={deleteConfirmNode !== null} onOpenChange={(v) => { if (!v) setDeleteConfirmNode(null); }}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>确认删除</DialogTitle>
+            <DialogDescription>
+              {deleteConfirmNode?.isFolder
+                ? `确定要删除文件夹「${deleteConfirmNode?.name}」及其全部内容？此操作不可撤销。`
+                : `确定要删除「${deleteConfirmNode?.name}」？此操作不可撤销。`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteConfirmNode(null)}>取消</Button>
+            <Button variant="destructive" onClick={handleConfirmDelete}>确认删除</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

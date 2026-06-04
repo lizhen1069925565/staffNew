@@ -621,6 +621,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       }
       // 从后端刷新目录树
       await refreshWorkspace();
+      // ★ 如果删除的是 skills 目录下的内容，同步刷新技能列表
+      if (target.workspacePath.startsWith("skills") || target.workspacePath.startsWith("/skills")) {
+        refreshSkills();
+      }
     } else {
       setTree((t) => deleteNode(t, id));
     }
