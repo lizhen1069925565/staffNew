@@ -263,6 +263,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const streamingToolRef = useRef<Array<{ offset: number; json: string }>>([]); // ★ 流式期间收集 tool process（含文本偏移量）
   const streamingTextRef = useRef(""); // ★ 流式期间追踪当前文本长度
   const streamItemsRef = useRef<Array<{ type: "reasoning" | "tool" | "content" | "clarify"; content: string; ts?: number }>>([]); // ★ 流式渲染顺序 ref（避免闭包陷阱）
+  const [skillsRefreshToken, setSkillsRefreshToken] = useState(0); // ★ 强制 AgentConfigDrawer 刷新
   const [saveLabel, setSaveLabel] = useState("已保存");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -304,7 +305,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const refreshSkills = useCallback(() => {
     fetchSkills(currentWs)
       .then((remoteSkills) => {
-        if (!remoteSkills || remoteSkills.length === 0) return;
+        if (!remoteSkills) return; // 仅在请求失败（null/undefined）时放弃，空数组正常处理
         setAgentConfig((prev) => {
           const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
           const merged = remoteSkills.map((rs: any) => {
@@ -324,7 +325,12 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           const skills = Array.from(nameMap.values());
           // 如果本地没有任何 tools，也注入默认自定义 tools
           const tools = prev.tools.length > 0 ? prev.tools : DEFAULT_CUSTOM_TOOLS;
-          return { ...prev, skills, tools };
+          const next = { ...prev, skills, tools };
+          // ★ 同步写回 localStorage，防止 AgentConfigDrawer 重载时从旧缓存恢复已删除的 skill
+          try {
+            saveScope("workspace", currentWs, next);
+          } catch {}
+          return next;
         });
       })
       .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
@@ -624,6 +630,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       // ★ 如果删除的是 skills 目录下的内容，同步刷新技能列表
       if (target.workspacePath.startsWith("skills") || target.workspacePath.startsWith("/skills")) {
         refreshSkills();
+        setSkillsRefreshToken((t) => t + 1);
       }
     } else {
       setTree((t) => deleteNode(t, id));
@@ -1039,6 +1046,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setStreamingReasoning(null);
     setStreamingToolProcesses([]);
     setStreamItems([]); streamItemsRef.current = [];
+    // ★ 终止时清除未回答的 clarify 卡片（用户没选就不应继续跟着）
+    setClarifyRequest(null);
+    setClarifySubmitted(null);
     toast.info("已终止生成", { description: partial || partialReasoning ? "已保留已生成内容" : undefined });
   };
 
@@ -1601,6 +1611,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         workspace={currentWs}
         onApply={(bundle) => setAgentConfig(bundle)}
         onSkillsChanged={() => { refreshSkills(); refreshTree(); }}
+        refreshToken={skillsRefreshToken}
       />
       <SkillEditor
         open={skillEditorOpen}

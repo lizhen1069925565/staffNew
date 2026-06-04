@@ -883,6 +883,10 @@ export function DocTree({ tree, loading, activeId, ws, onOpen, onUpload, onRenam
       )}
 
       <div className="flex-1 overflow-y-auto scrollbar-thin py-1 px-1">
+        {/* ★ 有内容时在顶部显示细加载条 */}
+        {loading && tree.length > 0 && (
+          <div className="h-0.5 bg-primary/30 rounded-full mx-2 mb-1 animate-pulse" />
+        )}
         {loading && tree.length === 0 ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />

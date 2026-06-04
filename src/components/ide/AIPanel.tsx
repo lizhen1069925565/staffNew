@@ -567,7 +567,7 @@ export function AIPanel(props: Props) {
         <button onClick={() => setHistoryOpen((v) => !v)} className={cn("p-1 rounded hover:bg-[hsl(var(--surface-2))]", historyOpen && "bg-[hsl(var(--surface-2))] text-primary")} title="对话历史">
           <History className="w-4 h-4 text-muted-foreground" />
         </button>
-        <button onClick={() => { props.onNewConversation(); }} className="p-1 rounded hover:bg-[hsl(var(--surface-2))]" title="新建对话">
+        <button onClick={() => { props.onNewConversation(); }} disabled={busy} className={cn("p-1 rounded hover:bg-[hsl(var(--surface-2))]", busy && "opacity-30 cursor-not-allowed pointer-events-none")} title="新建对话">
           <Plus className="w-4 h-4 text-muted-foreground" />
         </button>
         {props.onOpenAgentConfig && (

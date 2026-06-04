@@ -35,15 +35,19 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
   const [draft, setDraft] = useState<Skill | null>(null);
   const [sel, setSel] = useState<SelKey>(initialSel ?? "instructions");
   const [previewing, setPreviewing] = useState(true);
+  // ★ 本地原始 markdown 文本，避免每次 patch 后 serializeSkillMd 重写导致光标跳动
+  const [rawMd, setRawMd] = useState<string | null>(null);
 
   // skill 变化时同步 draft（不依赖 key，直接同步）
   useEffect(() => {
     if (skill) {
       setDraft(skill);
+      setRawMd(null); // 切换 skill 时清空本地文本，从新 skill 重新生成
       setSel(initialSel ?? "instructions");
       setPreviewing(true);
     } else {
       setDraft(null);
+      setRawMd(null);
     }
   }, [skill?.id, initialSel]);
 
@@ -107,8 +111,9 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
                 </div>
               ) : (
                 <Textarea
-                  value={skillMdPreview}
-                  onChange={(e) => {
+                  value={rawMd ?? skillMdPreview}
+                  onChange={(e) => setRawMd(e.target.value)}
+                  onBlur={(e) => {
                     const parsed = parseSkillMd(e.target.value);
                     patch({
                       name: parsed.name, description: parsed.description,
@@ -210,8 +215,9 @@ export function SkillEditor({ open, skill, onOpenChange, onSave, onToggleEnabled
                   </div>
                 ) : (
                   <Textarea
-                    value={skillMdPreview}
-                    onChange={(e) => {
+                    value={rawMd ?? skillMdPreview}
+                    onChange={(e) => setRawMd(e.target.value)}
+                    onBlur={(e) => {
                       const parsed = parseSkillMd(e.target.value);
                       patch({
                         name: parsed.name,

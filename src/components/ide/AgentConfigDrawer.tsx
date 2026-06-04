@@ -52,9 +52,10 @@ interface Props {
   workspace: string;
   onApply?: (effective: AgentConfigBundle) => void;
   onSkillsChanged?: () => void;
+  refreshToken?: number;
 }
 
-export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSkillsChanged }: Props) {
+export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSkillsChanged, refreshToken }: Props) {
   const [scope, setScope] = useState<Scope>("workspace");
   const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [], customModels: [] });
   const [tab, setTab] = useState("skills");
@@ -69,7 +70,8 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
       try {
         const remoteSkills = await fetchSkills(workspace);
         const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
-        const localOnly = local.skills.filter((s) => !remoteIds.has(s.id));
+        // ★ localOnly 只保留明确标记为待创建的 skill（_localPending=true），不恢复后端已删的
+        const localOnly = local.skills.filter((s) => !remoteIds.has(s.id) && (s as any)._localPending);
         const merged = [...remoteSkills.map((rs: any) => {
           const localSkill = local.skills.find((ls) => ls.id === rs.id);
           if (localSkill) {
@@ -77,7 +79,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
             return { ...rs, enabled: localSkill.enabled ?? rs.enabled };
           }
           return rs;
-        }), ...localOnly];
+        })];
 
         // ★ 去重：同 id 的 skill 只保留第一个
         const seenIds = new Set<string>();
@@ -145,7 +147,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
         setSkillsLoading(false);
       }
     })();
-  }, [open, scope, workspace]);
+  }, [open, scope, workspace, refreshToken]);
 
   // ★ 点击「模型」标签页时从后端加载模型配置
   useEffect(() => {
@@ -535,6 +537,8 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
             return next;
           });
         }
+        // ★ 新建成功后刷新左侧文件树（workspace 里会多出 skills/<id>/ 目录）
+        onSkillsChanged?.();
       } else {
         await apiUpdateSkill(skill.id, {
           name: skill.name,

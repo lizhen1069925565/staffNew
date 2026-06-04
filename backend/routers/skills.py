@@ -325,11 +325,18 @@ async def delete_skill(skill_id: str, ws: str = DEFAULT_WS):
         raise HTTPException(404, "Skill 不存在")
     parent = sp.parent
     skills_root = _skill_dir(ws)
-    # 删除 skill 文件（.skill.md 或 SKILL.md）
-    sp.unlink()
-    # ★ 如果父目录是 skills/<anything>/ 子目录（不是 skills 根目录），删除整个子目录
-    if parent != skills_root and skills_root in parent.parents:
+    print(f"[delete_skill] sp={sp}")
+    print(f"[delete_skill] parent={parent}")
+    print(f"[delete_skill] skills_root={skills_root}")
+    print(f"[delete_skill] str(parent)==str(skills_root): {str(parent)==str(skills_root)}")
+    # 删除 skill 文件
+    sp.unlink(missing_ok=True)
+    # ★ 如果文件在子目录里，删整个子目录
+    if str(parent) != str(skills_root) and parent.exists():
+        print(f"[delete_skill] rmtree: {parent}")
         shutil.rmtree(parent, ignore_errors=True)
+    else:
+        print(f"[delete_skill] 跳过 rmtree，parent==skills_root 或目录不存在")
     return {"ok": True}
 
 
