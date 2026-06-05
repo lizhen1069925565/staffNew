@@ -13,19 +13,33 @@ import uuid
 import datetime
 import platform
 import subprocess
+import sys
 import contextvars
 from urllib.parse import quote as url_quote
 
+# ─── 应用目录探测（源码运行 / PyInstaller exe 均兼容） ───
+def _app_base_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
 # ─── 加载 .env 文件 ───
 def _load_dotenv():
-    """加载 backend/.env 环境变量文件（python-dotenv 不可用时静默回退）"""
+    """加载环境变量文件（兼容源码目录、exe 同目录和当前工作目录）。"""
     try:
         from dotenv import load_dotenv
-        env_path = Path(__file__).resolve().parent / ".env"
-        if env_path.exists():
-            load_dotenv(env_path, override=True)
-            print(f"[config] 已加载环境变量文件: {env_path}")
-        elif (Path(__file__).resolve().parent / ".env.example").exists():
+        candidates = [
+            Path.cwd() / ".env",
+            _app_base_dir() / ".env",
+            Path(__file__).resolve().parent / ".env",
+        ]
+        for env_path in candidates:
+            if env_path.exists():
+                load_dotenv(env_path, override=False)
+                print(f"[config] 已加载环境变量文件: {env_path}")
+                return
+        if (Path(__file__).resolve().parent / ".env.example").exists():
             print("[config] 提示: 未找到 .env 文件，请复制 .env.example 为 .env 并修改配置")
     except ImportError:
         pass  # python-dotenv 未安装，使用系统环境变量
@@ -168,7 +182,7 @@ print(f"[config] HERMES_PYTHON = {HERMES_PYTHON}")
 # 未配置时自动回退到 backend/data（自动创建），生产环境应通过 .env 显式配置
 _DATA_DIR_RAW = os.environ.get("DATA_DIR", "").strip()
 if not _DATA_DIR_RAW:
-    _DATA_DIR_RAW = str(Path(__file__).resolve().parent / "data")
+    _DATA_DIR_RAW = str(_app_base_dir() / "data")
 DATA_DIR = Path(_DATA_DIR_RAW)
 BASE_DIR = DATA_DIR
 UPLOADS_DIR = BASE_DIR / "uploads"

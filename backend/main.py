@@ -6,6 +6,8 @@ from fastapi.responses import FileResponse
 from contextlib import asynccontextmanager
 from pathlib import Path
 import asyncio
+import os
+import sys
 
 from routers import auth
 from routers import channel
@@ -107,14 +109,19 @@ async def health():
 # ══════════════════════════════════════════════
 #  前端静态文件托管（生产模式，vite build 后生效）
 # ══════════════════════════════════════════════
-# 自动探测 dist 目录：优先 Docker 内的 backend/dist/，其次本地项目 root 的 dist/
+# 自动探测 dist 目录：优先环境变量，其次 release 根目录 / exe 同目录 / 源码目录
+_EXE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 _DIST_CANDIDATES = [
+    Path(os.environ["VSTAFF_DIST_DIR"]) if os.environ.get("VSTAFF_DIST_DIR") else None,
+    Path.cwd() / "dist",                              # release/dist
+    _EXE_DIR / "dist",                               # exe 同目录/dist
+    _EXE_DIR.parent / "dist",                        # release/backend.exe 的上级/dist
     Path(__file__).resolve().parent / "dist",          # Docker: /app/backend/dist/
     Path(__file__).resolve().parent.parent / "dist",   # Local: 项目根/dist/
 ]
 _DIST_DIR = None
 for d in _DIST_CANDIDATES:
-    if (d / "index.html").exists():
+    if d and (d / "index.html").exists():
         _DIST_DIR = d
         break
 DIST_DIR = _DIST_DIR or Path("/tmp/v-staff-dist")  # 兜底
