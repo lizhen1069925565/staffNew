@@ -12,7 +12,7 @@ import httpx
 import json
 from uvicorn.main import logger
 
-from config import HERMES_BASE, HERMES_API_KEY
+from user_config import get_user_hermes_base, hermes_auth_headers
 
 
 class ClarifyBody(BaseModel):
@@ -24,12 +24,10 @@ router = APIRouter()
 
 @router.post("/api/hermes/clarify")
 async def hermes_clarify(body: ClarifyBody, request: Request):
-    logger.info(f"[hermes_clarify] body={body}  →  {HERMES_BASE}/v1/clarify")
+    base = get_user_hermes_base()
+    logger.info(f"[hermes_clarify] body={body}  →  {base}/v1/clarify")
     session_key = request.headers.get("X-Hermes-Session-Key", "")
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {HERMES_API_KEY}",
-    }
+    headers = hermes_auth_headers(content_type=True)
     if session_key:
         headers["X-Hermes-Session-Key"] = session_key
 
@@ -39,7 +37,7 @@ async def hermes_clarify(body: ClarifyBody, request: Request):
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
-                f"{HERMES_BASE}/v1/clarify",
+                f"{base}/v1/clarify",
                 json=hermes_payload,
                 headers=headers,
             )

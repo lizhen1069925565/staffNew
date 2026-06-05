@@ -204,6 +204,7 @@ def _restart_hermes_gateway(profile: str = None):
 
 
 from config import *
+from user_config import get_user_hermes_base, hermes_auth_headers
 
 router = APIRouter()
 
@@ -211,8 +212,7 @@ router = APIRouter()
 #  服务地址
 # ══════════════════════════════════════════════
 
-# Hermes API 服务地址
-HERMES_ILINK = "http://127.0.0.1:8642"
+# Hermes API 服务地址已改为按用户动态读取（见 user_config.get_user_hermes_base）
 
 # Hermes Dashboard 地址
 HERMES_DASHBOARD = "http://127.0.0.1:9119"
@@ -1037,18 +1037,16 @@ async def _ilink_poll_loop():
                                 except Exception:
                                     pass
                         messages.append({"role": "user", "content": content})
+                        base = get_user_hermes_base(_active_user_id)
                         async with httpx.AsyncClient(timeout=120.0) as ai_client:
                             ai_resp = await ai_client.post(
-                                f"{HERMES_ILINK}/v1/chat/completions",
+                                f"{base}/v1/chat/completions",
                                 json={
                                     "model": "hermes-agent",
                                     "messages": messages,
                                     "stream": False,
                                 },
-                                headers={
-                                    "Content-Type": "application/json",
-                                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                                },
+                                headers=hermes_auth_headers(_active_user_id, content_type=True),
                             )
                         print(f"[ilink poll #{_poll_iteration}] Hermes AI status={ai_resp.status_code}")
                         if ai_resp.status_code == 200:
@@ -1825,13 +1823,11 @@ async def wechat_chat_to_weixin(request: Request, body: dict):
             if conversation:
                 payload["conversation"] = conversation
 
+            base = get_user_hermes_base(user_id)
             resp = await client.post(
-                f"{HERMES_BASE}/v1/chat/completions",
+                f"{base}/v1/chat/completions",
                 json=payload,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                },
+                headers=hermes_auth_headers(user_id, content_type=True),
             )
             if resp.status_code != 200:
                 return {
@@ -1894,6 +1890,7 @@ async def wechat_chat_to_weixin_stream(request: Request):
     body = await request.json()
     message = body.get("message", "")
     conversation = body.get("conversation")
+    user_id = getattr(request.state, "user_id", "anonymous")
 
     async def stream_generator():
         try:
@@ -1906,11 +1903,12 @@ async def wechat_chat_to_weixin_stream(request: Request):
                 if conversation:
                     payload["conversation"] = conversation
 
+                base = get_user_hermes_base(user_id)
                 async with client.stream(
                     "POST",
-                    f"{HERMES_ILINK}/v1/chat/completions",
+                    f"{base}/v1/chat/completions",
                     json=payload,
-                    headers={"Content-Type": "application/json"},
+                    headers=hermes_auth_headers(user_id, content_type=True),
                 ) as resp:
                     if resp.status_code != 200:
                         err_json = json.dumps({"error": f"HTTP {resp.status_code}"})

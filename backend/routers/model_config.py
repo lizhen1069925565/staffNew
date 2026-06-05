@@ -13,7 +13,8 @@ from base64 import urlsafe_b64encode, urlsafe_b64decode
 from fastapi import APIRouter, HTTPException
 import httpx
 
-from config import WORKSPACES_ROOT, DATA_DIR, HERMES_BASE, HERMES_API_KEY
+from config import WORKSPACES_ROOT, DATA_DIR
+from user_config import get_user_hermes_base, hermes_auth_headers
 
 router = APIRouter()
 
@@ -172,15 +173,13 @@ async def activate_model(user_id: str, model_id: str):
     # 清理 None 值
     hermes_body = {k: v for k, v in hermes_body.items() if v is not None}
 
+    base = get_user_hermes_base(user_id)
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.put(
-                f"{HERMES_BASE}/v1/model/config",
+                f"{base}/v1/model/config",
                 json=hermes_body,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                },
+                headers=hermes_auth_headers(user_id, content_type=True),
             )
             if resp.status_code >= 400:
                 detail = ""
@@ -213,15 +212,13 @@ async def reset_model(user_id: str):
     }
     hermes_body = {k: v for k, v in hermes_body.items() if v is not None}
 
+    base = get_user_hermes_base(user_id)
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.put(
-                f"{HERMES_BASE}/v1/model/config",
+                f"{base}/v1/model/config",
                 json=hermes_body,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                },
+                headers=hermes_auth_headers(user_id, content_type=True),
             )
             if resp.status_code >= 400:
                 detail = ""

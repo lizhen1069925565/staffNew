@@ -12,7 +12,7 @@ import httpx
 import json
 from uvicorn.main import logger
 
-from config import HERMES_BASE, HERMES_API_KEY
+from user_config import get_user_hermes_base, hermes_auth_headers
 
 
 class ApprovalBody(BaseModel):
@@ -24,21 +24,19 @@ router = APIRouter()
 
 @router.post("/api/hermes/approval")
 async def hermes_approval(body: ApprovalBody, request: Request):
-    logger.info(f'hermes_approval请求 body: {body}  请求api：  {HERMES_BASE}/v1/approval')
+    base = get_user_hermes_base()
+    logger.info(f'hermes_approval请求 body: {body}  请求api：  {base}/v1/approval')
     session_key = request.headers.get("X-Hermes-Session-Key", "")
     full_path = request.url.path
     print(f"[hermes_approval] 收到前端发送的请求，请求路径: {full_path}")
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {HERMES_API_KEY}",
-    }
+    headers = hermes_auth_headers(content_type=True)
     if session_key:
         headers["X-Hermes-Session-Key"] = session_key
 
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
-                f"{HERMES_BASE}/v1/approval",
+                f"{base}/v1/approval",
                 json=body.model_dump(),
                 headers=headers,
             )

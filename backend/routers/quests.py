@@ -13,6 +13,7 @@ import re
 import os
 
 from config import *
+from user_config import get_user_hermes_base, hermes_auth_headers
 
 router = APIRouter()
 
@@ -137,14 +138,16 @@ async def _execute_quest(quest_id: str):
             }
             prompt = type_prompts.get(quest_type, type_prompts["generate"])
 
+            base = get_user_hermes_base()
             async with httpx.AsyncClient(timeout=60.0) as client:
                 resp = await client.post(
-                    f"{HERMES_BASE}/v1/chat/completions",
+                    f"{base}/v1/chat/completions",
                     json={
                         "model": "hermes-agent",
                         "messages": [{"role": "user", "content": prompt[:3000]}],
                         "stream": False,
                     },
+                    headers=hermes_auth_headers(content_type=True),
                 )
                 result = resp.json().get("choices", [{}])[0].get("message", {}).get("content", "")
                 # 将结果写回文件

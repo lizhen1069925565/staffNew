@@ -14,6 +14,7 @@ import os
 import PyPDF2
 
 from config import *
+from user_config import get_user_hermes_base, hermes_auth_headers
 
 router = APIRouter()
 
@@ -474,23 +475,26 @@ def _inject_system_prompt(body: dict) -> dict:
 async def hermes_health():
     """Hermes Agent 健康检查"""
     import asyncio
+    base = get_user_hermes_base()
+    headers = hermes_auth_headers()
     def _sync_check():
         with httpx.Client(timeout=5.0, trust_env=False) as c:
-            return c.get(f"{HERMES_BASE}/health", headers={"Authorization": f"Bearer {HERMES_API_KEY}"})
+            return c.get(f"{base}/health", headers=headers)
     try:
         loop = asyncio.get_event_loop()
         resp = await loop.run_in_executor(None, _sync_check)
-        return {"connected": True, "health": resp.json()}
+        return {"connected": True, "base": base, "health": resp.json()}
     except Exception as e:
-        return {"connected": False, "error": str(e)}
+        return {"connected": False, "base": base, "error": str(e)}
 
 
 @router.get("/api/hermes/models")
 async def hermes_models():
     """获取 Hermes 可用模型列表"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(f"{HERMES_BASE}/v1/models", headers={"Authorization": f"Bearer {HERMES_API_KEY}"})
+            resp = await client.get(f"{base}/v1/models", headers=hermes_auth_headers())
             return resp.json()
     except Exception as e:
         raise HTTPException(502, f"Hermes Agent 连接失败: {e}")
@@ -499,13 +503,12 @@ async def hermes_models():
 @router.get("/api/hermes/tools/info")
 async def hermes_tools_info():
     """代理 GET /v1/tools/info — 返回 Hermes toolsets 及各自包含的 tools"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.get(
-                f"{HERMES_BASE}/v1/tools/info",
-                headers={
-                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                },
+                f"{base}/v1/tools/info",
+                headers=hermes_auth_headers(),
             )
             if resp.status_code >= 400:
                 detail = ""
@@ -690,10 +693,8 @@ async def hermes_chat(body: dict, request: Request):
         print(f"[hermes_chat] TAIL(300ch): {content[-300:]}")
 
     stream = body.get("stream", False)
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {HERMES_API_KEY}",
-    }
+    base = get_user_hermes_base(user_id)
+    headers = hermes_auth_headers(user_id, content_type=True)
     # ★ 透传前端传入的 X-Hermes-Session-Id / X-Hermes-Session-Key（如有）
     incoming_session_id = request.headers.get("X-Hermes-Session-Id")
     if incoming_session_id:
@@ -709,7 +710,7 @@ async def hermes_chat(body: dict, request: Request):
                 async with httpx.AsyncClient(timeout=120.0) as client:
                     async with client.stream(
                         "POST",
-                        f"{HERMES_BASE}/v1/chat/completions",
+                        f"{base}/v1/chat/completions",
                         json=body,
                         headers=headers,
                     ) as resp:
@@ -729,7 +730,7 @@ async def hermes_chat(body: dict, request: Request):
             # 非流式：直接返回 JSON
             async with httpx.AsyncClient(timeout=120.0) as client:
                 resp = await client.post(
-                    f"{HERMES_BASE}/v1/chat/completions",
+                    f"{base}/v1/chat/completions",
                     json=body,
                     headers=headers,
                 )
@@ -1407,19 +1408,17 @@ async def sync_skills_config_to_hermes(user_id: str, ws: str) -> dict:
     # Hermes 可访问的宿主机路径（由 HERMES_SKILLS_BASE 环境变量控制）
     skills_path = f"{HERMES_SKILLS_BASE}/{user_id}/{ws}/skills"
     print(f"[hermes] sync_skills_config: user={user_id}, ws={ws}, path={skills_path}")
+    base = get_user_hermes_base(user_id)
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.put(
-                f"{HERMES_BASE}/v1/skills/config",
+                f"{base}/v1/skills/config",
                 json={
                     "env_value": skills_path,
                     "yaml_value": skills_path,
                     "external_dir_value": skills_path,
                 },
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                },
+                headers=hermes_auth_headers(user_id, content_type=True),
             )
             print(f"[hermes] sync_skills_config response: {resp.status_code}")
             return {"ok": True, "status": resp.status_code, "data": resp.json() if resp.text else {}}
@@ -1447,11 +1446,12 @@ async def hermes_sync_skills_config(body: dict, request: Request):
 @router.get("/api/hermes/mcp/servers")
 async def hermes_list_mcp_servers():
     """列出 MCP 服务器 — GET /v1/mcp/servers"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.get(
-                f"{HERMES_BASE}/v1/mcp/servers",
-                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+                f"{base}/v1/mcp/servers",
+                headers=hermes_auth_headers(),
             )
             return resp.json()
     except Exception as e:
@@ -1468,15 +1468,13 @@ async def hermes_add_mcp_server(body: dict):
     支持 stdio 传输：
     { "name": "...", "command": "npx", "args": [...], "env": {...}, "enabled": true, "register_immediately": true }
     """
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
-                f"{HERMES_BASE}/v1/mcp/servers",
+                f"{base}/v1/mcp/servers",
                 json=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                },
+                headers=hermes_auth_headers(content_type=True),
             )
             data = resp.json()
 
@@ -1516,11 +1514,12 @@ async def hermes_add_mcp_server(body: dict):
 @router.delete("/api/hermes/mcp/servers/{name}")
 async def hermes_delete_mcp_server(name: str):
     """删除 MCP 服务器 — DELETE /v1/mcp/servers/{name}"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.delete(
-                f"{HERMES_BASE}/v1/mcp/servers/{name}",
-                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+                f"{base}/v1/mcp/servers/{name}",
+                headers=hermes_auth_headers(),
             )
             return resp.json()
     except Exception as e:
@@ -1530,11 +1529,12 @@ async def hermes_delete_mcp_server(name: str):
 @router.post("/api/hermes/mcp/servers/{name}/test")
 async def hermes_test_mcp_server(name: str):
     """测试 MCP 服务器连接 — POST /v1/mcp/servers/{name}/test"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
-                f"{HERMES_BASE}/v1/mcp/servers/{name}/test",
-                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+                f"{base}/v1/mcp/servers/{name}/test",
+                headers=hermes_auth_headers(),
             )
             return resp.json()
     except httpx.TimeoutException:
@@ -1546,11 +1546,12 @@ async def hermes_test_mcp_server(name: str):
 @router.post("/api/hermes/mcp/servers/{name}/register")
 async def hermes_register_mcp_server(name: str):
     """重新注册 MCP 服务器 — POST /v1/mcp/servers/{name}/register"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
-                f"{HERMES_BASE}/v1/mcp/servers/{name}/register",
-                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+                f"{base}/v1/mcp/servers/{name}/register",
+                headers=hermes_auth_headers(),
             )
             return resp.json()
     except httpx.TimeoutException:
@@ -1565,15 +1566,13 @@ async def hermes_skills_enable(body: dict):
 
     请求体：{ "platform": "api_server", "disabled": ["skill_name", ...] }
     """
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.put(
-                f"{HERMES_BASE}/v1/skills/enable",
+                f"{base}/v1/skills/enable",
                 json=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                },
+                headers=hermes_auth_headers(content_type=True),
             )
             return resp.json() if resp.text else {"ok": True}
     except Exception as e:
@@ -1583,11 +1582,12 @@ async def hermes_skills_enable(body: dict):
 @router.get("/api/hermes/skills/enable")
 async def hermes_get_skills_enable():
     """查询 Skill 启用状态 — GET /v1/skills/enable"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.get(
-                f"{HERMES_BASE}/v1/skills/enable",
-                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+                f"{base}/v1/skills/enable",
+                headers=hermes_auth_headers(),
             )
             return resp.json()
     except Exception as e:
@@ -1644,11 +1644,12 @@ async def hermes_custom_model_test(body: dict):
 @router.get("/api/hermes/model/config")
 async def hermes_get_model_config():
     """获取模型配置 — GET /v1/model/config"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.get(
-                f"{HERMES_BASE}/v1/model/config",
-                headers={"Authorization": f"Bearer {HERMES_API_KEY}"},
+                f"{base}/v1/model/config",
+                headers=hermes_auth_headers(),
             )
             return resp.json()
     except httpx.TimeoutException:
@@ -1660,15 +1661,13 @@ async def hermes_get_model_config():
 @router.put("/api/hermes/model/config")
 async def hermes_update_model_config(body: dict):
     """更新模型配置 — PUT /v1/model/config"""
+    base = get_user_hermes_base()
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.put(
-                f"{HERMES_BASE}/v1/model/config",
+                f"{base}/v1/model/config",
                 json=body,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {HERMES_API_KEY}",
-                },
+                headers=hermes_auth_headers(content_type=True),
             )
             return resp.json()
     except httpx.TimeoutException:

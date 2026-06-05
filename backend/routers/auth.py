@@ -33,6 +33,15 @@ async def login(body: LoginBody):
     except Exception as e:
         print(f"[auth] WARNING: 创建用户工作区失败: {e}")
 
+    # ★ 确保当前用户有独立 Hermes 配置（可选调用 132 管理服务）
+    try:
+        from user_config import ensure_user_hermes
+        user_cfg = await ensure_user_hermes(username)
+        hermes_base = ((user_cfg.get("hermes") or {}).get("base") or "")
+        print(f"[auth] 用户 Hermes 配置已就绪: user={username}, base={hermes_base}")
+    except Exception as e:
+        print(f"[auth] WARNING: 初始化用户 Hermes 失败: {e}")
+
     # ★ 切换 iLink 微信状态到当前用户
     try:
         from routers import wechat
