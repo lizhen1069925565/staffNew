@@ -1052,10 +1052,10 @@ export function AIPanel(props: Props) {
                   </DropdownMenu>
                 )}
                 <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }} />
-                <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
+                {/* <button title="上传附件" onClick={() => fileInputRef.current?.click()} className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                   <Paperclip className="w-3.5 h-3.5" />
-                </button>
-                <DropdownMenu>
+                </button> */}
+                {/* <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button title="@ 引用已打开文件" className="w-7 h-7 grid place-items-center rounded text-muted-foreground hover:bg-[hsl(var(--surface-2))] hover:text-foreground transition-colors">
                       <AtSign className="w-3.5 h-3.5" />
@@ -1077,7 +1077,7 @@ export function AIPanel(props: Props) {
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuContent>
-                </DropdownMenu>
+                </DropdownMenu> */}
                 <button
                   title="AI 润色当前输入"
                   onClick={handlePolish}
