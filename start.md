@@ -171,7 +171,7 @@ HERMES_MANAGER_DATA_DIR=/data3/v-staff-studio-data/hermes-manager
 
 - **HERMES_AUTO_PROVISION=true**：开启新用户登录时自动创建 Hermes 容器。
 - **HERMES_PUBLIC_HOST**：写入用户 `hermes.base` 的主机地址，必须是主项目后端和外部调用方能访问到的服务器 IP。
-- **HERMES_CONTAINER_PORT=8645**：Hermes 容器内部服务端口，当前按此端口运行。
+- **HERMES_CONTAINER_PORT=8645**：Hermes 容器内部 API Server 端口，当前挂载的 Hermes 源码按此端口运行。
 - **HERMES_PORT_START/HERMES_PORT_END**：宿主机端口池，推荐使用高位端口段，如 `19100-19999`。
 - **HERMES_IMAGE**：必须与 `docker load` 后实际镜像标签一致。
 - **HERMES_SOURCE_DIR/HERMES_SOURCE_TARGET**：创建用户 Hermes 容器时挂载 Hermes 源码目录到容器内 `/hermes`。

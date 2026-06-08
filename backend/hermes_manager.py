@@ -224,7 +224,7 @@ def start_existing_container(name: str):
 def create_container(user_id: str, name: str, port: int):
     user_dir = WORKSPACES_ROOT / user_id
     user_dir.mkdir(parents=True, exist_ok=True)
-    if not HERMES_SOURCE_DIR.exists():
+    if docker_cli_available() and not HERMES_SOURCE_DIR.exists():
         raise HTTPException(500, f"Hermes 代码目录不存在: {HERMES_SOURCE_DIR}")
     if docker_cli_available():
         proc = run_docker([
