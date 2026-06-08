@@ -1405,23 +1405,40 @@ async def sync_skills_config_to_hermes(user_id: str, ws: str) -> dict:
     将容器内路径 /data/workspaces/<user>/<ws>/skills 上传到 Hermes
     的 skills config（env_value / yaml_value / external_dir_value）。
     """
-    # Hermes 可访问的宿主机路径（由 HERMES_SKILLS_BASE 环境变量控制）
+    # Hermes 可访问的路径：skills 使用 skills 目录，terminal cwd 使用工作区根目录
     skills_path = f"{HERMES_SKILLS_BASE}/{user_id}/{ws}/skills"
-    print(f"[hermes] sync_skills_config: user={user_id}, ws={ws}, path={skills_path}")
+    cwd_path = str(WORKSPACES_ROOT / user_id / ws)
+    print(f"[hermes] sync_skills_config: user={user_id}, ws={ws}, path={skills_path}, cwd={cwd_path}")
     base = get_user_hermes_base(user_id)
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.put(
+            headers = hermes_auth_headers(user_id, content_type=True)
+            skills_resp = await client.put(
                 f"{base}/v1/skills/config",
                 json={
                     "env_value": skills_path,
                     "yaml_value": skills_path,
                     "external_dir_value": skills_path,
                 },
-                headers=hermes_auth_headers(user_id, content_type=True),
+                headers=headers,
             )
-            print(f"[hermes] sync_skills_config response: {resp.status_code}")
-            return {"ok": True, "status": resp.status_code, "data": resp.json() if resp.text else {}}
+            print(f"[hermes] sync_skills_config response: {skills_resp.status_code}")
+            cwd_resp = await client.put(
+                f"{base}/v1/terminal/cwd",
+                json={"cwd": cwd_path},
+                headers=headers,
+            )
+            print(f"[hermes] sync_terminal_cwd response: {cwd_resp.status_code}, cwd={cwd_path}")
+            return {
+                "ok": True,
+                "status": skills_resp.status_code,
+                "data": skills_resp.json() if skills_resp.text else {},
+                "terminal_cwd": {
+                    "status": cwd_resp.status_code,
+                    "cwd": cwd_path,
+                    "data": cwd_resp.json() if cwd_resp.text else {},
+                },
+            }
     except Exception as e:
         print(f"[hermes] sync_skills_config error: {e}")
         return {"ok": False, "error": str(e)}
@@ -1429,7 +1446,7 @@ async def sync_skills_config_to_hermes(user_id: str, ws: str) -> dict:
 
 @router.post("/api/hermes/sync-skills-config")
 async def hermes_sync_skills_config(body: dict, request: Request):
-    """前端切换工作空间时调用，由后端代为请求 Hermes /v1/skills/config
+    """前端切换工作空间时调用，由后端代为请求 Hermes /v1/skills/config 和 /v1/terminal/cwd
 
     请求体：{ "workspace": "default" }
     """
