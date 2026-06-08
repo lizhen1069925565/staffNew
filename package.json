@@ -106,10 +106,16 @@
         ]
       }
     ],
+    "extraFiles": [
+      {
+        "from": "electron-config.example.json",
+        "to": "electron-config.example.json"
+      }
+    ],
     "win": {
+      "signAndEditExecutable": false,
       "target": [
-        "nsis",
-        "portable"
+        "dir"
       ],
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
