@@ -198,7 +198,7 @@ interface Props {
   /** 切换模型 */
   onModelChange?: (modelId: string) => void;
   /** Hermes clarify 澄清请求（内联渲染） */
-  clarifyRequest?: { clarify_id: string; session_key?: string; question: string; choices: string[] } | null;
+  clarifyRequest?: { clarify_id: string; session_key?: string; question: string; choices: string[] | null } | null;
   /** 已提交的答案（置灰保留卡片） */
   clarifySubmitted?: string | null;
   /** 提交 clarify 答案 */

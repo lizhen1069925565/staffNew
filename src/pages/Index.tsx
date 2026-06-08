@@ -1080,7 +1080,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const handleClarifySubmit = useCallback(async (answer: string) => {
     const req = clarifyRequest;
     if (!req) return;
-    await submitClarify(req.clarify_id, answer);
+    await submitClarify(req.clarify_id, answer, req.session_key);
     const reply: ChatMessage = {
       id: `m-${Date.now()}`,
       role: "user",

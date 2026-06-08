@@ -10,7 +10,11 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    def load_dotenv(*args, **kwargs):
+        return False
 from fastapi import Depends, FastAPI, Header, HTTPException
 from filelock import FileLock
 from pydantic import BaseModel
@@ -25,6 +29,9 @@ HERMES_IMAGE = os.getenv("HERMES_IMAGE", "vstaff-hermes-agent:latest")
 HERMES_IMAGE_TAR = os.getenv("HERMES_IMAGE_TAR", "./images/vstaff-hermes-agent.tar")
 HERMES_CONTAINER_PORT = int(os.getenv("HERMES_CONTAINER_PORT", "8642"))
 HERMES_API_KEY = os.getenv("HERMES_API_KEY", "hermes-local-key")
+HERMES_SOURCE_DIR = Path(os.getenv("HERMES_SOURCE_DIR", "/data3/tangshihan/hermes0603/hermes_0604/hermes"))
+HERMES_SOURCE_TARGET = os.getenv("HERMES_SOURCE_TARGET", "/hermes")
+WORKSPACES_ROOT = Path(os.getenv("WORKSPACES_ROOT", "/data3/v-staff-studio-data/users"))
 DATA_DIR = Path(os.getenv("DATA_DIR", "./data"))
 REGISTRY_PATH = DATA_DIR / "hermes_instances.json"
 LOCK_PATH = DATA_DIR / "hermes_instances.lock"
@@ -137,13 +144,19 @@ def start_existing_container(name: str):
         raise HTTPException(500, f"docker start 失败: {proc.stderr or proc.stdout}")
 
 
-def create_container(name: str, port: int):
+def create_container(user_id: str, name: str, port: int):
+    user_dir = WORKSPACES_ROOT / user_id
+    user_dir.mkdir(parents=True, exist_ok=True)
+    if not HERMES_SOURCE_DIR.exists():
+        raise HTTPException(500, f"Hermes 代码目录不存在: {HERMES_SOURCE_DIR}")
     proc = run_docker([
         "run", "-d",
         "--name", name,
         "--restart", "unless-stopped",
         "-p", f"{port}:{HERMES_CONTAINER_PORT}",
         "-e", f"API_SERVER_KEY={HERMES_API_KEY}",
+        "-v", f"{HERMES_SOURCE_DIR}:{HERMES_SOURCE_TARGET}",
+        "-v", f"{user_dir}:{user_dir}",
         HERMES_IMAGE,
     ], timeout=120)
     if proc.returncode != 0:
@@ -203,7 +216,7 @@ async def ensure_instance(body: EnsureBody):
     if container_exists(name):
         start_existing_container(name)
     else:
-        create_container(name, port)
+        create_container(user_id, name, port)
     await wait_health(inst["base"])
     return {"ok": True, **inst}
 

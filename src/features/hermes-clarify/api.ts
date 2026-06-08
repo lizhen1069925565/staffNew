@@ -5,10 +5,16 @@
 export async function submitClarify(
   clarify_id: string,
   answer: string,
+  session_key?: string,
 ): Promise<void> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const user = localStorage.getItem("v-staff-user");
+  if (user) headers["X-User-ID"] = user;
+  if (session_key) headers["X-Hermes-Session-Key"] = session_key;
+
   const res = await fetch("/api/hermes/clarify", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ clarify_id, answer }),
   });
   if (!res.ok) {

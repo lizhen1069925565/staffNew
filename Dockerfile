@@ -6,7 +6,7 @@
 # ============================================================
 
 # ─── 第一阶段：构建前端 ───
-FROM node:20-alpine AS frontend-builder
+FROM docker.1ms.run/library/node:20-alpine AS frontend-builder
 
 WORKDIR /build
 COPY package.json package-lock.json ./
@@ -16,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # ─── 第二阶段：Python 后端 + 前端静态文件 ───
-FROM python:3.13-slim AS backend
+FROM python:3.12-slim AS backend
 
 WORKDIR /app
 

@@ -24,7 +24,8 @@ router = APIRouter()
 
 @router.post("/api/hermes/clarify")
 async def hermes_clarify(body: ClarifyBody, request: Request):
-    base = get_user_hermes_base()
+    user_id = request.headers.get("X-User-ID") or getattr(request.state, "user_id", None)
+    base = get_user_hermes_base(user_id)
     logger.info(f"[hermes_clarify] body={body}  →  {base}/v1/clarify")
     session_key = request.headers.get("X-Hermes-Session-Key", "")
     headers = hermes_auth_headers(content_type=True)

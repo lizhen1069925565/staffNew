@@ -20,7 +20,9 @@ services:
       - "8000:8000"
     volumes:
       # 数据持久化（workspaces、skills、uploads、templates 等）
-      - ./data:/app/data
+      - /data3/v-staff-studio-data:/data3/v-staff-studio-data
+      # 兼容容器内默认 /app/data 路径
+      - /data3/v-staff-studio-data:/app/data
       # ★ 挂载 .env 文件，配置统一管理
       - ./backend/.env:/app/backend/.env:ro
       # ★ Docker socket（用于自动探测 OnlyOffice JWT secret 等）
@@ -28,8 +30,8 @@ services:
     # 容器内的基础环境变量（仅路径类），其余服务地址等敏感配置从 .env 读取
     environment:
       - PORT=8000
-      - DATA_DIR=/app/data
-      - WORKSPACES_ROOT=/app/data/workspaces
+      - DATA_DIR=/data3/v-staff-studio-data
+      - WORKSPACES_ROOT=/data3/v-staff-studio-data/users
 
   # ─── nginx 反向代理（生产模式） ───
   nginx:
