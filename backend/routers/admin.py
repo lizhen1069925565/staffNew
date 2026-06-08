@@ -3,14 +3,13 @@ from __future__ import annotations
 import json
 import re
 import shutil
-from pathlib import Path
 from typing import Any
 
-import httpx
 from fastapi import APIRouter, HTTPException, Request
 
 from config import WORKSPACES_ROOT
-from user_config import HERMES_MANAGER_API_KEY, HERMES_MANAGER_BASE, ensure_user_hermes, load_user_config
+from hermes_manager import delete_instance_data, list_instances_data, restart_instance_data
+from user_config import ensure_user_hermes, load_user_config
 
 router = APIRouter()
 
@@ -32,28 +31,12 @@ def sanitize_target_user(user_id: str) -> str:
     return uid
 
 
-def manager_headers() -> dict[str, str]:
-    headers: dict[str, str] = {}
-    if HERMES_MANAGER_API_KEY:
-        headers["Authorization"] = f"Bearer {HERMES_MANAGER_API_KEY}"
-    return headers
-
-
 async def fetch_manager_instances() -> dict[str, dict[str, Any]]:
-    if not HERMES_MANAGER_BASE:
-        return {}
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
-                f"{HERMES_MANAGER_BASE}/api/hermes/instances",
-                headers=manager_headers(),
-            )
-            resp.raise_for_status()
-            data = resp.json()
+        instances = list_instances_data()
     except Exception as exc:
         print(f"[admin] 获取 Hermes 实例列表失败: {exc}")
         return {}
-    instances = data.get("instances") or []
     return {
         str(item.get("user_id") or ""): item
         for item in instances
@@ -122,18 +105,8 @@ async def admin_list_users(request: Request):
 
 
 async def delete_manager_instance(user_id: str) -> bool:
-    if not HERMES_MANAGER_BASE:
-        return False
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.delete(
-                f"{HERMES_MANAGER_BASE}/api/hermes/instances/{user_id}",
-                headers=manager_headers(),
-            )
-            if resp.status_code == 404:
-                return False
-            resp.raise_for_status()
-            return True
+        return delete_instance_data(user_id)
     except Exception as exc:
         print(f"[admin] 删除 Hermes 实例失败 user={user_id}: {exc}")
         raise HTTPException(502, f"删除 Hermes 实例失败: {exc}")
@@ -158,20 +131,8 @@ def cleanup_wechat_state(user_id: str) -> list[str]:
 
 
 async def restart_manager_instance(user_id: str) -> dict[str, Any]:
-    if not HERMES_MANAGER_BASE:
-        raise HTTPException(500, "未配置 Hermes Manager")
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            resp = await client.post(
-                f"{HERMES_MANAGER_BASE}/api/hermes/instances/{user_id}/restart",
-                headers=manager_headers(),
-            )
-            if resp.status_code == 404:
-                cfg = await ensure_user_hermes(user_id, force_manager=True)
-                hermes = cfg.get("hermes") or {}
-                return {"ok": True, **hermes, "recreated": True}
-            resp.raise_for_status()
-            return resp.json()
+        return await restart_instance_data(user_id)
     except HTTPException:
         raise
     except Exception as exc:

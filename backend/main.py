@@ -20,6 +20,7 @@ from routers import uploads
 from routers import wechat
 from routers import workspaces
 from routers import model_config
+import hermes_manager
 from modify_backend import deep_research
 import modify_backend  # ★ 注册 hermes_approval / hermes_auth 等路由补丁
 modify_backend.apply()
@@ -94,6 +95,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(hermes_manager.router)
 app.include_router(channel.router)
 app.include_router(hermes.router)
 app.include_router(local.router)
@@ -157,4 +159,3 @@ if __name__ == "__main__":
     import os as _os
     _port = int(_os.environ.get("PORT", "8600"))
     uvicorn.run("main:app", host="0.0.0.0", port=_port, reload=True)
-

@@ -2,7 +2,7 @@
 
 - 用户配置文件：WORKSPACES_ROOT/{user_id}/user-config.json
 - Hermes 地址优先读取用户配置，缺失时回退全局 HERMES_BASE
-- 可选调用远端轻量管理服务（132 服务器）为用户创建/恢复 Hermes 容器
+- 可选使用 backend 内置 Hermes 管理模块为用户创建/恢复 Hermes 容器
 """
 from __future__ import annotations
 
@@ -12,8 +12,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-import httpx
-
 from config import (
     HERMES_API_KEY,
     HERMES_BASE,
@@ -22,8 +20,6 @@ from config import (
 )
 
 
-HERMES_MANAGER_BASE = os.environ.get("HERMES_MANAGER_BASE", "").strip().rstrip("/")
-HERMES_MANAGER_API_KEY = os.environ.get("HERMES_MANAGER_API_KEY", "").strip()
 HERMES_AUTO_PROVISION = os.environ.get("HERMES_AUTO_PROVISION", "false").lower() in {"1", "true", "yes", "on"}
 
 
@@ -76,35 +72,27 @@ async def ensure_user_hermes(user_id: str, force_manager: bool = False) -> dict[
     """确保用户有 Hermes 配置。
 
     HERMES_AUTO_PROVISION=false 时只写入全局 HERMES_BASE 作为兼容配置。
-    HERMES_AUTO_PROVISION=true 且配置 HERMES_MANAGER_BASE 时调用管理服务创建/恢复 Hermes 容器。
-    force_manager=true 时即使已有 hermes.base，也会调用管理服务确保容器真实存在。
+    HERMES_AUTO_PROVISION=true 时调用 backend 内置管理模块创建/恢复 Hermes 容器。
+    force_manager=true 时即使已有 hermes.base，也会调用管理模块确保容器真实存在。
     """
     cfg = load_user_config(user_id)
     hermes = cfg.get("hermes") or {}
     if hermes.get("base") and not force_manager:
         return cfg
 
-    if HERMES_AUTO_PROVISION and HERMES_MANAGER_BASE:
-        headers: dict[str, str] = {"Content-Type": "application/json"}
-        if HERMES_MANAGER_API_KEY:
-            headers["Authorization"] = f"Bearer {HERMES_MANAGER_API_KEY}"
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.post(
-                f"{HERMES_MANAGER_BASE}/api/hermes/instances/ensure",
-                json={"user_id": user_id},
-                headers=headers,
-            )
-            resp.raise_for_status()
-            data = resp.json()
+    if HERMES_AUTO_PROVISION:
+        from hermes_manager import ensure_instance_data
+
+        data = await ensure_instance_data(user_id)
         base = (data.get("base") or data.get("hermes_base") or "").rstrip("/")
         if not base:
-            raise RuntimeError("Hermes 管理服务未返回 base/hermes_base")
+            raise RuntimeError("Hermes 管理模块未返回 base/hermes_base")
         hermes = {
             "base": base,
             "api_key": data.get("api_key") or HERMES_API_KEY,
             "container_name": data.get("container_name"),
             "port": data.get("port"),
-            "source": "manager",
+            "source": "builtin-manager",
             "created_at": time.time(),
         }
     else:
