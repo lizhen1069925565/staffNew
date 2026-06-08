@@ -8,6 +8,7 @@ from pathlib import Path
 import asyncio
 
 from routers import auth
+from routers import admin
 from routers import channel
 from routers import hermes
 from routers import local
@@ -35,6 +36,13 @@ async def lifespan(app: FastAPI):
         # 确保 skills 目录也存在
         (WORKSPACES_ROOT / "admin" / DEFAULT_WS / "skills").mkdir(parents=True, exist_ok=True)
         print(f"[startup] 默认用户工作区已就绪: {admin_ws}")
+        try:
+            from user_config import ensure_user_hermes
+            admin_cfg = await ensure_user_hermes("admin", force_manager=True)
+            admin_base = ((admin_cfg.get("hermes") or {}).get("base") or "")
+            print(f"[startup] 默认 admin Hermes 已就绪: {admin_base}")
+        except Exception as e:
+            print(f"[startup] WARNING: 初始化默认 admin Hermes 失败: {e}")
     except Exception as e:
         print(f"[startup] WARNING: 创建默认用户工作区失败: {e}")
 
@@ -85,6 +93,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(channel.router)
 app.include_router(hermes.router)
 app.include_router(local.router)

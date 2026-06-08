@@ -1,7 +1,7 @@
-import { FileText, BookOpen, CheckSquare, LayoutTemplate, Search, Settings, Sparkles } from "lucide-react";
+import { FileText, BookOpen, CheckSquare, LayoutTemplate, Search, Settings, Sparkles, Shield } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type ActivityView = "docs" | "wiki" | "quests" | "templates" | "skills" | "search" | "settings";
+export type ActivityView = "docs" | "wiki" | "quests" | "templates" | "skills" | "search" | "admin" | "settings";
 
 const items: { id: ActivityView; icon: typeof FileText; label: string }[] = [
   { id: "docs", icon: FileText, label: "文档" },
@@ -16,12 +16,16 @@ interface Props {
   active: ActivityView;
   onChange: (v: ActivityView) => void;
   questBadge?: number;
+  showAdmin?: boolean;
 }
 
-export function ActivityBar({ active, onChange, questBadge = 0 }: Props) {
+export function ActivityBar({ active, onChange, questBadge = 0, showAdmin = false }: Props) {
+  const visibleItems = showAdmin
+    ? [...items, { id: "admin" as ActivityView, icon: Shield, label: "用户管理" }]
+    : items;
   return (
     <nav className="w-14 shrink-0 flex flex-col items-center py-2 gap-1 bg-[hsl(var(--surface))] border-r border-border">
-      {items.map((it) => {
+      {visibleItems.map((it) => {
         const Icon = it.icon;
         const isActive = active === it.id;
         return (

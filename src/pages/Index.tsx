@@ -12,6 +12,7 @@ import { QuestList } from "@/components/ide/QuestList";
 import { TemplateList } from "@/components/ide/TemplateList";
 import { SearchPanel } from "@/components/ide/SearchPanel";
 import { WechatPanel } from "@/components/ide/WechatPanel";
+import { AdminPanel } from "@/components/ide/AdminPanel";
 import { Editor } from "@/components/ide/Editor";
 import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 import { DiffView } from "@/components/ide/DiffView";
@@ -1231,6 +1232,16 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       case "quests": return <QuestList quests={quests} onNew={() => setQuestDrawer(true)} onOpen={(q) => q.status === "review" && toast("打开 Diff 审批 …")} />;
       case "templates": return <TemplateList onPick={insertTemplate} />;
       case "search": return <SearchPanel ws={currentWs} onOpenFile={(path) => { const doc = findDoc(tree, path); if (doc) openDoc(doc); }} />;
+      case "admin": return (
+        <div className="h-full flex flex-col">
+          <div className="flex items-center justify-between px-3 h-9 border-b border-border">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">管理</span>
+          </div>
+          <div className="p-3 text-xs text-muted-foreground leading-5">
+            管理用户、工作区和 Hermes 容器实例。
+          </div>
+        </div>
+      );
       default: return <WechatPanel currentUser={currentUser} onSyncConversations={async () => { await conv.syncHermesSessions(); await new Promise(r => setTimeout(r, 0)); conv.setActiveId("hermes-weixin-unbound"); }} />;
     }
   };
@@ -1334,7 +1345,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       />
 
       <div className="flex-1 flex overflow-hidden">
-        <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setLeftCollapsed(false); }} questBadge={runningQuests} />
+        <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setLeftCollapsed(false); }} questBadge={runningQuests} showAdmin={currentUser === "admin"} />
 
         <ResizablePanelGroup direction="horizontal" autoSaveId="quill-ide-layout" className="flex-1">
           <ResizablePanel
@@ -1361,7 +1372,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                 onSelect={(id) => { setActiveTabId(id); setViewMode("edit"); setDiffData(null); }}
                 onClose={closeTab}
               />
-              {embeddedSkill ? (
+              {activeView === "admin" && currentUser === "admin" ? (
+                <AdminPanel />
+              ) : embeddedSkill ? (
                 <SkillEditor
                   open={true}
                   skill={embeddedSkill}

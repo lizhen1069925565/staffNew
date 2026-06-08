@@ -72,15 +72,16 @@ def hermes_auth_headers(user_id: str | None = None, content_type: bool = False) 
     return headers
 
 
-async def ensure_user_hermes(user_id: str) -> dict[str, Any]:
+async def ensure_user_hermes(user_id: str, force_manager: bool = False) -> dict[str, Any]:
     """确保用户有 Hermes 配置。
 
     HERMES_AUTO_PROVISION=false 时只写入全局 HERMES_BASE 作为兼容配置。
-    HERMES_AUTO_PROVISION=true 且配置 HERMES_MANAGER_BASE 时调用 132 管理服务创建容器。
+    HERMES_AUTO_PROVISION=true 且配置 HERMES_MANAGER_BASE 时调用管理服务创建/恢复 Hermes 容器。
+    force_manager=true 时即使已有 hermes.base，也会调用管理服务确保容器真实存在。
     """
     cfg = load_user_config(user_id)
     hermes = cfg.get("hermes") or {}
-    if hermes.get("base"):
+    if hermes.get("base") and not force_manager:
         return cfg
 
     if HERMES_AUTO_PROVISION and HERMES_MANAGER_BASE:

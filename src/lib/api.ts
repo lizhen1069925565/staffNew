@@ -40,6 +40,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
+export interface AdminUserInfo {
+  user_id: string;
+  protected: boolean;
+  workspace_exists: boolean;
+  hermes_base: string;
+  container_name: string;
+  container_running: boolean;
+  port?: number | null;
+  image: string;
+  wechat_bound: boolean;
+}
+
+export async function adminListUsers(): Promise<{ ok: boolean; users: AdminUserInfo[] }> {
+  return request("/api/admin/users");
+}
+
+export async function adminRestartUserHermes(targetUser: string): Promise<{ ok: boolean; message: string; user_id: string; hermes: any; manager: any }> {
+  return request(`/api/admin/users/${encodeURIComponent(targetUser)}/hermes/restart`, { method: "POST" });
+}
+
 /* ─── Templates ─── */
 
 export interface Template {

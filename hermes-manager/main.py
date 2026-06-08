@@ -199,6 +199,17 @@ def health():
     return {"ok": True, "service": "hermes-manager"}
 
 
+@app.get("/api/hermes/instances", dependencies=[Depends(require_auth)])
+def list_instances():
+    registry = load_registry()
+    instances = []
+    for user_id, inst in sorted(registry.get("users", {}).items()):
+        uid = sanitize_user_id(user_id)
+        name = inst.get("container_name") or container_name(uid)
+        instances.append({**inst, "user_id": uid, "container_name": name, "running": container_running(name)})
+    return {"ok": True, "instances": instances}
+
+
 @app.post("/api/hermes/instances/ensure", dependencies=[Depends(require_auth)])
 async def ensure_instance(body: EnsureBody):
     user_id = sanitize_user_id(body.user_id)

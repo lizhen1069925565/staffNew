@@ -22,6 +22,20 @@
   -> 写入 /data3/v-staff-studio-data/users/{username}/user-config.json
 ```
 
+Admin 管理能力：
+
+```text
+项目启动
+  -> 自动创建 /data3/v-staff-studio-data/users/admin/default/skills
+  -> 调用 hermes-manager 确保 vstaff-hermes-admin 容器存在
+  -> admin 登录后可进入“用户管理”页面
+  -> 可查看用户 Hermes 容器运行状态
+  -> 可启动/重启用户 Hermes 容器；如果容器不存在，会重新创建
+  -> 可删除其他用户的工作区、user-config.json、Hermes 容器实例和微信/iLink残留状态
+```
+
+说明：管理页面删除的是用户对应的 Hermes 容器实例，例如 `vstaff-hermes-lixin`，不会删除共享 Docker 镜像，例如 `hermes-full-test7-mainpy:latest`。
+
 ---
 
 ## 二、准备目录
@@ -472,7 +486,88 @@ docker run --rm \
 
 ---
 
-## 十一、当前已验证配置摘要
+## 十一、Admin 用户管理
+
+项目启动后会自动确保 `admin` 用户和 `admin` 专属 Hermes 容器实例存在。
+
+### 访问方式
+
+使用用户名登录：
+
+```text
+admin
+```
+
+登录后左侧 ActivityBar 会出现“用户管理”入口。
+
+### 管理页面能力
+
+Admin 页面会展示：
+
+- 用户名
+- 用户工作区是否存在
+- Hermes base
+- Hermes 容器名
+- Hermes 容器运行状态
+- 宿主机端口
+- 镜像名
+- 微信绑定状态
+
+Admin 可在页面中对用户 Hermes 容器执行“启动/重启”：
+
+- 容器已停止：拉起原容器。
+- 容器不存在或 registry 缺失：调用 hermes-manager ensure 重新创建容器并写回用户配置。
+- 容器运行中：执行重启并等待健康检查通过。
+
+### 删除用户
+
+Admin 可以删除非 `admin` 用户。删除操作会清理：
+
+- `/data3/v-staff-studio-data/users/{username}` 用户工作区目录
+- 用户 `user-config.json`
+- 用户 Hermes 容器实例，例如 `vstaff-hermes-{username}`
+- hermes-manager 注册表中的端口记录
+- 微信/iLink 状态文件和内存状态
+
+删除操作不可恢复，前端会弹出确认框。
+
+### 后端接口
+
+列出用户：
+
+```bash
+curl -H 'X-User-ID: admin' http://127.0.0.1:18000/api/admin/users
+```
+
+重启/启动用户 Hermes 容器：
+
+```bash
+curl -X POST \
+  -H 'X-User-ID: admin' \
+  http://127.0.0.1:18000/api/admin/users/testuser/hermes/restart
+```
+
+删除用户：
+
+```bash
+curl -X DELETE \
+  -H 'X-User-ID: admin' \
+  http://127.0.0.1:18000/api/admin/users/testuser
+```
+
+### 注意
+
+删除用户不会删除共享 Docker 镜像，例如：
+
+```text
+hermes-full-test7-mainpy:latest
+```
+
+该镜像被多个用户容器复用。若确实要删除镜像，需确认没有任何用户容器引用后，人工执行 `docker rmi`。
+
+---
+
+## 十二、当前已验证配置摘要
 
 当前已验证成功的关键配置：
 
