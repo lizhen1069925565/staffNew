@@ -36,9 +36,9 @@ export function CommandPalette({ open, onOpenChange, docs, templates, onPickDoc,
           <CommandItem onSelect={() => { onAICommand("translate-en"); onOpenChange(false); }}>
             <Languages className="text-ai" /> 翻译当前文档为英文
           </CommandItem>
-          <CommandItem onSelect={() => { onAICommand("new-quest"); onOpenChange(false); }}>
+          {/* <CommandItem onSelect={() => { onAICommand("new-quest"); onOpenChange(false); }}>
             <ListChecks className="text-ai" /> 新建 Quest 任务
-          </CommandItem>
+          </CommandItem> */}
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading="跳转文档">

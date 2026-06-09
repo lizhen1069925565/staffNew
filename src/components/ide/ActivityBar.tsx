@@ -7,7 +7,7 @@ const items: { id: ActivityView; icon: typeof FileText; label: string }[] = [
   { id: "docs", icon: FileText, label: "文档" },
   { id: "wiki", icon: BookOpen, label: "知识库" },
   { id: "quests", icon: CheckSquare, label: "Quest" },
-  { id: "skills", icon: Sparkles, label: "技能" },
+  // { id: "skills", icon: Sparkles, label: "技能" },
   { id: "templates", icon: LayoutTemplate, label: "模板" },
   { id: "search", icon: Search, label: "搜索" },
 ];
