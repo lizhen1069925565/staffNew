@@ -382,57 +382,64 @@ async def upload_skill_zip(
         if not skill_md_paths:
             raise HTTPException(400, "压缩包中未找到 SKILL.md")
 
-        skill_md_path = skill_md_paths[0]
-        skill_text = skill_md_path.read_text(encoding="utf-8")
-        parsed = _parse_skill_md(skill_text)
+        # 多技能导入：遍历所有找到的 SKILL.md
+        imported_skills = []
+        for skill_md_path in skill_md_paths:
+            skill_text = skill_md_path.read_text(encoding="utf-8")
+            parsed = _parse_skill_md(skill_text)
 
-        skill_name = parsed.get("name", Path(file.filename).stem)
-        skill_id = _generate_id(skill_name)
+            skill_name = parsed.get("name", Path(file.filename).stem)
+            skill_id = _generate_id(skill_name)
 
-        # 以技能名建子目录，结构：skills/<skill_name>/SKILL.md + scripts/ + references/ + assets/
-        root = _skill_dir(ws)
-        skill_dir = root / skill_name
-        # 如已有同名目录则追加 id
-        if skill_dir.exists():
-            skill_dir = root / f"{skill_name}_{skill_id[-6:]}"
-        skill_dir.mkdir(parents=True, exist_ok=True)
+            # 以技能名建子目录，结构：skills/<skill_name>/SKILL.md + scripts/ + references/ + assets/
+            root = _skill_dir(ws)
+            skill_dir = root / skill_name
+            # 如已有同名目录则追加 id
+            if skill_dir.exists():
+                skill_dir = root / f"{skill_name}_{skill_id[-6:]}"
+            skill_dir.mkdir(parents=True, exist_ok=True)
 
-        # 保存 SKILL.md（注入 id 到 frontmatter）
-        save_text = skill_text
-        if save_text.startswith("---"):
-            end_idx = save_text.find("---", 3)
-            if end_idx > 0:
-                fm_block = save_text[3:end_idx]
-                rest = save_text[end_idx + 3:]
-                save_text = f"---\nid: {skill_id}\n{fm_block}---{rest}"
+            # 保存 SKILL.md（注入 id 到 frontmatter）
+            save_text = skill_text
+            if save_text.startswith("---"):
+                end_idx = save_text.find("---", 3)
+                if end_idx > 0:
+                    fm_block = save_text[3:end_idx]
+                    rest = save_text[end_idx + 3:]
+                    save_text = f"---\nid: {skill_id}\n{fm_block}---{rest}"
+                else:
+                    save_text = f"---\nid: {skill_id}\n---\n\n{save_text[3:]}"
             else:
-                save_text = f"---\nid: {skill_id}\n---\n\n{save_text[3:]}"
-        else:
-            save_text = f"---\nid: {skill_id}\n---\n\n{save_text}"
-        (skill_dir / "SKILL.md").write_text(save_text, encoding="utf-8")
+                save_text = f"---\nid: {skill_id}\n---\n\n{save_text}"
+            (skill_dir / "SKILL.md").write_text(save_text, encoding="utf-8")
 
-        meta: dict = {
-            "id": skill_id,
-            **parsed,
-            "enabled": True,
-            "source": {"kind": "upload", "format": suffix.lstrip(".")},
-            "scripts": [],
-            "references": [],
-            "assets": [],
-        }
+            meta: dict = {
+                "id": skill_id,
+                **parsed,
+                "enabled": True,
+                "source": {"kind": "upload", "format": suffix.lstrip(".")},
+                "scripts": [],
+                "references": [],
+                "assets": [],
+            }
 
-        # 复制 scripts / references / assets 子目录
-        src_dir = skill_md_path.parent
-        for key in ("scripts", "references", "assets"):
-            src = src_dir / key
-            if src.exists() and src.is_dir():
-                dst = skill_dir / key
-                if dst.exists():
-                    shutil.rmtree(dst)
-                shutil.copytree(src, dst)
-                meta[key] = [p.name for p in src.iterdir()]
+            # 复制 scripts / references / assets 子目录
+            src_dir = skill_md_path.parent
+            for key in ("scripts", "references", "assets"):
+                src = src_dir / key
+                if src.exists() and src.is_dir():
+                    dst = skill_dir / key
+                    if dst.exists():
+                        shutil.rmtree(dst)
+                    shutil.copytree(src, dst)
+                    meta[key] = [p.name for p in src.iterdir()]
 
-        return meta
+            imported_skills.append(meta)
+
+        # 单个技能返回 dict，多个返回列表
+        if len(imported_skills) == 1:
+            return imported_skills[0]
+        return {"imported": imported_skills, "count": len(imported_skills)}
 
     finally:
         tmp_path.unlink(missing_ok=True)

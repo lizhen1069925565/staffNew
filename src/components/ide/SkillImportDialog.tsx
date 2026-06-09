@@ -12,7 +12,7 @@ import {
 import { toast } from "sonner";
 import { type Skill, HUB_SKILLS, buildSkillFromHub, type HubSkillEntry } from "@/lib/agentConfig";
 import { skillFromPaste, skillFromGithub, parseSkillMd, skillToZipBlob } from "@/lib/skillIO";
-import { uploadSkillZip, fetchSkill } from "@/lib/api";
+import { uploadSkillZip, fetchSkill, type UploadSkillResult } from "@/lib/api";
 
 interface Props {
   open: boolean;
@@ -116,17 +116,33 @@ export function SkillImportDialog({ open, onOpenChange, onImport, workspace }: P
     for (const f of Array.from(files)) {
       try {
         // 上传到服务端解析和持久化
-        const raw = await uploadSkillZip(f, workspace);
-        // 补拉完整 skill 详情（含文件内容），确保 SkillEditor 可直接渲染
-        let skill: Skill;
-        try {
-          skill = await fetchSkill(raw.id) as unknown as Skill;
-        } catch {
-          // fetchSkill 不可用时回退到上传返回的数据
-          skill = raw as unknown as Skill;
+        const raw: UploadSkillResult = await uploadSkillZip(f, workspace);
+
+        // 判断是单技能还是多技能响应
+        if ("imported" in raw && Array.isArray(raw.imported)) {
+          // 多技能压缩包
+          for (const item of raw.imported) {
+            let skill: Skill;
+            try {
+              skill = await fetchSkill(item.id) as unknown as Skill;
+            } catch {
+              skill = item as unknown as Skill;
+            }
+            skills.push(skill);
+          }
+          toast.success(`已导入 ${raw.imported.length} 个技能`);
+        } else {
+          // 单技能
+          const single = raw as Skill;
+          let skill: Skill;
+          try {
+            skill = await fetchSkill(single.id) as unknown as Skill;
+          } catch {
+            skill = single;
+          }
+          skills.push(skill);
+          toast.success(`已导入：${skill.name}`);
         }
-        skills.push(skill);
-        toast.success(`已导入：${skill.name}`);
       } catch (e) {
         failed++;
         toast.error(`${f.name} 导入失败`, { description: (e as Error).message || "请检查压缩包是否包含 SKILL.md" });
@@ -155,11 +171,13 @@ export function SkillImportDialog({ open, onOpenChange, onImport, workspace }: P
       const blob = await skillToZipBlob(skill);
       const file = new File([blob], `${skill.name}.zip`, { type: "application/zip" });
       const raw = await uploadSkillZip(file, workspace);
+      // GitHub 导入始终是单技能
+      const single = ("imported" in raw ? raw.imported[0] : raw) as Skill;
       let fullSkill: Skill;
       try {
-        fullSkill = await fetchSkill(raw.id) as unknown as Skill;
+        fullSkill = await fetchSkill(single.id) as unknown as Skill;
       } catch {
-        fullSkill = raw as unknown as Skill;
+        fullSkill = single;
       }
       onImport([fullSkill], true); // skipSync=true，已由 uploadSkillZip 持久化
       toast.success(`已导入：${skill.name}`, {
