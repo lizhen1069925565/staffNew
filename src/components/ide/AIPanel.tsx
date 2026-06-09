@@ -1826,6 +1826,21 @@ const ChatBubble = memo(({
           ))}
         </div>
       )}
+      {/* 引用文件展示 */}
+      {msg.referencedDocs && msg.referencedDocs.length > 0 && (
+        <div className="max-w-[92%] mb-1 flex flex-wrap gap-1">
+          {msg.referencedDocs.map((docPath, i) => (
+            <span
+              key={`ref-doc-${i}`}
+              className="h-6 pl-1.5 pr-2 text-[10px] bg-emerald-500/10 text-emerald-600 rounded-md flex items-center gap-1"
+              title={docPath}
+            >
+              <FileText className="w-3 h-3" />
+              <span className="max-w-[120px] truncate">{docPath.split('/').pop() || docPath}</span>
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className={cn(
         "max-w-[92%] rounded-lg px-3 py-2 text-sm relative",
