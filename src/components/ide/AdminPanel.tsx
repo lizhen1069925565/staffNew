@@ -92,71 +92,92 @@ export function AdminPanel() {
       </div>
 
       <div className="flex-1 overflow-auto p-4">
-        <div className="rounded-lg border border-border bg-card overflow-hidden">
-          <Table>
-            <TableHeader>
+        <div className="rounded-lg border border-border bg-card overflow-hidden min-w-0">
+          <Table className="w-full">
+            <TableHeader className="hidden xl:table-header-group">
               <TableRow>
-                <TableHead>用户</TableHead>
-                <TableHead>Hermes</TableHead>
-                <TableHead>容器</TableHead>
-                <TableHead>端口</TableHead>
-                <TableHead>镜像</TableHead>
-                <TableHead>微信</TableHead>
-                <TableHead className="text-right">操作</TableHead>
+                <TableHead className="w-[150px]">用户</TableHead>
+                <TableHead className="min-w-[220px]">Hermes</TableHead>
+                <TableHead className="min-w-[180px]">容器</TableHead>
+                <TableHead className="w-[90px]">端口</TableHead>
+                <TableHead className="min-w-[150px]">镜像</TableHead>
+                <TableHead className="w-[90px]">微信</TableHead>
+                <TableHead className="w-[170px] text-right">操作</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className="block xl:table-row-group">
               {users.map((user) => (
-                <TableRow key={user.user_id}>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{user.user_id}</span>
-                      {user.protected && <Badge variant="secondary">受保护</Badge>}
-                      {!user.workspace_exists && <Badge variant="outline">无目录</Badge>}
-                    </div>
-                  </TableCell>
-                  <TableCell className="max-w-[260px] truncate text-xs text-muted-foreground">
-                    {user.hermes_base || "-"}
-                  </TableCell>
-                  <TableCell>
-                    <div className="space-y-1">
-                      <div className="text-xs text-muted-foreground">{user.container_name || "-"}</div>
-                      <Badge variant={user.container_running ? "default" : "outline"}>
+                <TableRow key={user.user_id} className="block p-3 xl:table-row xl:p-0">
+                  <TableCell className="block px-0 py-2 xl:table-cell xl:p-4 xl:w-[150px]">
+                    <div className="flex items-center justify-between gap-3 xl:block">
+                      <div className="min-w-0">
+                        <div className="xl:hidden text-[11px] font-medium text-muted-foreground mb-1">用户</div>
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="font-medium truncate">{user.user_id}</span>
+                          {user.protected && <Badge variant="secondary" className="shrink-0">受保护</Badge>}
+                          {!user.workspace_exists && <Badge variant="outline" className="shrink-0">无目录</Badge>}
+                        </div>
+                      </div>
+                      <Badge variant={user.container_running ? "default" : "outline"} className="shrink-0 xl:hidden">
                         {user.container_running ? "运行中" : "未运行"}
                       </Badge>
                     </div>
                   </TableCell>
-                  <TableCell>{user.port ?? "-"}</TableCell>
-                  <TableCell className="max-w-[180px] truncate text-xs text-muted-foreground">
-                    {user.image || "-"}
+                  <TableCell className="block px-0 py-2 xl:table-cell xl:p-4 xl:max-w-[280px]">
+                    <div className="xl:hidden text-[11px] font-medium text-muted-foreground mb-1">Hermes</div>
+                    <div className="truncate text-xs text-muted-foreground" title={user.hermes_base || ""}>
+                      {user.hermes_base || "-"}
+                    </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="block px-0 py-2 xl:table-cell xl:p-4 xl:min-w-[180px]">
+                    <div className="xl:hidden text-[11px] font-medium text-muted-foreground mb-1">容器</div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="truncate text-xs text-muted-foreground" title={user.container_name || ""}>{user.container_name || "-"}</div>
+                      <Badge variant={user.container_running ? "default" : "outline"} className="hidden xl:inline-flex">
+                        {user.container_running ? "运行中" : "未运行"}
+                      </Badge>
+                    </div>
+                  </TableCell>
+                  <TableCell className="block px-0 py-2 xl:table-cell xl:p-4 xl:w-[90px]">
+                    <div className="xl:hidden text-[11px] font-medium text-muted-foreground mb-1">端口</div>
+                    <span className="text-xs xl:text-sm">{user.port ?? "-"}</span>
+                  </TableCell>
+                  <TableCell className="block px-0 py-2 xl:table-cell xl:p-4 xl:max-w-[180px]">
+                    <div className="xl:hidden text-[11px] font-medium text-muted-foreground mb-1">镜像</div>
+                    <div className="truncate text-xs text-muted-foreground" title={user.image || ""}>
+                      {user.image || "-"}
+                    </div>
+                  </TableCell>
+                  <TableCell className="block px-0 py-2 xl:table-cell xl:p-4 xl:w-[90px]">
+                    <div className="xl:hidden text-[11px] font-medium text-muted-foreground mb-1">微信</div>
                     <Badge variant={user.wechat_bound ? "default" : "outline"}>
                       {user.wechat_bound ? "已绑定" : "未绑定"}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
+                  <TableCell className="block px-0 pt-3 pb-1 xl:table-cell xl:p-4 xl:w-[170px] xl:text-right">
+                    <div className="flex flex-wrap justify-end gap-2 xl:flex-nowrap">
                       <Button
                         size="sm"
                         variant="outline"
+                        className="h-8 flex-1 min-w-[86px] xl:flex-none"
                         disabled={restarting === user.user_id || deleting === user.user_id}
                         onClick={() => restartHermes(user)}
                       >
                         {user.container_running ? (
-                          <RotateCw className={`w-3.5 h-3.5 mr-1.5 ${restarting === user.user_id ? "animate-spin" : ""}`} />
+                          <RotateCw className={`w-3.5 h-3.5 mr-1.5 shrink-0 ${restarting === user.user_id ? "animate-spin" : ""}`} />
                         ) : (
-                          <Play className={`w-3.5 h-3.5 mr-1.5 ${restarting === user.user_id ? "animate-pulse" : ""}`} />
+                          <Play className={`w-3.5 h-3.5 mr-1.5 shrink-0 ${restarting === user.user_id ? "animate-pulse" : ""}`} />
                         )}
                         {restarting === user.user_id ? "处理中" : user.container_running ? "重启" : "启动"}
                       </Button>
                       <Button
                         size="sm"
                         variant="destructive"
+                        className="h-8 flex-1 min-w-[86px] xl:flex-none"
                         disabled={user.protected || deleting === user.user_id || restarting === user.user_id}
                         onClick={() => setTarget(user)}
                       >
-                        <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                        <Trash2 className="w-3.5 h-3.5 mr-1.5 shrink-0" />
                         删除
                       </Button>
                     </div>
@@ -164,8 +185,8 @@ export function AdminPanel() {
                 </TableRow>
               ))}
               {!loading && users.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center text-muted-foreground py-10">
+                <TableRow className="block xl:table-row">
+                  <TableCell colSpan={7} className="block text-center text-muted-foreground py-10 xl:table-cell">
                     暂无用户
                   </TableCell>
                 </TableRow>
