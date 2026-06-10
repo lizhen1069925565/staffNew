@@ -10,12 +10,14 @@ export interface MCPServer {
   url: string;
   transport: "http" | "sse" | "stdio";
   token?: string;
-  /** stdio 传输专用：启动命令，如 npx / uvx / python */
+  /** stdio 传输专用:启动命令,如 npx / uvx / python */
   command?: string;
-  /** stdio 传输专用：命令参数 */
+  /** stdio 传输专用:命令参数 */
   args?: string[];
-  /** stdio 传输专用：环境变量 */
+  /** stdio 传输专用:环境变量 */
   env?: Record<string, string>;
+  /** HTTP 传输专用:自定义请求头 */
+  headers?: Record<string, string>;
   enabled: boolean;
   description?: string;
 }

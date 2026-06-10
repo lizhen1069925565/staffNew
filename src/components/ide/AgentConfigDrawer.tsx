@@ -985,24 +985,35 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
   const [loading, setLoading] = useState(false);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [hermesSynced, setHermesSynced] = useState(false);
+  // 保存每个 MCP 的 headers / env 原始文本，避免输入时被实时解析清空
+  const [rawHeadersTexts, setRawHeadersTexts] = useState<Record<string, string>>({});
+  const [rawEnvTexts, setRawEnvTexts] = useState<Record<string, string>>({});
 
   // 从 Hermes API 拉取已注册的 MCP 服务器列表
   const refreshFromHermes = async () => {
     setLoading(true);
     try {
       const data = await fetchMcpServers();
-      const servers: MCPServer[] = (data.servers || []).map((s) => ({
-        id: s.name, // 以 name 作为 id（Hermes 管理唯一 name）
-        name: s.name,
-        url: s.config?.url || "",
-        transport: (s.transport as MCPServer["transport"]) || "http",
-        token: s.config?.headers?.Authorization || "",
-        command: s.config?.command || "",
-        args: s.config?.args || [],
-        env: s.config?.env || {},
-        enabled: s.enabled,
-        description: s.tools_summary || "",
-      }));
+      const servers: MCPServer[] = (data.servers || []).map((s) => {
+        const cfgHeaders = s.config?.headers || {};
+        const extraHeaders: Record<string, string> = {};
+        for (const [k, v] of Object.entries(cfgHeaders)) {
+          if (k !== "Authorization" && typeof v === "string") extraHeaders[k] = v;
+        }
+        return {
+          id: s.name,
+          name: s.name,
+          url: s.config?.url || "",
+          transport: (s.transport as MCPServer["transport"]) || "http",
+          token: typeof cfgHeaders?.Authorization === "string" ? cfgHeaders.Authorization : "",
+          command: s.config?.command || "",
+          args: s.config?.args || [],
+          env: s.config?.env || {},
+          headers: Object.keys(extraHeaders).length > 0 ? extraHeaders : undefined,
+          enabled: s.enabled,
+          description: s.tools_summary || "",
+        };
+      });
       onChange({ ...bundle, mcps: servers });
     } catch (err) {
       // Hermes 不可用，清空列表（不保留缓存）
@@ -1031,7 +1042,13 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
         if (m.env && Object.keys(m.env).length > 0) body.env = m.env;
       } else {
         if (m.url) body.url = m.url;
-        if (m.token) body.headers = { Authorization: m.token };
+        // 合并 token 和自定义 headers
+        const headers: Record<string, string> = {};
+        if (m.token) headers.Authorization = m.token;
+        if (m.headers && Object.keys(m.headers).length > 0) {
+          Object.assign(headers, m.headers);
+        }
+        if (Object.keys(headers).length > 0) body.headers = headers;
       }
       const data = await saveMcpServer(body as any);
       // 同步完成后刷新列表
@@ -1125,7 +1142,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
           <Card key={m.id}>
             <div className="flex items-center gap-2 mb-2">
               <Input value={m.name} onChange={(e) => update(m.id, { name: e.target.value })} className="h-7 text-xs flex-1" placeholder="名称" />
-              <Switch checked={m.enabled} onCheckedChange={async (v) => { update(m.id, { enabled: v }); try { const body: Record<string, unknown> = { name: m.name, enabled: v }; if (m.transport === "stdio") { if (m.command) body.command = m.command; if (m.args?.length) body.args = m.args; if (m.env && Object.keys(m.env).length > 0) body.env = m.env; } else { if (m.url) body.url = m.url; if (m.token) body.headers = { Authorization: m.token }; } await saveMcpServer(body as any); } catch { /* 静默 */ } }} />
+              <Switch checked={m.enabled} onCheckedChange={async (v) => { update(m.id, { enabled: v }); try { const body: Record<string, unknown> = { name: m.name, enabled: v }; if (m.transport === "stdio") { if (m.command) body.command = m.command; if (m.args?.length) body.args = m.args; if (m.env && Object.keys(m.env).length > 0) body.env = m.env; } else { if (m.url) body.url = m.url; const headers: Record<string, string> = {}; if (m.token) headers.Authorization = m.token; if (m.headers && Object.keys(m.headers).length > 0) Object.assign(headers, m.headers); if (Object.keys(headers).length > 0) body.headers = headers; } await saveMcpServer(body as any); } catch { /* 静默 */ } }} />
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => testConnection(m)} disabled={testingId === m.id} title="测试连接">
                 {testingId === m.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Server className="w-3.5 h-3.5" />}
               </Button>
@@ -1163,9 +1180,17 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
                   <Label className="text-[10px] text-muted-foreground mb-1 block">环境变量（每行一个 KEY=VALUE）</Label>
                   <Textarea
                     rows={3}
-                    value={m.env ? Object.entries(m.env).map(([k, v]) => `${k}=${v}`).join("\n") : ""}
+                    value={
+                      rawEnvTexts[m.id] !== undefined
+                        ? rawEnvTexts[m.id]
+                        : m.env
+                          ? Object.entries(m.env).map(([k, v]) => `${k}=${v}`).join("\n")
+                          : ""
+                    }
                     onChange={(e) => {
-                      const lines = e.target.value.split("\n").filter(Boolean);
+                      const raw = e.target.value;
+                      setRawEnvTexts((prev) => ({ ...prev, [m.id]: raw }));
+                      const lines = raw.split("\n").filter(Boolean);
                       const env: Record<string, string> = {};
                       lines.forEach((line) => {
                         const eq = line.indexOf("=");
@@ -1179,7 +1204,35 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
                 </div>
               </>
             ) : (
-              <Input value={m.token ?? ""} onChange={(e) => update(m.id, { token: e.target.value })} className="h-7 text-xs font-mono" placeholder="Token / API Key（可选）" type="password" />
+              <>
+                <Input value={m.token ?? ""} onChange={(e) => update(m.id, { token: e.target.value })} className="h-7 text-xs font-mono mb-2" placeholder="Token / API Key(Authorization 头)" type="password" />
+                <div>
+                  <Label className="text-[10px] text-muted-foreground mb-1 block">自定义 Headers(每行一个 KEY=VALUE)</Label>
+                  <Textarea
+                    rows={3}
+                    value={
+                      rawHeadersTexts[m.id] !== undefined
+                        ? rawHeadersTexts[m.id]
+                        : m.headers
+                          ? Object.entries(m.headers).map(([k, v]) => `${k}=${v}`).join("\n")
+                          : ""
+                    }
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      setRawHeadersTexts((prev) => ({ ...prev, [m.id]: raw }));
+                      const lines = raw.split("\n").filter(Boolean);
+                      const headers: Record<string, string> = {};
+                      lines.forEach((line) => {
+                        const eq = line.indexOf("=");
+                        if (eq > 0) headers[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
+                      });
+                      update(m.id, { headers: Object.keys(headers).length > 0 ? headers : undefined });
+                    }}
+                    className="text-xs resize-none font-mono"
+                    placeholder="X-Custom-Header=value\nX-Another=another-value"
+                  />
+                </div>
+              </>
             )}
             {result && (
               <div className={cn("mt-2 text-[11px] px-2 py-1.5 rounded", result.ok ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive")}>
