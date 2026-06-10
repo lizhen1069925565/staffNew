@@ -21,6 +21,8 @@ interface Props {
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
   onDeleteMultiple?: (ids: string[]) => void;
+  /** 微信连接状态（来自 Hermes health 转发） */
+  wechatConnected?: boolean;
 }
 
 function fmtTime(ts: number) {
@@ -47,7 +49,7 @@ function PlatformIcon({ platform }: { platform?: string }) {
   return <MessageCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-primary" />;
 }
 
-export function ConversationList({ conversations, activeId, onSelect, onNew, onRename, onDelete, onDeleteMultiple }: Props) {
+export function ConversationList({ conversations, activeId, onSelect, onNew, onRename, onDelete, onDeleteMultiple, wechatConnected }: Props) {
   const [q, setQ] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -219,14 +221,24 @@ export function ConversationList({ conversations, activeId, onSelect, onNew, onR
                       <div className="flex items-center justify-between gap-1">
                         <div className="text-xs font-medium truncate flex items-center gap-1">
                           {c.title}
-                          {isWechat && c.hermesSessionId !== "weixin-unbound" && (
+                          {isWechat && wechatConnected && c.hermesSessionId !== "weixin-unbound" && (
                             <span className="text-[8px] px-1 py-0.5 rounded border border-green-300 text-green-600 flex items-center gap-0.5">
                               <Wifi className="w-2 h-2" /> 同步
                             </span>
                           )}
-                          {isWechat && c.hermesSessionId === "weixin-unbound" && (
+                          {isWechat && !wechatConnected && c.hermesSessionId !== "weixin-unbound" && (
+                            <span className="text-[8px] px-1 py-0.5 rounded border border-orange-300 text-orange-600 flex items-center gap-0.5">
+                              <Wifi className="w-2 h-2" /> 未连接
+                            </span>
+                          )}
+                          {isWechat && c.hermesSessionId === "weixin-unbound" && !wechatConnected && (
                             <span className="text-[8px] px-1 py-0.5 rounded border border-orange-300 text-orange-600 flex items-center gap-0.5">
                               <Smartphone className="w-2 h-2" /> 未绑定
+                            </span>
+                          )}
+                          {isWechat && c.hermesSessionId === "weixin-unbound" && wechatConnected && (
+                            <span className="text-[8px] px-1 py-0.5 rounded border border-green-300 text-green-600 flex items-center gap-0.5">
+                              <Wifi className="w-2 h-2" /> 已绑定
                             </span>
                           )}
                         </div>

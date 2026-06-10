@@ -25,7 +25,8 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
-import { setupWeixin } from "@/lib/api";
+import { wechatLoginStart, wechatLoginStatus, wechatLoginCancel, wechatLoginSSEUrl } from "@/lib/api";
+// setupWeixin removed - using new wechat login API
 
 const TYPE_ICONS: Record<ChannelType, typeof Mail> = {
   email: Mail,
@@ -324,34 +325,19 @@ function WeChatFields({ draft, patch, onScan }: { draft: Channel; patch: (p: Par
   const w = draft.wechat!;
   const set = (p: Partial<typeof w>) => patch({ wechat: { ...w, ...p } });
   const meta = WECHAT_VARIANT_META[w.variant];
-  const [hermesSetupLoading, setHermesSetupLoading] = useState(false);
 
-  const handleHermesSetup = async () => {
-    setHermesSetupLoading(true);
-    try {
-      const result = await setupWeixin();
-      toast.success(result.message);
-      if (result.accounts) {
-        patch({ status: "connected", wechat: { ...w, nickname: result.accounts[0]?.bot_id } });
-      }
-    } catch (err: any) {
-      toast.error("Hermes 微信设置失败", { description: err.message });
-    } finally {
-      setHermesSetupLoading(false);
-    }
-  };
 
   return (
     <div className="space-y-3 pt-1">
-      {/* ★ Hermes 微信扫码设置 */}
+      {/* ★ 微信扫码登录 */}
       <div className="flex items-center gap-2 p-3 rounded-md border border-border bg-background">
         <div className="flex-1">
-          <div className="text-xs font-medium">Hermes 微信设置</div>
-          <div className="text-[11px] text-subtle mt-0.5">通过 Hermes gateway setup 触发微信扫码</div>
+          <div className="text-xs font-medium">微信扫码登录</div>
+          <div className="text-[11px] text-subtle mt-0.5">扫描二维码绑定微信账号</div>
         </div>
-        <Button size="sm" variant="outline" onClick={handleHermesSetup} disabled={hermesSetupLoading} className="gap-1 h-8">
-          {hermesSetupLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          触发扫码
+        <Button size="sm" variant="outline" onClick={onScan} className="gap-1 h-8">
+          <QrCode className="w-3.5 h-3.5" />
+          扫码绑定
         </Button>
       </div>
       <Field label="微信形态">
@@ -444,125 +430,80 @@ function WebhookFields({ draft, patch }: { draft: Channel; patch: (p: Partial<Ch
   );
 }
 
-/* -------- 微信扫码 Dialog（优先 Hermes iLink Bot，不可用时回退 mock）-------- */
+/* -------- 微信扫码 Dialog（调用 wechatLogin 新接口）-------- */
 function WeChatScanDialog({
   open, onOpenChange, channel, onConnected,
 }: {
   open: boolean; onOpenChange: (v: boolean) => void; channel: Channel;
   onConnected: (info: { nickname: string; token: string }) => void;
 }) {
-  type QrStatus = "loading" | "waiting" | "scaned" | "confirmed" | "scaned_but_redirect" | "expired" | "error";
+  type QrStatus = "loading" | "waiting" | "scaned" | "confirmed" | "expired" | "error";
   const [status, setStatus] = useState<QrStatus>("loading");
   const [seconds, setSeconds] = useState(180);
-  const [qrcodeToken, setQrcodeToken] = useState<string>("");
-  const [qrScanUrl, setQrScanUrl] = useState<string>("");
+  const [qrImg, setQrImg] = useState<string>("");
+  const [sessionId, setSessionId] = useState<string>("");
   const [accountId, setAccountId] = useState<string>("");
-  const [useMock, setUseMock] = useState(false);
   const tickRef = useRef<number | null>(null);
-  const pollRef = useRef<number | null>(null);
-
-  const variant = channel.wechat?.variant ?? "personal-qr";
-  const bridgeUrl = channel.wechat?.bridgeUrl;
-  const botType = variant === "open-web" ? "open" : "ilink";
-  const API = "";
+  const sseRef = useRef<EventSource | null>(null);
 
   const clearTimers = () => {
     if (tickRef.current) window.clearInterval(tickRef.current);
-    if (pollRef.current) window.clearInterval(pollRef.current);
+    if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
   };
 
-  // 真实 API：获取二维码
-  const fetchQrReal = async (): Promise<string | null> => {
+  const startLogin = async () => {
     setStatus("loading");
+    setQrImg("");
+    setSessionId("");
+    setAccountId("");
     try {
-      const res = await fetch(`${API}/api/wechat/qrcode?bot_type=${botType}`);
-      if (!res.ok) throw new Error("API error");
-      const data = await res.json();
-      const token = data.qrcode ?? "";
-      const scanUrl = data.qrcode_img_content ?? "";
-      if (!token || !scanUrl) throw new Error("empty response");
-      setQrcodeToken(token);
-      setQrScanUrl(scanUrl);
+      const data = await wechatLoginStart();
+      setSessionId(data.session_id);
+      setQrImg(data.qrcode_base64 ? `data:image/png;base64,${data.qrcode_base64}` : data.qrcode_url);
+      setSeconds(data.expires_in || 180);
       setStatus("waiting");
-      setSeconds(180);
-      return token;
-    } catch { setUseMock(true); return null; }
-  };
-
-  // 真实 API：轮询状态
-  const startPollReal = (token: string) => {
-    pollRef.current = window.setInterval(async () => {
-      try {
-        const res = await fetch(`${API}/api/wechat/qrcode-status?qrcode=${encodeURIComponent(token)}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        const s = data.status ?? "";
-        if (s === "scaned" || s === "scaned_but_redirect") setStatus("scaned");
-        else if (s === "confirmed") {
-          const ilinkBotId = data.ilink_bot_id ?? `bot_${Math.random().toString(36).slice(2, 10)}`;
-          const botToken = data.bot_token ?? `tok_${Date.now().toString(36)}`;
-          setAccountId(ilinkBotId);
-          setStatus("confirmed");
-          onConnected({ nickname: "微信用户", token: botToken });
-          clearTimers();
-        }
-      } catch { /* 静默 */ }
-    }, 2000);
-  };
-
-  // mock 回退
-  const fetchQrMock = () => {
-    const token = `qr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-    let scanUrl = "";
-    if (variant === "open-web") {
-      scanUrl = `https://open.weixin.qq.com/connect/qrconnect?appid=${channel.wechat?.appId ?? "DEMO_APPID"}&redirect_uri=${encodeURIComponent("https://V-Staffl.app/wx/cb")}&response_type=code&scope=snsapi_login&state=${token}`;
-    } else {
-      const base = (bridgeUrl ?? "https://bridge.openclaw.ai").replace(/\/$/, "");
-      scanUrl = `${base}/ilink/bot/get_bot_qrcode?bot_type=${botType}&qrcode=${token}`;
+      // 启动 SSE 监听状态
+      if (sseRef.current) sseRef.current.close();
+      const es = new EventSource(wechatLoginSSEUrl(data.session_id));
+      sseRef.current = es;
+      const handleSSE = (ev: MessageEvent) => {
+        try {
+          const payload = JSON.parse(ev.data);
+          const st = payload.status === "pending" ? "waiting" : payload.status;
+          if (st === "scaned") setStatus("scaned");
+          else if (st === "confirmed") {
+            setStatus("confirmed");
+            setAccountId(payload.account_id ?? "");
+            onConnected({ nickname: payload.nickname ?? "微信用户", token: payload.account_id ?? "" });
+            window.dispatchEvent(new Event("wechat-bound"));
+            clearTimers();
+          } else if (st === "expired") {
+            setStatus("expired");
+            clearTimers();
+          }
+        } catch { /* ignore */ }
+      };
+      // 监听命名事件 "status" 和默认 message 事件（兼容两种格式）
+      es.addEventListener("status", handleSSE);
+      es.onmessage = handleSSE;
+      es.onerror = () => {
+        es.close();
+        sseRef.current = null;
+      };
+    } catch (err) {
+      setStatus("error");
+      toast.error("获取二维码失败");
     }
-    setQrcodeToken(token);
-    setQrScanUrl(scanUrl);
-    setStatus("waiting");
-    setSeconds(180);
-  };
-
-  const startPollMock = () => {
-    const startedAt = Date.now();
-    pollRef.current = window.setInterval(() => {
-      const elapsed = Date.now() - startedAt;
-      if (elapsed > 6000 && elapsed < 9000) setStatus((s) => (s === "waiting" ? "scaned" : s));
-      else if (elapsed >= 9000) {
-        const ilinkBotId = `bot_${Math.random().toString(36).slice(2, 10)}`;
-        const botToken = `tok_${Date.now().toString(36)}`;
-        setAccountId(ilinkBotId);
-        setStatus("confirmed");
-        const nickname = variant === "personal-qr" ? "我的微信" : variant === "open-web" ? "开放平台用户" : "已扫码用户";
-        onConnected({ nickname, token: botToken });
-        clearTimers();
-      }
-    }, 1000);
-  };
-
-  const reset = async () => {
-    clearTimers();
-    setStatus("loading");
-    setQrcodeToken("");
-    setQrScanUrl("");
-    if (!useMock) {
-      const token = await fetchQrReal();
-      if (token) { startPollReal(token); return; }
-      // fetchQrReal 失败已设 useMock=true
-    }
-    // mock 模式
-    fetchQrMock();
-    startPollMock();
   };
 
   useEffect(() => {
     if (!open) return;
-    reset();
+    startLogin();
     tickRef.current = window.setInterval(() => setSeconds((s) => (s > 0 ? s - 1 : 0)), 1000);
-    return clearTimers;
+    return () => {
+      clearTimers();
+      if (sessionId) wechatLoginCancel(sessionId).catch(() => {});
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -576,18 +517,19 @@ function WeChatScanDialog({
         <DialogHeader>
           <DialogTitle className="text-sm flex items-center gap-2"><QrCode className="w-4 h-4" />微信扫码登录</DialogTitle>
           <DialogDescription className="text-xs">
-            {variant === "personal-qr"
-              ? <>用微信「扫一扫」扫描下方二维码（桥接：<code className="text-[10px]">{bridgeUrl}</code>）</>
-              : "用微信「扫一扫」扫描下方二维码（开放平台 OAuth2）"}
+            用微信「扫一扫」扫描下方二维码
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col items-center gap-3 py-4">
           <div className="relative">
             <div className="w-44 h-44 bg-white rounded-md border border-border p-2 grid place-items-center">
-              {qrScanUrl && (
+              {qrImg && (
+                qrImg.startsWith("data:") ? (
+                  <img src={qrImg} alt="微信扫码" className="w-40 h-40 object-contain" />
+                ) : (
                 <QRCodeSVG
-                  value={qrScanUrl}
+                  value={qrImg}
                   size={160}
                   level="M"
                   includeMargin={false}
@@ -602,6 +544,7 @@ function WeChatScanDialog({
                     excavate: true,
                   }}
                 />
+                )
               )}
             </div>
             {status === "loading" && (
@@ -625,31 +568,28 @@ function WeChatScanDialog({
                 二维码已过期
               </div>
             )}
+            {status === "error" && (
+              <div className="absolute inset-0 grid place-items-center bg-destructive/80 rounded-md text-white text-xs">
+                <AlertCircle className="w-6 h-6" />
+                获取失败
+              </div>
+            )}
           </div>
 
           <div className="text-[11px] text-subtle text-center space-y-1">
             {status === "waiting" && <div>请打开微信 → 扫一扫 · 剩余 {seconds}s</div>}
             {status === "loading" && <div>正在请求二维码…</div>}
             {status === "confirmed" && accountId && (
-              <div className="text-success">微信连接成功，account_id={accountId}</div>
-            )}
-            {qrcodeToken && status !== "loading" && (
-              <div className="font-mono text-[10px] text-subtle/70 truncate max-w-[260px]">qrcode: {qrcodeToken}</div>
+              <div className="text-success">微信连接成功</div>
             )}
           </div>
 
-          {status === "expired" && (
-            <Button size="sm" variant="outline" onClick={reset} className="gap-1"><RefreshCw className="w-3.5 h-3.5" />重新生成</Button>
+          {(status === "expired" || status === "error") && (
+            <Button size="sm" variant="outline" onClick={startLogin} className="gap-1"><RefreshCw className="w-3.5 h-3.5" />重新生成</Button>
           )}
           {status === "confirmed" && (
             <Button size="sm" onClick={() => onOpenChange(false)}>完成</Button>
           )}
-        </div>
-
-        <div className="text-[10px] text-subtle border-t border-border pt-2">
-          {useMock
-            ? "当前为模拟模式（Hermes iLink Bot 未连接），扫码后会自动模拟确认。"
-            : <>流程对齐 hermes-agent <code>gateway/platforms/weixin.py</code>：<code>get_bot_qrcode</code> → 长轮询 <code>get_qrcode_status</code> → 持久化 <code>ilink_bot_id</code> + <code>bot_token</code></>}
         </div>
       </DialogContent>
     </Dialog>

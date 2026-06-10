@@ -1091,21 +1091,6 @@ export async function me(): Promise<{ username: string }> {
   return request("/api/auth/me");
 }
 
-export async function setupWeixin(): Promise<{ ok: boolean; message: string; qr_url?: string; accounts?: { bot_id: string; user_id: string }[]; has_existing?: boolean }> {
-  // 已废弃，将实际调用 wechatLoginStart
-  const data = await wechatLoginStart();
-  return { ok: true, message: "ok", has_existing: false };
-}
-
-export async function cleanupWeixin(): Promise<{ ok: boolean; message: string; user_id: string }> {
-  // 已废弃，将实际调用 wechatDeleteAccount
-  const accounts = await wechatListAccounts();
-  if (accounts.accounts.length > 0) {
-    await wechatDeleteAccount(accounts.accounts[0].account_id);
-  }
-  return { ok: true, message: "已清理", user_id: "" };
-}
-
 /** @deprecated 使用 wechatLoginStart 替代 */
 export async function fetchWechatQrcode(): Promise<{ qrcode?: string; qrcode_img_content?: string; error?: string }> {
   const data = await wechatLoginStart();
@@ -1121,6 +1106,21 @@ export async function fetchQrcodeStatus(qrcode: string): Promise<{ status?: stri
 // ══════════════════════════════════════════════
 //  微信扫码登录 API（新统一接口）
 // ══════════════════════════════════════════════
+
+/** 微信连接健康检查（转发 Hermes GET /api/wechat/health） */
+export async function wechatHealth(): Promise<{
+  ok: boolean;
+  connected: boolean;
+  account_id: string;
+  base_url: string;
+  error?: string;
+}> {
+  try {
+    return request("/api/wechat/health");
+  } catch {
+    return { ok: false, connected: false, account_id: "", base_url: "", error: "请求失败" };
+  }
+}
 
 /** 发起微信扫码登录 */
 export async function wechatLoginStart(): Promise<{
@@ -1161,19 +1161,23 @@ export async function wechatLoginCancel(sessionId: string): Promise<{ ok: boolea
   return res.json();
 }
 
-/** 列出已保存的微信账号 */
-export async function wechatListAccounts(): Promise<{
-  accounts: Array<{ account_id: string; nickname?: string; created_at?: string }>
-}> {
-  const res = await fetch("/api/wechat/accounts", withUserHeaders());
-  if (!res.ok) throw new Error("获取账号列表失败");
+/** 删除指定微信账号（彻底退出，需重新扫码登录） */
+export async function wechatDeleteAccount(accountId: string): Promise<{ ok: boolean }> {
+  const res = await fetch(`/api/wechat/accounts/${encodeURIComponent(accountId)}`, withUserHeaders({ method: "DELETE" }));
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body as any).error || (body as any).detail || `删除失败 (${res.status})`);
+  }
   return res.json();
 }
 
-/** 删除指定微信账号 */
-export async function wechatDeleteAccount(accountId: string): Promise<{ ok: boolean }> {
-  const res = await fetch(`/api/wechat/accounts/${encodeURIComponent(accountId)}`, withUserHeaders({ method: "DELETE" }));
-  if (!res.ok) throw new Error("删除账号失败");
+/** 断开微信连接（保留凭证，重启 Gateway 或重新扫码可直接重连） */
+export async function wechatLogoutAccount(accountId: string): Promise<{ ok: boolean; message: string }> {
+  const res = await fetch(`/api/wechat/accounts/${encodeURIComponent(accountId)}/logout`, withUserHeaders({ method: "POST" }));
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body as any).error || (body as any).detail || `断开失败 (${res.status})`);
+  }
   return res.json();
 }
 

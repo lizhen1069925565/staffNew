@@ -18,6 +18,7 @@ from routers import skills
 from routers import templates
 from routers import uploads
 from routers import wechat
+from routers import wechat_login
 from routers import workspaces
 from routers import model_config
 import hermes_manager
@@ -105,6 +106,7 @@ app.include_router(skills.router)
 app.include_router(templates.router)
 app.include_router(uploads.router)
 app.include_router(wechat.router)
+app.include_router(wechat_login.router)
 app.include_router(workspaces.router)
 app.include_router(deep_research.router)
 app.include_router(model_config.router)

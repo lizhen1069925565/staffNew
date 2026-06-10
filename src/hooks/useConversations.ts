@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { ChatMessage, Conversation } from "@/data/mock";
-import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, type HermesSession, type HermesSessionMessage, getCurrentUser } from "@/lib/api";
+import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, wechatHealth, type HermesSession, type HermesSessionMessage, getCurrentUser } from "@/lib/api";
 
 /** 判断 Hermes session 是否属于当前用户
  * 微信会话（platform=wechat）不过滤，所有用户共享同一个微信 bot */
@@ -44,7 +44,7 @@ function hermesSessionToConversation(s: HermesSession): Conversation {
   const isUnbound = s.id === "weixin-unbound";
   return {
     id: isWechat ? (isUnbound ? "hermes-weixin-unbound" : "hermes-weixin-persist") : `hermes-${s.id}`,
-    title: isWechat ? (isUnbound ? "微信会话（未绑定）" : "微信会话") : (s.title ?? s.id),
+    title: s.title ?? (isWechat ? (isUnbound ? "微信会话（未绑定）" : "微信会话") : (s.id ?? "")),
     messages: [], // 消息懒加载
     createdAt: createdTs,
     updatedAt: typeof s.last_active === "number" && s.last_active > 0 ? s.last_active * 1000 : ts,
@@ -209,7 +209,14 @@ export function useConversations() {
       // 过滤掉 V-Staffl 通过 API 发起的会话（Hermes 自动创建 api- 开头的 session），避免重复
       // ★ 同时只保留当前用户的会话（按 user-{username}- 前缀过滤）
       // ★ 当 Python 后端判定微信未连接时，也过滤掉 Hermes gateway 残留的 wechat 会话
-      const isWeixinConnected = wechatData.weixin_connected;
+      // ★ 同时以 Hermes health 作为辅助信号，避免本地 iLink 状态滞后
+      let isWeixinConnected = wechatData.weixin_connected;
+      if (!isWeixinConnected) {
+        try {
+          const h = await wechatHealth();
+          if (h.connected) isWeixinConnected = true;
+        } catch { /* fallback 失败保持原值 */ }
+      }
       const filtered = allSessions.filter((s: HermesSession) => {
         const title = (s.title ?? "").toLowerCase();
         const id = (s.id ?? "").toLowerCase();
@@ -219,15 +226,16 @@ export function useConversations() {
         return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-") && _isCurrentUserSession(s);
       });
 
-      // ★ 如果没有微信会话，添加一个未绑定的占位项，方便用户点击后扫码
+      // ★ 如果没有微信会话，添加占位项
+      //    已绑定时显示正常会话；未绑定时显示扫码入口
       const hasWechat = filtered.some((s) => s.platform === "wechat");
       if (!hasWechat && getCurrentUser()) {
         filtered.push({
           id: "weixin-unbound",
           source: "weixin",
           platform: "wechat",
-          title: "微信会话（未绑定）",
-          preview: "点击扫码绑定微信",
+          title: isWeixinConnected ? "微信会话" : "微信会话（未绑定）",
+          preview: isWeixinConnected ? "微信已连接，消息双向同步" : "点击扫码绑定微信",
           message_count: 0,
           updated_at: new Date().toISOString(),
           last_active: Date.now() / 1000,

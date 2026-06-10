@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Smartphone, RefreshCw, Wifi, WifiOff, X, Trash2, AlertTriangle, Shield, Users, Loader2, LogOut,
 } from "lucide-react";
+import { useWechatHealth } from "@/hooks/useWechatHealth";
 import { cn } from "@/lib/utils";
 import {
   fetchWechatSessions,
-  cleanupWeixin,
-  setupWeixin,
+  wechatLogoutAccount,
+  wechatDeleteAccount,
   adminListWeixinBindings,
   adminCleanupWeixinUser,
   adminCleanupAllWeixin,
@@ -27,17 +28,19 @@ import {
 import { Button } from "@/components/ui/button";
 
 /* ─── 微信连接状态面板（普通用户） ─── */
-function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => void; onSyncConversations?: () => Promise<void> }) {
+function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = false }: { onClose?: () => void; onSyncConversations?: () => Promise<void>; hermesConnected?: boolean }) {
   const [weixinConnected, setWeixinConnected] = useState(false);
   const [ilinkRunning, setIlinkRunning] = useState(false);
   const [wechatSession, setWechatSession] = useState<HermesSession | null>(null);
   const [loading, setLoading] = useState(false);
+  // ★ health 状态（共享轮询，不自行调用 wechatHealth）
+  const { wechatHealthState: health, stopPolling } = useWechatHealth();
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const data = await fetchWechatSessions();
-      setWeixinConnected(data.weixin_connected || data.ilink_poll_running);
+      setWeixinConnected(data.weixin_connected || data.ilink_poll_running || health.connected);
       setIlinkRunning(data.ilink_poll_running);
       if (data.sessions.length > 0) {
         setWechatSession(data.sessions[0]);
@@ -47,19 +50,44 @@ function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => v
       setIlinkRunning(false);
     }
     setLoading(false);
-  }, []);
+  }, [health.connected]);
 
   const [rebinding, setRebinding] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
+  // 断开连接（保留凭证，下次可直接重连）
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      if (health.account_id) {
+        await wechatLogoutAccount(health.account_id);
+        toast({ title: "已断开微信连接", description: "凭证已保留，重启 Gateway 或重新扫码可直接重连" });
+        refresh();
+      }
+    } catch (err: any) {
+      toast({ title: "断开失败", description: err.message, variant: "destructive" });
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  // 彻底删除凭证并跳转到微信会话重新扫码
   const handleRebind = async () => {
     setRebinding(true);
+    stopPolling(); // ★ 停止轮询，回到未连接状态
     try {
-      await cleanupWeixin();
-      toast({ title: "已清理微信绑定", description: "正在重新启动扫码…" });
-      await setupWeixin();
-      toast({ title: "已启动微信扫码", description: "请在新终端中扫码登录" });
+      if (health.account_id) {
+        // 尝试删除，账号不存在也继续（无伤大雅）
+        try {
+          await wechatDeleteAccount(health.account_id);
+          toast({ title: "已删除微信凭证" });
+        } catch (err: any) {
+          // 账号可能已被清理，忽略错误继续流程
+          if (!String(err.message).includes("不存在")) throw err;
+        }
+      }
+      // 刷新并跳转到微信会话
       refresh();
-      // ★ 同步历史会话列表中的微信状态（必须 await，确保 setActiveId 在列表刷新后执行）
       if (onSyncConversations) await onSyncConversations();
     } catch (err: any) {
       toast({
@@ -75,7 +103,10 @@ function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => v
   useEffect(() => {
     refresh();
     const interval = setInterval(refresh, 10000);
-    return () => clearInterval(interval);
+    // 监听全局微信绑定成功事件，立即刷新
+    const onBound = () => { refresh(); };
+    window.addEventListener("wechat-bound", onBound);
+    return () => { clearInterval(interval); window.removeEventListener("wechat-bound", onBound); };
   }, [refresh]);
 
   return (
@@ -104,20 +135,28 @@ function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => v
               <div className="flex items-center gap-1.5 font-medium mb-1">
                 <Wifi className="w-3.5 h-3.5" /> 微信已连接
               </div>
-              <div className="text-green-600 dark:text-green-400">
-                iLink 长轮询运行中，消息双向同步已启用。
+              <div className="text-green-600 dark:text-green-400 space-y-0.5">
+                <div>iLink 长轮询运行中，消息双向同步已启用。</div>
+                {health.account_id && <div>Bot: {health.account_id}</div>}
               </div>
-              {ilinkRunning && (
-                <div className="mt-1.5 text-[10px] text-green-500">iLink Poll: 运行中</div>
-              )}
             </div>
           ) : (
-            <div className="rounded-md border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-3 py-3 text-[11px] text-red-700 dark:text-red-300">
+            <div className="rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 px-3 py-3 text-[11px] text-amber-700 dark:text-amber-300">
               <div className="flex items-center gap-1.5 font-medium mb-1">
-                <WifiOff className="w-3.5 h-3.5" /> 微信未连接
+                {health.connected ? <WifiOff className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                {health.connected ? "微信未连接" : hermesConnected ? "微信桥接未就绪" : "Hermes 服务未就绪"}
               </div>
-              <div className="text-red-600 dark:text-red-400">
-                请确保 Hermes Agent 已启动并完成微信扫码登录。
+              <div className="text-amber-600 dark:text-amber-400 space-y-0.5">
+                {!health.connected && hermesConnected && (
+                  <div>Hermes 服务正常，请扫码绑定微信。</div>
+                )}
+                {!health.connected && !hermesConnected && (
+                  <div>请确保 Hermes Agent 已启动并完成微信扫码登录。</div>
+                )}
+                {health.connected && !weixinConnected && (
+                  <div>请点击下方「扫码绑定微信」完成微信关联。</div>
+                )}
+                {health.error && <div className="text-red-500">错误: {health.error}</div>}
               </div>
             </div>
           )}
@@ -138,21 +177,36 @@ function WechatStatusPanel({ onClose, onSyncConversations }: { onClose?: () => v
             </div>
           )}
 
-          {/* 已绑定微信时：显示重新绑定按钮 */}
+          {/* 已绑定微信时：断开 / 重新扫码 */}
           {weixinConnected && (
-            <button
-              onClick={handleRebind}
-              disabled={rebinding}
-              className="w-full h-8 rounded-md border border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground flex items-center justify-center gap-1.5 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
-              title="清理当前绑定并重新扫码登录"
-            >
-              {rebinding ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <LogOut className="w-3 h-3" />
-              )}
-              {rebinding ? "重新绑定中…" : "重新扫码登录"}
-            </button>
+            <div className="space-y-1.5">
+              <button
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="w-full h-8 rounded-md border border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground flex items-center justify-center gap-1.5 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200 transition disabled:opacity-60"
+                title="断开连接，保留凭证"
+              >
+                {loggingOut ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <LogOut className="w-3 h-3" />
+                )}
+                {loggingOut ? "断开中…" : "断开连接"}
+              </button>
+              <button
+                onClick={handleRebind}
+                disabled={rebinding}
+                className="w-full h-8 rounded-md border border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground flex items-center justify-center gap-1.5 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
+                title="彻底删除凭证并重新扫码登录"
+              >
+                {rebinding ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3 h-3" />
+                )}
+                {rebinding ? "重新绑定中…" : "重新扫码登录"}
+              </button>
+            </div>
           )}
 
           <div className="text-[10px] text-muted-foreground px-1">
@@ -447,9 +501,9 @@ function AdminWechatPanel() {
 }
 
 /* ─── 主面板：根据用户角色切换 ─── */
-export function WechatPanel({ onClose, currentUser, onSyncConversations }: { onClose?: () => void; currentUser?: string; onSyncConversations?: () => Promise<void> }) {
+export function WechatPanel({ onClose, currentUser, onSyncConversations, hermesConnected }: { onClose?: () => void; currentUser?: string; onSyncConversations?: () => Promise<void>; hermesConnected?: boolean }) {
   if (currentUser === "admin") {
     return <AdminWechatPanel />;
   }
-  return <WechatStatusPanel onClose={onClose} onSyncConversations={onSyncConversations} />;
+  return <WechatStatusPanel onClose={onClose} onSyncConversations={onSyncConversations} hermesConnected={hermesConnected} />;
 }

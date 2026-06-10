@@ -1242,7 +1242,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           </div>
         </div>
       );
-      default: return <WechatPanel currentUser={currentUser} onSyncConversations={async () => { await conv.syncHermesSessions(); await new Promise(r => setTimeout(r, 0)); conv.setActiveId("hermes-weixin-unbound"); }} />;
+      default: return <WechatPanel currentUser={currentUser} hermesConnected={hermesConnected} onSyncConversations={async () => { await conv.syncHermesSessions(); await new Promise(r => setTimeout(r, 0)); conv.setActiveId("hermes-weixin-unbound"); }} />;
     }
   };
 
