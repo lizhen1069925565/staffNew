@@ -1,4 +1,39 @@
 """V-Staffl Backend Main App"""
+from pathlib import Path
+import logging
+import logging.handlers
+import sys
+
+# ══════════════════════════════════════════════
+#  日志配置：终端日志同步输出到文件
+# ══════════════════════════════════════════════
+_LOG_FILE = Path(__file__).resolve().parent / "server.log"
+_LOG_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
+
+logging.basicConfig(
+    level=logging.INFO,
+    format=_LOG_FORMAT,
+    datefmt="%Y-%m-%d %H:%M:%S",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.handlers.RotatingFileHandler(
+            _LOG_FILE, maxBytes=10 * 1024 * 1024, backupCount=3, encoding="utf-8"
+        ),
+    ],
+)
+
+# 确保 uvicorn 和 httpx 的日志也走统一配置
+for _log_name in ("uvicorn", "uvicorn.access", "uvicorn.error", "httpx"):
+    _log = logging.getLogger(_log_name)
+    _log.handlers.clear()
+    _log.addHandler(logging.StreamHandler(sys.stdout))
+    _log.addHandler(logging.handlers.RotatingFileHandler(
+        _LOG_FILE, maxBytes=10 * 1024 * 1024, backupCount=3, encoding="utf-8"
+    ))
+    _log.setLevel(logging.INFO)
+
+print(f"[main] 日志输出至: {_LOG_FILE}")
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -75,12 +110,27 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="V-Staffl Backend", version="0.1.0", lifespan=lifespan)
 
-# ★ 用户标识中间件：从 X-User-ID header 读取当前用户
+# ★ 用户标识中间件：从多种途径识别当前用户，确保转发接口能路由到用户自身的 Hermes
+#    优先级：X-User-ID header > X-Hermes-Session-Key 解析 > request.state > anonymous
 @app.middleware("http")
 async def user_id_middleware(request: Request, call_next):
-    user_id = request.headers.get("x-user-id", "anonymous")
+    user_id = (request.headers.get("x-user-id") or "").strip().lower()
+
+    # 尝试从 X-Hermes-Session-Key 提取用户（格式 vstaff-user-{user}-{rand}）
+    if not user_id or user_id == "anonymous":
+        for _h in ("x-hermes-session-key", "x-hermes-session-id"):
+            _val = (request.headers.get(_h) or "").strip()
+            if _val.startswith("vstaff-user-"):
+                _extracted = _val[len("vstaff-user-"):].split("-")[0]
+                if _extracted:
+                    user_id = _extracted
+                    break
+
+    if not user_id or user_id == "anonymous":
+        user_id = "anonymous"
+
     request.state.user_id = user_id
-    set_current_user_id(user_id)  # 注入到 contextvars，供 workspaces 等模块使用
+    set_current_user_id(user_id)  # 注入到 contextvars，供 workspaces / hermes 转发等模块使用
     response = await call_next(request)
     # 暴露 X-User-ID 给前端
     response.headers["Access-Control-Expose-Headers"] = "X-User-ID"
