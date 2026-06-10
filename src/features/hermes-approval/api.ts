@@ -5,6 +5,7 @@
  */
 
 import type { ApprovalChoice } from "./types";
+import { getCurrentUser } from "@/lib/api";
 
 export async function submitApproval(
   request_id: string,
@@ -12,7 +13,10 @@ export async function submitApproval(
 ): Promise<void> {
   const res = await fetch("/api/hermes/approval", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-User-ID": getCurrentUser() || "anonymous",
+    },
     body: JSON.stringify({ request_id, choice }),
   });
   if (!res.ok) {
