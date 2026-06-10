@@ -24,11 +24,32 @@ router = APIRouter()
 
 @router.post("/api/hermes/clarify")
 async def hermes_clarify(body: ClarifyBody, request: Request):
-    user_id = request.headers.get("X-User-ID") or getattr(request.state, "user_id", None)
-    base = get_user_hermes_base(user_id)
-    logger.info(f"[hermes_clarify] body={body}  →  {base}/v1/clarify")
+    # ★ 从多方提取用户：header > middleware > session key > body
+    user_id = (
+        request.headers.get("x-user-id") or
+        getattr(request.state, "user_id", None) or
+        ""
+    ).strip().lower()
+    if not user_id or user_id == "anonymous":
+        for _h in ("x-hermes-session-key", "x-hermes-session-id"):
+            _val = (request.headers.get(_h) or "").strip()
+            if _val.startswith("vstaff-user-"):
+                _extracted = _val[len("vstaff-user-"):].split("-")[0]
+                if _extracted:
+                    user_id = _extracted
+                    break
+    # 尝试从 body 提取（clarify_id 可能带用户前缀）
+    if not user_id or user_id == "anonymous":
+        rid = (body.clarify_id or "").strip()
+        if rid.startswith("vstaff-user-"):
+            user_id = rid[len("vstaff-user-"):].split("-")[0]
+    if not user_id or user_id == "anonymous":
+        user_id = ""
+
+    base = get_user_hermes_base(user_id or None)
+    logger.info(f"[hermes_clarify] user={user_id or 'anonymous'}, body={body}  →  {base}/v1/clarify")
     session_key = request.headers.get("X-Hermes-Session-Key", "")
-    headers = hermes_auth_headers(content_type=True)
+    headers = hermes_auth_headers(user_id or None, content_type=True)
     if session_key:
         headers["X-Hermes-Session-Key"] = session_key
 
