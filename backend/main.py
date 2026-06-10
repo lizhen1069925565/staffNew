@@ -1,4 +1,39 @@
 """V-Staffl Backend Main App"""
+from pathlib import Path
+import logging
+import logging.handlers
+import sys
+
+# ══════════════════════════════════════════════
+#  日志配置：终端日志同步输出到文件
+# ══════════════════════════════════════════════
+_LOG_FILE = Path(__file__).resolve().parent / "server.log"
+_LOG_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
+
+logging.basicConfig(
+    level=logging.INFO,
+    format=_LOG_FORMAT,
+    datefmt="%Y-%m-%d %H:%M:%S",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.handlers.RotatingFileHandler(
+            _LOG_FILE, maxBytes=10 * 1024 * 1024, backupCount=3, encoding="utf-8"
+        ),
+    ],
+)
+
+# 确保 uvicorn 和 httpx 的日志也走统一配置
+for _log_name in ("uvicorn", "uvicorn.access", "uvicorn.error", "httpx"):
+    _log = logging.getLogger(_log_name)
+    _log.handlers.clear()
+    _log.addHandler(logging.StreamHandler(sys.stdout))
+    _log.addHandler(logging.handlers.RotatingFileHandler(
+        _LOG_FILE, maxBytes=10 * 1024 * 1024, backupCount=3, encoding="utf-8"
+    ))
+    _log.setLevel(logging.INFO)
+
+print(f"[main] 日志输出至: {_LOG_FILE}")
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
