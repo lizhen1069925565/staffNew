@@ -34,7 +34,10 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
   const [wechatSession, setWechatSession] = useState<HermesSession | null>(null);
   const [loading, setLoading] = useState(false);
   // ★ health 状态（共享轮询，不自行调用 wechatHealth）
-  const { wechatHealthState: health, stopPolling } = useWechatHealth();
+  const { wechatHealthState: health, startPolling, stopPolling } = useWechatHealth();
+
+  // 挂载时启动健康轮询（断开会自动停），确保状态实时
+  useEffect(() => { startPolling(); }, [startPolling]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -88,6 +91,7 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
       }
       // 刷新并跳转到微信会话
       refresh();
+      window.dispatchEvent(new Event("wechat-rebind")); // ★ 通知 AIPanel 重置扫码状态
       if (onSyncConversations) await onSyncConversations();
     } catch (err: any) {
       toast({
@@ -117,9 +121,6 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
         <div className="flex items-center gap-1">
           {weixinConnected && <span title="微信已连接"><Wifi className="w-3 h-3 text-green-500" /></span>}
           {!weixinConnected && <span title="未连接"><WifiOff className="w-3 h-3 text-red-400" /></span>}
-          <button onClick={refresh} className="p-1 rounded hover:bg-[hsl(var(--surface-2))]" title="刷新">
-            <RefreshCw className={cn("w-3 h-3 text-muted-foreground", loading && "animate-spin")} />
-          </button>
           {onClose && (
             <button onClick={onClose} className="p-1 rounded hover:bg-[hsl(var(--surface-2))]">
               <X className="w-3 h-3 text-muted-foreground" />
@@ -177,37 +178,22 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
             </div>
           )}
 
-          {/* 已绑定微信时：断开 / 重新扫码 */}
-          {weixinConnected && (
-            <div className="space-y-1.5">
-              <button
-                onClick={handleLogout}
-                disabled={loggingOut}
-                className="w-full h-8 rounded-md border border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground flex items-center justify-center gap-1.5 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200 transition disabled:opacity-60"
-                title="断开连接，保留凭证"
-              >
-                {loggingOut ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <LogOut className="w-3 h-3" />
-                )}
-                {loggingOut ? "断开中…" : "断开连接"}
-              </button>
-              <button
-                onClick={handleRebind}
-                disabled={rebinding}
-                className="w-full h-8 rounded-md border border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground flex items-center justify-center gap-1.5 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
-                title="彻底删除凭证并重新扫码登录"
-              >
-                {rebinding ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Trash2 className="w-3 h-3" />
-                )}
-                {rebinding ? "重新绑定中…" : "重新扫码登录"}
-              </button>
-            </div>
-          )}
+          {/* 重新扫码 */}
+          <div className="space-y-1.5">
+            <button
+              onClick={handleRebind}
+              disabled={rebinding}
+              className="w-full h-8 rounded-md border border-border bg-[hsl(var(--surface-2))] text-xs text-muted-foreground flex items-center justify-center gap-1.5 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition disabled:opacity-60"
+              title="彻底删除凭证并重新扫码登录"
+            >
+              {rebinding ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Trash2 className="w-3 h-3" />
+              )}
+              {rebinding ? "重新绑定中…" : "重新扫码登录"}
+            </button>
+          </div>
 
           <div className="text-[10px] text-muted-foreground px-1">
             微信会话已集成到主聊天面板，在对话列表中选择「微信会话」即可发消息，AI 回复自动同步到微信。

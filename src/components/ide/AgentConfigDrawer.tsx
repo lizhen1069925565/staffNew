@@ -265,12 +265,12 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
         </SheetHeader>
 
         <Tabs value={tab} onValueChange={setTab} className="flex-1 flex flex-col min-h-0">
-          <TabsList className="mx-5 mt-3 grid grid-cols-5 w-auto">
+          <TabsList className="mx-5 mt-3 grid grid-cols-4 w-auto">
             <TabsTrigger value="skills" className="text-xs gap-1"><Sparkles className="w-3.5 h-3.5" />Skills</TabsTrigger>
             <TabsTrigger value="tools" className="text-xs gap-1"><Wrench className="w-3.5 h-3.5" />Tools</TabsTrigger>
             <TabsTrigger value="mcp" className="text-xs gap-1"><Server className="w-3.5 h-3.5" />MCP</TabsTrigger>
             <TabsTrigger value="models" className="text-xs gap-1"><Brain className="w-3.5 h-3.5" />模型</TabsTrigger>
-            <TabsTrigger value="channels" className="text-xs gap-1"><Radio className="w-3.5 h-3.5" />Channels</TabsTrigger>
+            {/* <TabsTrigger value="channels" className="text-xs gap-1"><Radio className="w-3.5 h-3.5" />Channels</TabsTrigger> */}
           </TabsList>
 
           <div className="flex-1 overflow-y-auto scrollbar-thin px-5 py-4">
@@ -286,9 +286,9 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
             <TabsContent value="models" className="mt-0">
               <ModelsSection bundle={bundle} onChange={persist} />
             </TabsContent>
-            <TabsContent value="channels" className="mt-0">
+            {/* <TabsContent value="channels" className="mt-0">
               <ChannelsSection bundle={bundle} onChange={persist} />
-            </TabsContent>
+            </TabsContent> */}
           </div>
         </Tabs>
 

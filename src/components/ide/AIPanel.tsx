@@ -345,6 +345,17 @@ export function AIPanel(props: Props) {
     return () => window.removeEventListener("wechat-bound", onBound);
   }, [startPolling]);
 
+  // ★ 重新扫码时重置扫描状态（避免旧 confirmed 残留）
+  useEffect(() => {
+    const onRebind = () => {
+      setWechatScanStatus("");
+      setWechatSessionId("");
+      setWechatQrImg("");
+    };
+    window.addEventListener("wechat-rebind", onRebind);
+    return () => window.removeEventListener("wechat-rebind", onRebind);
+  }, []);
+
   // ★ 同步 isUnboundWechat 到 ref，供 setUnboundCheck 使用
   useEffect(() => { isUnboundRef.current = isUnboundWechat; }, [isUnboundWechat]);
   useEffect(() => { setUnboundCheck(() => isUnboundRef.current); }, [setUnboundCheck]);
@@ -566,23 +577,17 @@ export function AIPanel(props: Props) {
                     <div className="mt-3 text-sm font-medium">微信会话未绑定</div>
 
                     {/* ── 健康状态提示 ── */}
-                    {wechatHealthState.error ? (
-                      <div className="mt-1.5 text-xs text-amber-500 max-w-[260px] mx-auto">
-                        {!wechatHealthState.connected
-                          ? (hermesConnected
-                              ? "微信桥接模块未检测到连接，请确认 Hermes 微信已启动"
-                              : "Hermes 服务未就绪，请先启动 Hermes Agent")
-                          : "请点击下方按钮获取二维码，用微信扫码绑定"}
-                      </div>
-                    ) : wechatHealthState.connected ? (
+                    {/* {!wechatHealthState.connected ? (
                       <div className="mt-1.5 text-xs text-green-500 max-w-[260px] mx-auto">
                         ✓ Hermes 服务正常，请扫码绑定微信
                       </div>
                     ) : (
-                      <div className="mt-1.5 text-xs text-muted-foreground max-w-[260px] mx-auto flex items-center justify-center gap-1">
-                        <Loader2 className="w-3 h-3 animate-spin" /> 正在检测 Hermes 服务…
+                      <div className="mt-1.5 text-xs text-muted-foreground max-w-[260px] mx-auto">
+                        {hermesConnected
+                          ? "微信桥接模块未检测到连接，请确认 Hermes 微信已启动"
+                          : "Hermes 服务未就绪，请先启动 Hermes Agent"}
                       </div>
-                    )}
+                    )} */}
 
                     {/* 扫码按钮 */}
                     <button
