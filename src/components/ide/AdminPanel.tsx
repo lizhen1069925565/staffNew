@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Play, RefreshCw, RotateCw, Trash2, Users } from "lucide-react";
+import { RefreshCw, RotateCw, Users } from "lucide-react";
 import { toast } from "sonner";
 
-import { adminDeleteUser, adminListUsers, adminRestartUserHermes, adminResetUserHermes, type AdminUserInfo } from "@/lib/api";
+import { adminDeleteUser, adminListUsers, adminPeekImageName, adminRestartBackend, adminRestartUserHermes, adminResetUserHermes, type AdminUserInfo } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +32,9 @@ export function AdminPanel() {
   const [restarting, setRestarting] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const [target, setTarget] = useState<AdminUserInfo | null>(null);
+  const [hermesImage, setHermesImage] = useState("");
+  const [hermesImageTar, setHermesImageTar] = useState("");
+  const [restartingBackend, setRestartingBackend] = useState(false);
 
   const loadUsers = async () => {
     setLoading(true);
@@ -90,6 +94,40 @@ export function AdminPanel() {
     }
   };
 
+  const restartBackend = async () => {
+    if (!confirm("确认重启后端服务？\n重启期间页面将暂时不可用（约 5-10 秒）。")) return;
+    setRestartingBackend(true);
+    try {
+      const body: Record<string, string> = {};
+      if (hermesImage) body.hermes_image = hermesImage;
+      if (hermesImageTar) body.hermes_image_tar = hermesImageTar;
+      const result = await adminRestartBackend(body);
+      toast.success(result.message || "后端正在重启");
+    } catch (error: any) {
+      if (error?.name === "TypeError" || error?.message?.includes("fetch")) {
+        toast.success("后端正在重启，页面即将恢复");
+      } else {
+        toast.error("重启后端失败", { description: error?.message });
+      }
+    } finally {
+      setRestartingBackend(false);
+    }
+  };
+
+  const peekImageName = async () => {
+    if (!hermesImageTar) {
+      toast.error("请先填写 TAR 路径");
+      return;
+    }
+    try {
+      const result = await adminPeekImageName(hermesImageTar);
+      setHermesImage(result.image_name);
+      toast.success(`镜像名已检测：${result.image_name}`);
+    } catch (error: any) {
+      toast.error("检测镜像名失败", { description: error?.message });
+    }
+  };
+
   return (
     <div className="h-full flex flex-col bg-background">
       <div className="h-12 px-4 border-b border-border flex items-center justify-between bg-[hsl(var(--surface))]">
@@ -103,6 +141,42 @@ export function AdminPanel() {
         <Button size="sm" variant="outline" onClick={loadUsers} disabled={loading}>
           <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
           刷新
+        </Button>
+      </div>
+
+      {/* 镜像配置 + 一键重启 */}
+      <div className="px-4 py-2 border-b border-border bg-[hsl(var(--surface))] flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground shrink-0">镜像配置：</span>
+        <Input
+          className="h-7 text-xs w-48"
+          placeholder="HERMES_IMAGE（如 hermes-test1:v1）"
+          value={hermesImage}
+          onChange={(e) => setHermesImage(e.target.value)}
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1 shrink-0 text-xs"
+          onClick={peekImageName}
+          title="从 TAR 包中自动检测镜像名"
+        >
+          检测
+        </Button>
+        <Input
+          className="h-7 text-xs flex-1 min-w-[260px]"
+          placeholder="HERMES_IMAGE_TAR（tar.gz 路径）"
+          value={hermesImageTar}
+          onChange={(e) => setHermesImageTar(e.target.value)}
+        />
+        <Button
+          size="sm"
+          variant="default"
+          className="h-7 gap-1 shrink-0"
+          disabled={restartingBackend}
+          onClick={restartBackend}
+        >
+          {/* <RotateCw className={`w-3.5 h-3.5 ${restartingBackend ? "animate-spin" : ""}`} /> */}
+          一键重启
         </Button>
       </div>
 
@@ -165,9 +239,10 @@ export function AdminPanel() {
                   </TableCell>
                   <TableCell className="block px-0 py-2 xl:table-cell xl:p-4 xl:w-[90px]">
                     <div className="xl:hidden text-[11px] font-medium text-muted-foreground mb-1">微信</div>
-                    <Badge variant={user.wechat_bound ? "default" : "outline"}>
-                      {user.wechat_bound ? "已绑定" : "未绑定"}
-                    </Badge>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`inline-block w-2 h-2 rounded-full shrink-0 ${user.wechat_bound ? "bg-green-500" : "bg-red-400"}`} />
+                      {/* <span className="text-xs">{user.wechat_bound ? "已绑定" : "未绑定"}</span> */}
+                    </div>
                   </TableCell>
                   <TableCell className="block px-0 pt-3 pb-1 xl:table-cell xl:p-4 xl:w-[170px] xl:text-right">
                     <div className="flex flex-wrap justify-end gap-2 xl:flex-nowrap">
@@ -178,7 +253,6 @@ export function AdminPanel() {
                         disabled={resetting === user.user_id || deleting === user.user_id}
                         onClick={() => resetHermes(user)}
                       >
-                        <RefreshCw className={`w-3.5 h-3.5 mr-1.5 shrink-0 ${resetting === user.user_id ? "animate-spin" : ""}`} />
                         {resetting === user.user_id ? "重置中" : "重置"}
                       </Button>
                       <Button
@@ -188,11 +262,6 @@ export function AdminPanel() {
                         disabled={restarting === user.user_id || deleting === user.user_id || resetting === user.user_id}
                         onClick={() => restartHermes(user)}
                       >
-                        {user.container_running ? (
-                          <RotateCw className={`w-3.5 h-3.5 mr-1.5 shrink-0 ${restarting === user.user_id ? "animate-spin" : ""}`} />
-                        ) : (
-                          <Play className={`w-3.5 h-3.5 mr-1.5 shrink-0 ${restarting === user.user_id ? "animate-pulse" : ""}`} />
-                        )}
                         {restarting === user.user_id ? "处理中" : user.container_running ? "重启" : "启动"}
                       </Button>
                       <Button
@@ -202,7 +271,6 @@ export function AdminPanel() {
                         disabled={user.protected || deleting === user.user_id || restarting === user.user_id || resetting === user.user_id}
                         onClick={() => setTarget(user)}
                       >
-                        <Trash2 className="w-3.5 h-3.5 mr-1.5 shrink-0" />
                         删除
                       </Button>
                     </div>
