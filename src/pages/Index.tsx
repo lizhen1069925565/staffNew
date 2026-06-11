@@ -21,7 +21,7 @@ import { AIPanel } from "@/components/ide/AIPanel";
 import { CommandPalette } from "@/components/ide/CommandPalette";
 import { QuestDrawer } from "@/components/ide/QuestDrawer";
 import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
-import { loadEffective, saveScope, dispatchToChannel, type AgentConfigBundle, type Skill, type SkillFile, BUILTIN_TOOLS, DEFAULT_CUSTOM_TOOLS } from "@/lib/agentConfig";
+import { loadEffective, saveScope, dispatchToChannel, type AgentConfigBundle, type Skill, type SkillFile, BUILTIN_TOOLS } from "@/lib/agentConfig";
 import { ViewSwitcher, type ViewMode } from "@/components/ide/ViewSwitcher";
 import { FilePreview, detectKind } from "@/components/ide/FilePreview";
 import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
@@ -325,7 +325,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           for (const s of combined) nameMap.set(s.name, s);
           const skills = Array.from(nameMap.values());
           // 如果本地没有任何 tools，也注入默认自定义 tools
-          const tools = prev.tools.length > 0 ? prev.tools : DEFAULT_CUSTOM_TOOLS;
+          const tools = prev.tools.length > 0 ? prev.tools : [];
           const next = { ...prev, skills, tools };
           // ★ 同步写回 localStorage，防止 AgentConfigDrawer 重载时从旧缓存恢复已删除的 skill
           try {

@@ -12,7 +12,8 @@ import base64
 import re
 import os
 import PyPDF2
-
+import logging
+logger = logging.getLogger(__name__)
 from config import *
 from user_config import get_user_hermes_base, hermes_auth_headers
 
@@ -504,6 +505,7 @@ async def hermes_models():
 async def hermes_tools_info():
     """代理 GET /v1/tools/info — 返回 Hermes toolsets 及各自包含的 tools"""
     base = get_user_hermes_base()
+    logger.info(f"[hermes] tools/info base: {base}/v1/tools/info")
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.get(
@@ -1342,6 +1344,7 @@ async def hermes_sync_skills_config(body: dict, request: Request):
 async def hermes_list_mcp_servers():
     """列出 MCP 服务器 — GET /v1/mcp/servers"""
     base = get_user_hermes_base()
+    logger.info(f"[hermes] list_mcp_servers base: {base}")
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             resp = await client.get(
@@ -1540,6 +1543,7 @@ async def hermes_custom_model_test(body: dict):
 async def hermes_get_model_config():
     """获取模型配置 — GET /v1/model/config"""
     base = get_user_hermes_base()
+    logger.info(f"[hermes] get_model_config base: {base}")
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.get(

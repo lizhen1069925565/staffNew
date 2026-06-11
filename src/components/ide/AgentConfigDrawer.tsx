@@ -39,7 +39,6 @@ import {
   SKILL_TEMPLATES,
   TOOL_TEMPLATES,
   SKILL_VARIABLES,
-  DEFAULT_CUSTOM_TOOLS,
   MODEL_PROVIDERS,
 } from "@/lib/agentConfig";
 import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, fetchToolsInfo, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer, setSkillsEnable, fetchSkillsEnable, testCustomModel, saveUserModelConfig, fetchUserModelConfig, getCurrentUser, type UserModelConfig } from "@/lib/api";
@@ -809,13 +808,9 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 
   const setAll = (tools: AgentTool[]) => onChange({ ...bundle, tools });
 
-  // 首次进入时如果没有自定义 tool，自动填充两个真实默认工具
+  // 首次进入时自动从 Hermes 拉取工具列表
   useEffect(() => {
-    if (bundle.tools.length === 0) {
-      const existing = new Set(bundle.tools.map((t) => t.id));
-      const toAdd = DEFAULT_CUSTOM_TOOLS.filter((t) => !existing.has(t.id));
-      if (toAdd.length > 0) setAll(toAdd);
-    }
+    syncFromHermes();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -898,7 +893,7 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 
   return (
     <div className="space-y-3">
-      <div>
+      {/* <div>
         <div className="text-xs font-medium text-muted-foreground mb-1.5">内置 Tools</div>
         <div className="space-y-1">
           {BUILTIN_TOOLS.map((t) => (
@@ -911,10 +906,10 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
             </div>
           ))}
         </div>
-      </div>
+      </div> */}
 
       <div className="flex justify-between items-center gap-2 pt-2">
-        <div className="text-xs font-medium text-muted-foreground flex-1">自定义 Tools</div>
+        <div className="text-xs font-medium text-muted-foreground flex-1">Tools</div>
         <Button size="sm" variant="outline" onClick={syncFromHermes} disabled={syncing} className="h-7 gap-1" title="从 Hermes 聚合的 MCP toolsets 中拉取工具列表">
           {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
           从 Hermes 同步
@@ -938,13 +933,11 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
               <button onClick={() => toggleOpen(t.id)} className="p-0.5 text-muted-foreground hover:text-foreground">
                 {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
               </button>
-              <Input value={t.name} onChange={(e) => update(t.id, { name: e.target.value })} className="h-7 text-xs flex-1" placeholder="Tool 名称" />
+              <div className="h-7 text-xs flex-1 flex items-center font-medium truncate" title={t.name}>{t.name}</div>
               <Badge variant="secondary" className="text-[10px] shrink-0">{sourceLabel}</Badge>
               <Switch checked={t.enabled} onCheckedChange={(v) => update(t.id, { enabled: v })} />
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => move(t.id, -1)} disabled={i === 0}><ArrowUp className="w-3.5 h-3.5" /></Button>
               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => move(t.id, 1)} disabled={i === bundle.tools.length - 1}><ArrowDown className="w-3.5 h-3.5" /></Button>
-              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => duplicate(t)}><Copy className="w-3.5 h-3.5" /></Button>
-              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => remove(t.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
             </div>
             {open && (
               <div className="mt-2 space-y-2">
