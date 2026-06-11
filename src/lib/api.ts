@@ -64,6 +64,14 @@ export async function adminResetUserHermes(targetUser: string): Promise<{ ok: bo
   return request(`/api/admin/users/${encodeURIComponent(targetUser)}/hermes/reset`, { method: "POST" });
 }
 
+export async function adminRestartBackend(body: { hermes_image?: string; hermes_image_tar?: string }): Promise<{ ok: boolean; message: string; changed?: string[] }> {
+  return request("/api/admin/restart-backend", { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function adminPeekImageName(tarPath: string): Promise<{ ok: boolean; image_name: string }> {
+  return request("/api/admin/peek-image-name", { method: "POST", body: JSON.stringify({ tar_path: tarPath }) });
+}
+
 /* ─── Templates ─── */
 
 export interface Template {

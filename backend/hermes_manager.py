@@ -126,7 +126,32 @@ def image_exists() -> bool:
     return resp.status_code == 200
 
 
+def _extract_image_name_from_load_output(output: str) -> str | None:
+    """从 docker load 输出中提取镜像名，如 'Loaded image: hermes-test1:v1'"""
+    import re as _re
+    m = _re.search(r'Loaded image(?: ID)?:\s*(\S+)', output)
+    return m.group(1) if m else None
+
+
+def _update_env_hermes_image(name: str) -> None:
+    """将新的镜像名写入 /workspace/backend/.env"""
+    env_path = Path("/workspace/backend/.env")
+    if not env_path.exists():
+        return
+    text = env_path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("HERMES_IMAGE=") or stripped.startswith("HERMES_IMAGE "):
+            lines[i] = f"HERMES_IMAGE={name}"
+            break
+    else:
+        lines.append(f"HERMES_IMAGE={name}")
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def ensure_image_loaded():
+    global HERMES_IMAGE
     if image_exists():
         return
     if not HERMES_IMAGE_TAR:
@@ -134,17 +159,25 @@ def ensure_image_loaded():
     tar = Path(HERMES_IMAGE_TAR)
     if not tar.exists():
         raise HTTPException(500, f"Hermes 镜像不存在，且未找到 tar: {tar}")
+    loaded_name = None
     if docker_cli_available():
         proc = run_docker(["load", "-i", str(tar)], timeout=300)
         if proc.returncode != 0:
             raise HTTPException(500, f"docker load 失败: {proc.stderr or proc.stdout}")
+        loaded_name = _extract_image_name_from_load_output(proc.stdout or "")
     else:
         with tar.open("rb") as file_obj:
             resp = docker_api("POST", "/images/load", content=file_obj.read(), headers={"Content-Type": "application/x-tar"})
         if resp.status_code >= 300:
             raise HTTPException(500, f"Docker API load 失败: {resp.text}")
+        loaded_name = _extract_image_name_from_load_output(resp.text)
+    # 如果 load 输出里拿到了真实镜像名，且和配置不一致，自动更新
+    if loaded_name and loaded_name != HERMES_IMAGE:
+        _update_env_hermes_image(loaded_name)
+        os.environ["HERMES_IMAGE"] = loaded_name
+        HERMES_IMAGE = loaded_name
     if not image_exists():
-        raise HTTPException(500, f"docker load 后仍未找到镜像: {HERMES_IMAGE}")
+        raise HTTPException(500, f"docker load 后仍未找到镜像: {loaded_name or HERMES_IMAGE}")
 
 
 def load_registry() -> dict[str, Any]:

@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import asyncio
+import io
 import json
+import logging
+import os
 import re
 import shutil
+import tarfile
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
 from config import WORKSPACES_ROOT
-from hermes_manager import delete_instance_data, list_instances_data, restart_instance_data
+from hermes_manager import delete_instance_data, docker_api, docker_resource_id, list_instances_data, restart_instance_data
 from user_config import ensure_user_hermes, load_user_config, save_user_config
 
 router = APIRouter()
@@ -221,3 +228,159 @@ async def admin_delete_user(request: Request, target_user: str):
         },
         "deleted_files": wechat_deleted,
     }
+
+
+class RestartBackendBody(BaseModel):
+    hermes_image: str | None = None  # HERMES_IMAGE 新值
+    hermes_image_tar: str | None = None  # HERMES_IMAGE_TAR 新值
+
+
+class PeekBody(BaseModel):
+    tar_path: str  # 用户填的 tar 路径
+
+
+@router.post("/api/admin/peek-image-name")
+async def admin_peek_image_name(request: Request, body: PeekBody):
+    """Admin 专用：从指定的 TAR 文件中提取真实镜像名，无需 load。"""
+    require_admin(request)
+    import tarfile
+
+    tar_path = Path(body.tar_path)
+    if not tar_path.exists():
+        raise HTTPException(400, f"tar 文件不存在: {body.tar_path}")
+
+    try:
+        with tarfile.open(tar_path, "r") as t:
+            mf = t.extractfile("manifest.json")
+            if not mf:
+                raise HTTPException(500, "tar 中未找到 manifest.json")
+            data = json.loads(mf.read().decode("utf-8"))
+        repotags = data[0].get("RepoTags", []) if isinstance(data, list) and data else []
+        name = repotags[0] if repotags else None
+        if not name:
+            raise HTTPException(500, "manifest.json 中未找到 RepoTags")
+        return {"ok": True, "image_name": name}
+    except json.JSONDecodeError:
+        raise HTTPException(500, "manifest.json 解析失败")
+    except Exception as e:
+        raise HTTPException(500, f"读取镜像名失败: {e}")
+
+
+@router.post("/api/admin/restart-backend")
+async def admin_restart_backend(request: Request, body: RestartBackendBody = RestartBackendBody()):
+    """Admin 专用：构建前端 + 可选更新 .env 镜像配置 + 重启 v-staff-backend 容器。"""
+    require_admin(request)
+
+    env_path = Path("/workspace/backend/.env")
+    changed = []
+
+    if body.hermes_image:
+        _patch_env(env_path, "HERMES_IMAGE", body.hermes_image)
+        changed.append(f"HERMES_IMAGE={body.hermes_image}")
+    if body.hermes_image_tar:
+        _patch_env(env_path, "HERMES_IMAGE_TAR", body.hermes_image_tar)
+        changed.append(f"HERMES_IMAGE_TAR={body.hermes_image_tar}")
+
+    # 后台任务：构建前端 → 部署 → 重启
+    asyncio.create_task(_build_deploy_restart(changed))
+
+    parts = []
+    if changed:
+        parts.append(f"配置已更新（{'; '.join(changed)}）")
+    parts.append("正在构建前端并重启后端")
+    return {"ok": True, "message": "，".join(parts), "changed": changed}
+
+
+def _patch_env(path: Path, key: str, value: str) -> None:
+    """原地更新 .env 中的 KEY=value（不存在则追加）。"""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    lines = text.splitlines()
+    found = False
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith(f"{key}=") or stripped.startswith(f"{key} "):
+            lines[i] = f"{key}={value}"
+            found = True
+            break
+    if not found:
+        lines.append(f"{key}={value}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+async def _build_deploy_restart(changed: list[str]) -> None:
+    """后台任务：Docker API 同步源码 → 构建前端 → 部署 dist → 重启后端。"""
+    import httpx
+    logger = logging.getLogger("admin")
+    build_container = "v-staff-0519"
+    backend_container = "v-staff-backend"
+
+    def _sync_src():
+        """导出当前容器 src → 写入构建容器"""
+        resp = docker_api("GET", f"/containers/{docker_resource_id(backend_container)}/archive?path=/workspace/src")
+        if resp.status_code == 200:
+            docker_api(
+                "PUT",
+                f"/containers/{docker_resource_id(build_container)}/archive?path=/workspace",
+                content=resp.content,
+                headers={"Content-Type": "application/x-tar"},
+                timeout=60.0,
+            )
+
+    def _build():
+        """在构建容器中执行 npm run build"""
+        exec_id = docker_api(
+            "POST",
+            f"/containers/{docker_resource_id(build_container)}/exec",
+            json={
+                "Cmd": ["sh", "-lc", "cd /workspace && npm run build 2>&1"],
+                "AttachStdout": True,
+                "AttachStderr": True,
+            },
+        ).json().get("Id")
+        if exec_id:
+            docker_api("POST", f"/exec/{exec_id}/start", json={"Detach": False, "Tty": False}, timeout=120.0)
+
+    def _deploy():
+        """从构建容器拉取 dist 并写入后端容器"""
+        resp = docker_api("GET", f"/containers/{docker_resource_id(build_container)}/archive?path=/workspace/dist")
+        if resp.status_code == 200:
+            dist_dir = Path("/workspace/backend/dist")
+            if dist_dir.exists():
+                shutil.rmtree(dist_dir)
+            dist_dir.mkdir(parents=True, exist_ok=True)
+            with tarfile.open(fileobj=io.BytesIO(resp.content)) as tar:
+                for member in tar.getmembers():
+                    member_path = member.name
+                    if member_path.startswith("dist/"):
+                        member.name = member_path[5:]
+                        if member.name:
+                            tar.extract(member, str(dist_dir))
+
+    def _restart():
+        """重启后端容器"""
+        docker_api("POST", f"/containers/{docker_resource_id(backend_container)}/restart")
+
+    # 1. 同步源码
+    try:
+        await asyncio.to_thread(_sync_src)
+    except Exception as e:
+        logger.warning(f"同步源码到构建容器失败: {e}")
+
+    # 2. 构建前端
+    try:
+        await asyncio.to_thread(_build)
+    except Exception as e:
+        logger.warning(f"前端构建失败: {e}")
+
+    # 3. 部署 dist
+    try:
+        await asyncio.to_thread(_deploy)
+    except Exception as e:
+        logger.warning(f"前端部署失败: {e}")
+
+    # 4. 重启自身
+    await asyncio.sleep(0.3)
+    try:
+        await asyncio.to_thread(_restart)
+    except Exception:
+        pass
