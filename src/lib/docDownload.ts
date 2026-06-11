@@ -25,22 +25,51 @@ function triggerDownload(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** 下载 API URL 指向的二进制文件 */
+async function fetchApiUrlBlob(url: string): Promise<Blob | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    return res.blob();
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Resolve a single doc node into its downloadable payload.
- * - file kind nodes -> their original binary
+ * - file kind nodes -> their original binary (data URL or fetched from API)
  * - markdown / default doc nodes -> the markdown content
  */
-function nodeToBlob(node: DocNode): { blob: Blob; filename: string } | null {
+function nodeToBlob(node: DocNode, fileBlob?: Blob | null): { blob: Blob; filename: string } | null {
   if (node.type !== "doc") return null;
   if (node.kind === "file" && node.dataUrl) {
-    return { blob: dataUrlToBlob(node.dataUrl), filename: safeName(node.name) };
+    // data URL（base64）
+    if (node.dataUrl.startsWith("data:")) {
+      return { blob: dataUrlToBlob(node.dataUrl), filename: safeName(node.name) };
+    }
+    // API URL — 需要外部 fetch 后传入
+    if (fileBlob) {
+      return { blob: fileBlob, filename: safeName(node.name) };
+    }
+    return null;
   }
   const content = node.content ?? "";
   const filename = safeName(node.name.endsWith(".md") ? node.name : `${node.name}.md`);
   return { blob: new Blob([content], { type: "text/markdown;charset=utf-8" }), filename };
 }
 
-export function downloadDoc(node: DocNode) {
+export async function downloadDoc(node: DocNode) {
+  // 二进制文件从 API URL 获取内容
+  if (node.kind === "file" && node.dataUrl && !node.dataUrl.startsWith("data:")) {
+    const blob = await fetchApiUrlBlob(node.dataUrl);
+    if (!blob) {
+      console.error("下载失败：无法获取文件");
+      return;
+    }
+    triggerDownload(blob, safeName(node.name));
+    return;
+  }
   const out = nodeToBlob(node);
   if (!out) return;
   triggerDownload(out.blob, out.filename);
@@ -50,19 +79,29 @@ export function downloadDoc(node: DocNode) {
 export async function downloadFolder(folder: DocNode) {
   if (folder.type !== "folder") return;
   const zip = new JSZip();
-
-  const walk = (node: DocNode, dir: JSZip) => {
+                              
+  const walk = async (node: DocNode, dir: JSZip) => {
     if (node.type === "folder") {
       const child = dir.folder(safeName(node.name));
       if (!child) return;
-      node.children?.forEach((c) => walk(c, child));
+      for (const c of node.children ?? []) {
+        await walk(c, child);
+      }
     } else {
+      // 二进制文件从 API URL 获取
+      if (node.kind === "file" && node.dataUrl && !node.dataUrl.startsWith("data:")) {
+        const blob = await fetchApiUrlBlob(node.dataUrl);
+        if (blob) dir.file(safeName(node.name), blob);
+        return;
+      }
       const out = nodeToBlob(node);
       if (out) dir.file(out.filename, out.blob);
     }
   };
 
-  folder.children?.forEach((c) => walk(c, zip));
+  for (const c of folder.children ?? []) {
+    await walk(c, zip);
+  }
   const blob = await zip.generateAsync({ type: "blob" });
   triggerDownload(blob, `${safeName(folder.name)}.zip`);
 }

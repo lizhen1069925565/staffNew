@@ -646,7 +646,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   const handleDownload = (node: DocNode) => {
     if (node.type === "folder") downloadFolder(node);
-    else downloadDoc(node);
+    else downloadDoc(node).catch((e) => console.error("下载失败", e));
   };
 
   const closeTab = (id: string) => {
