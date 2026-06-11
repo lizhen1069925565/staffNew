@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from config import WORKSPACES_ROOT
 from hermes_manager import delete_instance_data, list_instances_data, restart_instance_data
-from user_config import ensure_user_hermes, load_user_config
+from user_config import ensure_user_hermes, load_user_config, save_user_config
 
 router = APIRouter()
 
@@ -155,6 +155,38 @@ async def admin_restart_user_hermes(request: Request, target_user: str):
         "hermes": hermes,
         "manager": result,
         "message": f"用户 {uid} 的 Hermes 容器已启动/重启",
+    }
+
+
+@router.post("/api/admin/users/{target_user}/hermes/reset")
+async def admin_reset_user_hermes(request: Request, target_user: str):
+    """Admin 专用：重置用户 Hermes 容器（删除容器+清 hermes.base），用户下次登录时自动重建。"""
+    require_admin(request)
+    uid = sanitize_target_user(target_user)
+    if uid in SYSTEM_DIRS:
+        raise HTTPException(400, f"系统目录不可操作：{uid}")
+
+    # 1. 删除容器 + 注册记录
+    try:
+        delete_instance_data(uid)
+    except Exception as exc:
+        raise HTTPException(502, f"删除 Hermes 容器失败: {exc}")
+
+    # 2. 清掉 hermes.base，确保登录时触发重建
+    cfg = load_user_config(uid)
+    hermes = cfg.get("hermes") or {}
+    hermes.pop("base", None)
+    hermes.pop("container_name", None)
+    hermes.pop("port", None)
+    hermes.pop("source", None)
+    hermes.pop("created_at", None)
+    cfg["hermes"] = hermes
+    save_user_config(uid, cfg)
+
+    return {
+        "ok": True,
+        "user_id": uid,
+        "message": f"已重置 {uid} 的 Hermes 配置，下次登录将自动重建容器",
     }
 
 

@@ -60,6 +60,10 @@ export async function adminRestartUserHermes(targetUser: string): Promise<{ ok: 
   return request(`/api/admin/users/${encodeURIComponent(targetUser)}/hermes/restart`, { method: "POST" });
 }
 
+export async function adminResetUserHermes(targetUser: string): Promise<{ ok: boolean; message: string; user_id: string }> {
+  return request(`/api/admin/users/${encodeURIComponent(targetUser)}/hermes/reset`, { method: "POST" });
+}
+
 /* ─── Templates ─── */
 
 export interface Template {

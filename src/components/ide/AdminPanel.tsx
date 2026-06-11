@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Play, RefreshCw, RotateCw, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
-import { adminDeleteUser, adminListUsers, adminRestartUserHermes, type AdminUserInfo } from "@/lib/api";
+import { adminDeleteUser, adminListUsers, adminRestartUserHermes, adminResetUserHermes, type AdminUserInfo } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +29,7 @@ export function AdminPanel() {
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [restarting, setRestarting] = useState<string | null>(null);
+  const [resetting, setResetting] = useState<string | null>(null);
   const [target, setTarget] = useState<AdminUserInfo | null>(null);
 
   const loadUsers = async () => {
@@ -72,6 +73,20 @@ export function AdminPanel() {
       toast.error("启动/重启容器失败", { description: error?.message });
     } finally {
       setRestarting(null);
+    }
+  };
+
+  const resetHermes = async (user: AdminUserInfo) => {
+    if (!confirm(`确认重置 ${user.user_id} 的 Hermes？\n将删除容器并清空配置，用户下次登录时自动重建。`)) return;
+    setResetting(user.user_id);
+    try {
+      await adminResetUserHermes(user.user_id);
+      toast.success(`已重置 ${user.user_id} 的 Hermes，下次登录将重建`);
+      await loadUsers();
+    } catch (error: any) {
+      toast.error("重置容器失败", { description: error?.message });
+    } finally {
+      setResetting(null);
     }
   };
 
@@ -160,7 +175,17 @@ export function AdminPanel() {
                         size="sm"
                         variant="outline"
                         className="h-8 flex-1 min-w-[86px] xl:flex-none"
-                        disabled={restarting === user.user_id || deleting === user.user_id}
+                        disabled={resetting === user.user_id || deleting === user.user_id}
+                        onClick={() => resetHermes(user)}
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 mr-1.5 shrink-0 ${resetting === user.user_id ? "animate-spin" : ""}`} />
+                        {resetting === user.user_id ? "重置中" : "重置"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 flex-1 min-w-[86px] xl:flex-none"
+                        disabled={restarting === user.user_id || deleting === user.user_id || resetting === user.user_id}
                         onClick={() => restartHermes(user)}
                       >
                         {user.container_running ? (
@@ -174,7 +199,7 @@ export function AdminPanel() {
                         size="sm"
                         variant="destructive"
                         className="h-8 flex-1 min-w-[86px] xl:flex-none"
-                        disabled={user.protected || deleting === user.user_id || restarting === user.user_id}
+                        disabled={user.protected || deleting === user.user_id || restarting === user.user_id || resetting === user.user_id}
                         onClick={() => setTarget(user)}
                       >
                         <Trash2 className="w-3.5 h-3.5 mr-1.5 shrink-0" />
