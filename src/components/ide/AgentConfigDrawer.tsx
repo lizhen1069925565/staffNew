@@ -162,7 +162,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
         provider: m.provider || "",
         apiBase: m.base_url ?? "",
         apiKey: m.api_key,
-        contextLength: m.context_length ?? 4096,
+        contextLength: m.context_length ?? 1000000,
         enabled: true,
       }));
       if (backendModels.length === 0) return;
@@ -210,7 +210,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
         base_url: m.apiBase,
         api_key: m.apiKey,
         api_mode: "chat_completions",
-        context_length: m.contextLength ?? 4096,
+        context_length: m.contextLength ?? 1000000,
         reasoning_effort: null,
         temperature: null,
         max_tokens: null,
@@ -1067,7 +1067,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
 
   const add = () => {
     const m: MCPServer = { id: newId("mcp"), name: "新 MCP Server", url: "", transport: "http", enabled: true };
-    const next = [...bundle.mcps, m];
+    const next = [m, ...bundle.mcps];
     onChange({ ...bundle, mcps: next });
     setHermesSynced(false); // 新增后需要重新同步 Hermes 才能测试连接
   };
@@ -1254,12 +1254,12 @@ function ModelsSection({ bundle, onChange }: { bundle: AgentConfigBundle; onChan
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; models?: string[]; error?: string }>>({});
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<CustomModel>({ id: "", name: "", modelId: "", provider: "", apiBase: "", apiKey: "", contextLength: 4096, enabled: true });
+  const [form, setForm] = useState<CustomModel>({ id: "", name: "", modelId: "", provider: "", apiBase: "", apiKey: "", contextLength: 1000000, enabled: true });
 
   const setAll = (models: CustomModel[]) => onChange({ ...bundle, customModels: models });
 
   const startAdd = () => {
-    setForm({ id: newId("cm"), name: "", modelId: "", provider: "", apiBase: "", apiKey: "", contextLength: 4096, enabled: true });
+    setForm({ id: newId("cm"), name: "", modelId: "", provider: "", apiBase: "", apiKey: "", contextLength: 1000000, enabled: true });
     setEditingId(null);
     setShowForm(true);
   };
@@ -1349,7 +1349,7 @@ function ModelsSection({ bundle, onChange }: { bundle: AgentConfigBundle; onChan
               <Input value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value })} className="h-7 text-xs font-mono" placeholder="sk-..." type="password" />
             </Field>
             <Field label="上下文长度（context_length）">
-              <Input value={form.contextLength ?? 4096} onChange={(e) => setForm({ ...form, contextLength: Number(e.target.value) || 4096 })} className="h-7 text-xs font-mono" placeholder="4096" type="number" />
+              <Input value={form.contextLength ?? 1000000} onChange={(e) => setForm({ ...form, contextLength: Number(e.target.value) || 1000000 })} className="h-7 text-xs font-mono" placeholder="1000000" type="number" />
             </Field>
             <div className="flex gap-2 pt-1">
               <Button size="sm" onClick={save} className="h-7 gap-1"><Save className="w-3.5 h-3.5" />保存</Button>
