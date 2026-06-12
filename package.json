@@ -98,15 +98,8 @@
       "package.json"
     ],
     "extraResources": [
-      {
-        "from": "electron-config.example.json",
-        "to": "electron-config.example.json",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ],
-    "extraFiles": [
+      {"from": "release/backend", "to": "backend"},
+      {"from": "release/hermes", "to": "hermes"},
       {
         "from": "electron-config.example.json",
         "to": "electron-config.example.json"
@@ -114,21 +107,20 @@
     ],
     "win": {
       "signAndEditExecutable": false,
-      "target": [
-        "dir"
-      ],
+      "target": ["nsis"],
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": null
+    },
     "linux": {
-      "target": [
-        "AppImage"
-      ],
+      "target": ["AppImage"],
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "mac": {
-      "target": [
-        "dmg"
-      ],
+      "target": ["dmg"],
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     }
   },

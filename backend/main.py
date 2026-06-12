@@ -170,8 +170,9 @@ async def health():
 # ══════════════════════════════════════════════
 #  前端静态文件托管（生产模式，vite build 后生效）
 # ══════════════════════════════════════════════
-# 自动探测 dist 目录：优先 Docker 内的 backend/dist/，其次本地项目 root 的 dist/
+# 自动探测 dist 目录：PyInstaller 打包 > Docker > 本地开发
 _DIST_CANDIDATES = [
+    Path(getattr(sys, '_MEIPASS', '')) / "dist",       # PyInstaller 单文件打包
     Path(__file__).resolve().parent / "dist",          # Docker: /app/backend/dist/
     Path(__file__).resolve().parent.parent / "dist",   # Local: 项目根/dist/
 ]
@@ -203,11 +204,12 @@ if DIST_DIR.exists() and DIST_DIR.is_dir() and (DIST_DIR / "index.html").exists(
 
     print(f"[static] Serving frontend from {DIST_DIR}")
 else:
-    print(f"[static] No dist/ found, running in API-only mode (use 'npm run build' + nginx for LAN deployment)")
+    print(f"[static] No dist/ found at candidates: {_DIST_CANDIDATES}, sys._MEIPASS={getattr(sys, '_MEIPASS', 'N/A')}, running in API-only mode")
 
 
 if __name__ == "__main__":
     import uvicorn
     import os as _os
     _port = int(_os.environ.get("PORT", "8600"))
-    uvicorn.run("main:app", host="0.0.0.0", port=_port, reload=False, reload_excludes=["*.log", "server.log", "logout-*", "data/*", "__pycache__/*"])
+    # PyInstaller 打包后需直接传 app 对象而非字符串 "main:app"
+    uvicorn.run(app, host="0.0.0.0", port=_port, reload=False, reload_excludes=["*.log", "server.log", "logout-*", "data/*", "__pycache__/*"])
