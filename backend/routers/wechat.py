@@ -214,8 +214,8 @@ router = APIRouter()
 
 # Hermes API 服务地址已改为按用户动态读取（见 user_config.get_user_hermes_base）
 
-# Hermes Dashboard 地址
-HERMES_DASHBOARD = "http://127.0.0.1:9119"
+# Hermes Dashboard 地址 — 已停用
+# HERMES_DASHBOARD = "http://127.0.0.1:9119"
 
 # iLink Bot API 地址
 ILINK_BASE_URL = "https://ilinkai.weixin.qq.com"
@@ -477,114 +477,114 @@ def _parse_iso_ts(ts) -> float:
         return 0.0
 
 
-async def _get_weixin_messages_from_dashboard() -> List[Dict[str, Any]]:
-    """从 Hermes Dashboard API 拉取微信会话消息
-    
-    Hermes gateway 独占 iLink getUpdates，自建 _ilink_poll_loop 无法获取消息。
-    改为从 Dashboard API 读取 Hermes 已处理的微信会话消息。
-    """
-    messages = []
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            # 1. 获取所有会话
-            resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
-            if resp.status_code != 200:
-                print(f"[wechat dashboard] Sessions API HTTP {resp.status_code}")
-                return messages
-            
-            sessions_data = resp.json()
-            sessions = sessions_data.get("sessions", [])
-            
-            # 2. 查找 weixin 相关会话（多种匹配策略）
-            weixin_sessions = []
-            for s in sessions:
-                platform = str(s.get("platform") or "").lower()
-                source = str(s.get("source") or "").lower()
-                sid = str(s.get("id") or "").lower()
-                title = str(s.get("title") or "").lower()
-                if any(k in v for k in ["weixin", "wechat", "微信"] for v in [platform, source, sid, title]):
-                    weixin_sessions.append(s)
-
-            # ★ 按扫码绑定时刻过滤：重新扫码后的新 bot 不应看到历史 session
-            bound_at = float(_ilink_state.get("bound_at") or 0)
-            if bound_at > 0:
-                before = len(weixin_sessions)
-                weixin_sessions = [
-                    s for s in weixin_sessions
-                    if float(s.get("last_active") or 0) >= bound_at
-                    or _parse_iso_ts(s.get("created_at")) >= bound_at
-                ]
-                print(f"[wechat dashboard] bound_at={bound_at} filtered {before}->{len(weixin_sessions)}")
-            
-            if not weixin_sessions:
-                print(f"[wechat dashboard] No weixin sessions in {len(sessions)} sessions")
-                # 调试：打印前几个 session
-                for s in sessions[:5]:
-                    print(f"  session: id={s.get('id')} platform={s.get('platform')} source={s.get('source')} title={str(s.get('title',''))[:40]}")
-                return messages
-            
-            print(f"[wechat dashboard] Found {len(weixin_sessions)} weixin sessions")
-            
-            # 3. 按最后活跃时间排序
-            weixin_sessions.sort(key=lambda s: s.get("last_active", 0) or 0, reverse=True)
-            
-            # 4. 获取最新会话的消息
-            for session in weixin_sessions[:3]:
-                session_id = session.get("id", "")
-                try:
-                    msg_resp = await client.get(
-                        f"{HERMES_DASHBOARD}/api/sessions/{session_id}/messages",
-                        timeout=10.0,
-                    )
-                    if msg_resp.status_code != 200:
-                        continue
-                    
-                    msg_data = msg_resp.json()
-                    raw_messages = msg_data.get("messages", [])
-                    
-                    for m in raw_messages:
-                        role = m.get("role", "")
-                        content = m.get("content", "")
-                        
-                        # 只保留 user 和 assistant 消息
-                        if role not in ("user", "assistant"):
-                            continue
-                        # 跳过空内容
-                        if not content or not isinstance(content, str):
-                            continue
-                        # 跳过 JSON 格式的内部消息（工具调用结果等）
-                        stripped = content.strip()
-                        if stripped.startswith("{") and stripped.endswith("}"):
-                            try:
-                                json.loads(stripped)
-                                continue
-                            except:
-                                pass
-                        
-                        # 转换时间戳为 ISO 格式
-                        ts = m.get("timestamp", "")
-                        if ts and isinstance(ts, (int, float)):
-                            ts = datetime.datetime.fromtimestamp(ts).isoformat()
-                        
-                        messages.append({
-                            "id": f"{session_id}:{m.get('id', uuid.uuid4())}",
-                            "role": role,
-                            "content": content,
-                            "from_user_id": "",
-                            "session_id": session_id,
-                            "timestamp": ts or "",
-                        })
-                except Exception as e:
-                    print(f"[wechat dashboard] Error reading session {session_id}: {e}")
-                    continue
-            
-            print(f"[wechat dashboard] Returning {len(messages)} weixin messages")
-    except httpx.ConnectError:
-        print("[wechat dashboard] Dashboard API 不可用（连接被拒绝）")
-    except Exception as e:
-        print(f"[wechat dashboard] Error: {e}")
-    
-    return messages
+# async def _get_weixin_messages_from_dashboard() -> List[Dict[str, Any]]:
+#     """从 Hermes Dashboard API 拉取微信会话消息 — 已停用
+#     
+#     Hermes gateway 独占 iLink getUpdates，自建 _ilink_poll_loop 无法获取消息。
+#     改为从 Dashboard API 读取 Hermes 已处理的微信会话消息。
+#     """
+#     messages = []
+#     try:
+#         async with httpx.AsyncClient(timeout=10.0) as client:
+#             # 1. 获取所有会话
+#             resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
+#             if resp.status_code != 200:
+#                 print(f"[wechat dashboard] Sessions API HTTP {resp.status_code}")
+#                 return messages
+#             
+#             sessions_data = resp.json()
+#             sessions = sessions_data.get("sessions", [])
+#             
+#             # 2. 查找 weixin 相关会话（多种匹配策略）
+#             weixin_sessions = []
+#             for s in sessions:
+#                 platform = str(s.get("platform") or "").lower()
+#                 source = str(s.get("source") or "").lower()
+#                 sid = str(s.get("id") or "").lower()
+#                 title = str(s.get("title") or "").lower()
+#                 if any(k in v for k in ["weixin", "wechat", "微信"] for v in [platform, source, sid, title]):
+#                     weixin_sessions.append(s)
+#
+#             # ★ 按扫码绑定时刻过滤：重新扫码后的新 bot 不应看到历史 session
+#             bound_at = float(_ilink_state.get("bound_at") or 0)
+#             if bound_at > 0:
+#                 before = len(weixin_sessions)
+#                 weixin_sessions = [
+#                     s for s in weixin_sessions
+#                     if float(s.get("last_active") or 0) >= bound_at
+#                     or _parse_iso_ts(s.get("created_at")) >= bound_at
+#                 ]
+#                 print(f"[wechat dashboard] bound_at={bound_at} filtered {before}->{len(weixin_sessions)}")
+#             
+#             if not weixin_sessions:
+#                 print(f"[wechat dashboard] No weixin sessions in {len(sessions)} sessions")
+#                 # 调试：打印前几个 session
+#                 for s in sessions[:5]:
+#                     print(f"  session: id={s.get('id')} platform={s.get('platform')} source={s.get('source')} title={str(s.get('title',''))[:40]}")
+#                 return messages
+#             
+#             print(f"[wechat dashboard] Found {len(weixin_sessions)} weixin sessions")
+#             
+#             # 3. 按最后活跃时间排序
+#             weixin_sessions.sort(key=lambda s: s.get("last_active", 0) or 0, reverse=True)
+#             
+#             # 4. 获取最新会话的消息
+#             for session in weixin_sessions[:3]:
+#                 session_id = session.get("id", "")
+#                 try:
+#                     msg_resp = await client.get(
+#                         f"{HERMES_DASHBOARD}/api/sessions/{session_id}/messages",
+#                         timeout=10.0,
+#                     )
+#                     if msg_resp.status_code != 200:
+#                         continue
+#                     
+#                     msg_data = msg_resp.json()
+#                     raw_messages = msg_data.get("messages", [])
+#                     
+#                     for m in raw_messages:
+#                         role = m.get("role", "")
+#                         content = m.get("content", "")
+#                         
+#                         # 只保留 user 和 assistant 消息
+#                         if role not in ("user", "assistant"):
+#                             continue
+#                         # 跳过空内容
+#                         if not content or not isinstance(content, str):
+#                             continue
+#                         # 跳过 JSON 格式的内部消息（工具调用结果等）
+#                         stripped = content.strip()
+#                         if stripped.startswith("{") and stripped.endswith("}"):
+#                             try:
+#                                 json.loads(stripped)
+#                                 continue
+#                             except:
+#                                 pass
+#                         
+#                         # 转换时间戳为 ISO 格式
+#                         ts = m.get("timestamp", "")
+#                         if ts and isinstance(ts, (int, float)):
+#                             ts = datetime.datetime.fromtimestamp(ts).isoformat()
+#                         
+#                         messages.append({
+#                             "id": f"{session_id}:{m.get('id', uuid.uuid4())}",
+#                             "role": role,
+#                             "content": content,
+#                             "from_user_id": "",
+#                             "session_id": session_id,
+#                             "timestamp": ts or "",
+#                         })
+#                 except Exception as e:
+#                     print(f"[wechat dashboard] Error reading session {session_id}: {e}")
+#                     continue
+#             
+#             print(f"[wechat dashboard] Returning {len(messages)} weixin messages")
+#     except httpx.ConnectError:
+#         print("[wechat dashboard] Dashboard API 不可用（连接被拒绝）")
+#     except Exception as e:
+#         print(f"[wechat dashboard] Error: {e}")
+#     
+#     return messages
 
 
 # 从 Hermes 的 weixin accounts 文件初始化 iLink 状态
@@ -1161,20 +1161,20 @@ async def wechat_sessions(request: Request):
     if not state.get("bot_token"):
         return {"sessions": [], "weixin_connected": False}
     
-    # 从 Dashboard API 获取 weixin 会话
+    # ★ Dashboard API 已停用，跳过 sessions 查询
     dashboard_sessions = []
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
-            if resp.status_code == 200:
-                sessions_data = resp.json()
-                for s in sessions_data.get("sessions", []):
-                    source = str(s.get("source") or "").lower()
-                    platform = str(s.get("platform") or "").lower()
-                    if "weixin" in source or "wechat" in source or "weixin" in platform:
-                        dashboard_sessions.append(s)
-    except Exception as e:
-        print(f"[wechat sessions] Dashboard query failed: {e}")
+    # try:
+    #     async with httpx.AsyncClient(timeout=5.0) as client:
+    #         resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
+    #         if resp.status_code == 200:
+    #             sessions_data = resp.json()
+    #             for s in sessions_data.get("sessions", []):
+    #                 source = str(s.get("source") or "").lower()
+    #                 platform = str(s.get("platform") or "").lower()
+    #                 if "weixin" in source or "wechat" in source or "weixin" in platform:
+    #                     dashboard_sessions.append(s)
+    # except Exception as e:
+    #     print(f"[wechat sessions] Dashboard query failed: {e}")
 
     # ★ 按扫码绑定时刻过滤：重新扫码的新 bot 不应看到历史 session
     bound_at = float(state.get("bound_at") or 0)
@@ -1240,13 +1240,14 @@ async def wechat_sync_messages(request: Request, since: float = 0, limit: int = 
         #   但 Dashboard API 已能返回当前 profile 的 weixin session。
         #   直接走 Dashboard 路径，凭证为空时也能拉取 Hermes 已处理的消息。
 
-        # ★ 优先从 Hermes Dashboard API 拉取微信会话消息
-        all_messages = await _get_weixin_messages_from_dashboard()
+        # ★ Dashboard API 已停用，直接使用自建消息存储
+        # all_messages = await _get_weixin_messages_from_dashboard()
         
-        # 如果 Dashboard 无消息，回退到自建消息存储
-        if not all_messages and _ilink_messages:
-            all_messages = _ilink_messages.copy()
-            print(f"[wechat sync] Dashboard empty, using _ilink_messages: {len(all_messages)} msgs")
+        # 使用自建消息存储
+        all_messages = _ilink_messages.copy()
+        print(f"[wechat sync] Using _ilink_messages: {len(all_messages)} msgs")
+        
+        # 如果自建存储无消息，返回空
 
         # 按时间过滤
         if since > 0:

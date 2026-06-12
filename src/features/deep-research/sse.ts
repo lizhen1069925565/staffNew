@@ -5,6 +5,8 @@
  * 解析 SSE,逐事件回调 onEvent。
  */
 
+import { getCurrentUser } from "@/lib/api";
+
 // 深度研究统一走 Vite 代理 /deepresearch -> http://localhost:8003 (见 vite.config.ts)
 const DEEP_RESEARCH_BASE = "/api";
 
@@ -45,9 +47,12 @@ export async function deepResearchStream(
 
   let res: Response;
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "text/event-stream" };
+    const user = getCurrentUser();
+    if (user) headers["X-User-ID"] = user;
     res = await fetch(`${DEEP_RESEARCH_BASE}/deepresearch`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      headers,
       body: JSON.stringify(body),
       signal: options?.signal,
     });

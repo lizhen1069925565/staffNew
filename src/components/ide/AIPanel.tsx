@@ -270,8 +270,14 @@ export function AIPanel(props: Props) {
   const wechatSSERef = useRef<EventSource | null>(null);
 
   const activeConv = props.conversations.find((c) => c.id === props.activeConversationId);
-  // ★ 未绑定判定：会话ID是占位且健康检查也未连上
-  const isUnboundWechat = activeConv?.hermesSessionId === "weixin-unbound" && !wechatHealthState.connected;
+  // ★ 微信会话判定：平台为 wechat 或 ID 匹配合并（含占位 + 历史会话）
+  const isWechatSession = activeConv?.platform === "wechat"
+    || props.activeConversationId === "hermes-weixin-unbound"
+    || props.activeConversationId === "hermes-weixin-persist";
+  // ★ 未绑定判定：微信会话 + 健康未连
+  //    未绑定时历史微信会话也显示扫码入口，不显示对话内容
+  //    扫码 confirmed 后清除状态，由 health 轮询接管
+  const isUnboundWechat = isWechatSession && !wechatHealthState.connected;
 
   // ★ 启动微信扫码登录（新 REST API + SSE）
   const startWechatLogin = useCallback(async () => {
@@ -295,6 +301,10 @@ export function AIPanel(props: Props) {
             es.close();
             wechatSSERef.current = null;
             toast({ title: "微信绑定成功", description: `账号: ${payload.account_id || "已连接"}` });
+            // ★ 清除扫码状态，由 health 轮询接管 → isUnboundWechat 自动变为 false
+            setWechatScanStatus("");
+            setWechatSessionId("");
+            setWechatQrImg("");
             window.dispatchEvent(new Event("wechat-bound"));
             props.onWechatBound?.();
           } else if (st === "expired") {
@@ -652,13 +662,7 @@ export function AIPanel(props: Props) {
                   </div>
                 )}
 
-                {/* ── 绑定成功 ── */}
-                {wechatScanStatus === "confirmed" && (
-                  <div className="flex items-center gap-2 text-green-500 text-sm font-medium justify-center mt-4">
-                    <Check className="w-4 h-4" />
-                    微信绑定成功
-                  </div>
-                )}
+                {/* ── 绑定成功（不再展示，直接跳转对话） ── */}
               </div>
             ) : (
               <>

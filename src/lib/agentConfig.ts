@@ -360,7 +360,7 @@ export async function dispatchToChannel(ch: Channel, payload: { title?: string; 
   try {
     const res = await fetch("/api/channel/dispatch", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-User-ID": getCurrentUser() || "anonymous" },
       body: JSON.stringify({
         type: ch.type,
         config: ch[ch.type] ?? {},

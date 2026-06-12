@@ -10,13 +10,18 @@ import { useEffect, useState, useCallback } from "react";
 import { ChevronRight, Telescope, RefreshCw, AlertCircle, Loader2 } from "lucide-react";
 import type { DocNode } from "@/data/mock";
 import { getApiBase } from "@/lib/apiBase";
+import { getCurrentUser } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useDeepResearchTreeKey, EVT_TREE_REFRESH } from "../settings";
 
 async function fetchAbsTree(path: string): Promise<{ tree: DocNode[] }> {
+  const headers: Record<string, string> = {};
+  const user = getCurrentUser();
+  if (user) headers["X-User-ID"] = user;
   const res = await fetch(
     `${getApiBase()}/api/workspace/abs-tree?path=${encodeURIComponent(path)}`,
+    { headers },
   );
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);

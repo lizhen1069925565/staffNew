@@ -1,5 +1,6 @@
 import JSZip from "jszip";
 import type { DocNode } from "@/data/mock";
+import { getCurrentUser } from "@/lib/api";
 
 function dataUrlToBlob(dataUrl: string): Blob {
   const [meta, b64] = dataUrl.split(",");
@@ -28,7 +29,10 @@ function triggerDownload(blob: Blob, filename: string) {
 /** 下载 API URL 指向的二进制文件 */
 async function fetchApiUrlBlob(url: string): Promise<Blob | null> {
   try {
-    const res = await fetch(url);
+    const headers: HeadersInit = {};
+    const user = getCurrentUser();
+    if (user) headers["X-User-ID"] = user;
+    const res = await fetch(url, { headers });
     if (!res.ok) return null;
     return res.blob();
   } catch {

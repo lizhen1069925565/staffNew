@@ -29,8 +29,6 @@ import { Button } from "@/components/ui/button";
 
 /* ─── 微信连接状态面板（普通用户） ─── */
 function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = false }: { onClose?: () => void; onSyncConversations?: () => Promise<void>; hermesConnected?: boolean }) {
-  const [weixinConnected, setWeixinConnected] = useState(false);
-  const [ilinkRunning, setIlinkRunning] = useState(false);
   const [wechatSession, setWechatSession] = useState<HermesSession | null>(null);
   const [loading, setLoading] = useState(false);
   // ★ health 状态（共享轮询，不自行调用 wechatHealth）
@@ -43,17 +41,15 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
     setLoading(true);
     try {
       const data = await fetchWechatSessions();
-      setWeixinConnected(data.weixin_connected || data.ilink_poll_running || health.connected);
-      setIlinkRunning(data.ilink_poll_running);
+      // ★ 仅用 /api/wechat/health 判断微信连接状态（Dashboard 已停用）
       if (data.sessions.length > 0) {
         setWechatSession(data.sessions[0]);
       }
     } catch {
-      setWeixinConnected(false);
-      setIlinkRunning(false);
+      // fetchWechatSessions 失败时保持当前 health 状态
     }
     setLoading(false);
-  }, [health.connected]);
+  }, []);
 
   const [rebinding, setRebinding] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -119,8 +115,8 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
       <div className="flex items-center justify-between px-3 h-9 border-b border-border shrink-0">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">微信桥接</span>
         <div className="flex items-center gap-1">
-          {weixinConnected && <span title="微信已连接"><Wifi className="w-3 h-3 text-green-500" /></span>}
-          {!weixinConnected && <span title="未连接"><WifiOff className="w-3 h-3 text-red-400" /></span>}
+          {health.connected && <span title="微信已连接"><Wifi className="w-3 h-3 text-green-500" /></span>}
+          {!health.connected && <span title="未连接"><WifiOff className="w-3 h-3 text-red-400" /></span>}
           {onClose && (
             <button onClick={onClose} className="p-1 rounded hover:bg-[hsl(var(--surface-2))]">
               <X className="w-3 h-3 text-muted-foreground" />
@@ -131,7 +127,7 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
 
       <ScrollArea className="flex-1">
         <div className="p-3 space-y-3">
-          {weixinConnected ? (
+          {health.connected ? (
             <div className="rounded-md border border-green-200 bg-green-50 dark:bg-green-900/20 dark:border-green-800 px-3 py-3 text-[11px] text-green-700 dark:text-green-300">
               <div className="flex items-center gap-1.5 font-medium mb-1">
                 <Wifi className="w-3.5 h-3.5" /> 微信已连接
@@ -154,9 +150,6 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
                 {!health.connected && !hermesConnected && (
                   <div>请确保 Hermes Agent 已启动并完成微信扫码登录。</div>
                 )}
-                {health.connected && !weixinConnected && (
-                  <div>请点击下方「扫码绑定微信」完成微信关联。</div>
-                )}
                 {health.error && <div className="text-red-500">错误: {health.error}</div>}
               </div>
             </div>
@@ -167,7 +160,7 @@ function WechatStatusPanel({ onClose, onSyncConversations, hermesConnected = fal
               <div className="flex items-center gap-2 mb-1">
                 <Smartphone className="w-3.5 h-3.5 text-green-500" />
                 <span className="text-xs font-medium">微信会话</span>
-                {weixinConnected && (
+                {health.connected && (
                   <span className="text-[8px] px-1 py-0.5 rounded border border-green-300 text-green-600">同步</span>
                 )}
               </div>

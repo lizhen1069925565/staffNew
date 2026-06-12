@@ -210,4 +210,4 @@ if __name__ == "__main__":
     import uvicorn
     import os as _os
     _port = int(_os.environ.get("PORT", "8600"))
-    uvicorn.run("main:app", host="0.0.0.0", port=_port, reload=True)
+    uvicorn.run("main:app", host="0.0.0.0", port=_port, reload=False, reload_excludes=["*.log", "server.log", "logout-*", "data/*", "__pycache__/*"])

@@ -198,7 +198,7 @@ for d in (DATA_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 # 注意：用户专属工作区目录在首次访问时按需创建（_get_ws_dir）
 
 # ─── Hermes Agent 配置 ───
-HERMES_BASE = os.environ.get("HERMES_BASE", "http://192.168.22.222:8642")
+HERMES_BASE = os.environ.get("HERMES_BASE", "http://192.168.23.98:8642")
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41")
 # Hermes 可访问的 skills 根路径（宿主机路径，默认跟随 DATA_DIR）
 HERMES_SKILLS_BASE = os.environ.get("HERMES_SKILLS_BASE", str(WORKSPACES_ROOT))

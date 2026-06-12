@@ -185,8 +185,9 @@ export function useConversations() {
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
 
   // ★ 确保 activeId 始终指向一个有效会话，避免消息发送后无归属
+  //    但 hermes-weixin-unbound 是占位 ID，用于 rebind/扫码流程，不自动复位
   useEffect(() => {
-    if (conversations.length > 0 && !conversations.some((c) => c.id === activeId)) {
+    if (conversations.length > 0 && activeId !== "hermes-weixin-unbound" && !conversations.some((c) => c.id === activeId)) {
       setActiveId(conversations[0].id);
     }
   }, [conversations, activeId]);
@@ -226,16 +227,15 @@ export function useConversations() {
         return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-") && _isCurrentUserSession(s);
       });
 
-      // ★ 如果没有微信会话，添加占位项
-      //    已绑定时显示正常会话；未绑定时显示扫码入口
+      // ★ 微信已连接时无微信会话，添加占位项；未绑定时不显示
       const hasWechat = filtered.some((s) => s.platform === "wechat");
-      if (!hasWechat && getCurrentUser()) {
+      if (!hasWechat && isWeixinConnected && getCurrentUser()) {
         filtered.push({
           id: "weixin-unbound",
           source: "weixin",
           platform: "wechat",
-          title: isWeixinConnected ? "微信会话" : "微信会话（未绑定）",
-          preview: isWeixinConnected ? "微信已连接，消息双向同步" : "点击扫码绑定微信",
+          title: "微信会话",
+          preview: "微信已连接，消息双向同步",
           message_count: 0,
           updated_at: new Date().toISOString(),
           last_active: Date.now() / 1000,

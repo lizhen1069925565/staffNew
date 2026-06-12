@@ -903,6 +903,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             : (conv.active?.hermesSessionId ?? `quill-${conv.activeId}`),
           workspace: currentWs,
           doc_path: activeDoc?.workspacePath,
+          sync_to_wechat: convPlatform === "wechat",
           onReasoning: (delta) => {
             setStreamingReasoning((prev) => (prev ?? "") + delta);
             setStreamItems((prev) => [...prev, { type: "reasoning", content: delta, ts: Date.now() }]);

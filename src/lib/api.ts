@@ -268,19 +268,24 @@ export interface HermesConfig {
 }
 
 export async function fetchHermesConfig(): Promise<HermesConfig | null> {
-  try {
-    return await request<HermesConfig>("/api/hermes/config");
-  } catch {
-    return null;
-  }
+  // ★ Hermes Dashboard 已停用，返回 null
+  return null;
+  // try {
+  //   return await request<HermesConfig>("/api/hermes/config");
+  // } catch {
+  //   return null;
+  // }
 }
 
-/** 将 toolsets 配置推送到 Hermes Agent（通过后端代理） */
+/** 将 toolsets 配置推送到 Hermes Agent（通过后端代理） — 已停用 */
 export async function pushHermesToolsets(toolsets: string[]): Promise<{ ok: boolean }> {
-  return request("/api/hermes/config", {
-    method: "PUT",
-    body: JSON.stringify({ toolsets }),
-  });
+  // ★ Hermes Dashboard 已停用，直接返回成功
+  console.log(`[Dashboard 已停用] 跳过推送 toolsets: ${toolsets.join(", ")}`);
+  return { ok: true };
+  // return request("/api/hermes/config", {
+  //   method: "PUT",
+  //   body: JSON.stringify({ toolsets }),
+  // });
 }
 
 /** 获取 Hermes 已注册的 MCP 服务器列表 */
@@ -446,25 +451,31 @@ export interface HermesSessionMessage {
 }
 
 export async function fetchHermesSessions(): Promise<HermesSession[]> {
-  try {
-    const data = await request<{ sessions?: HermesSession[] }>("/api/hermes/dashboard/sessions");
-    return data.sessions ?? [];
-  } catch {
-    return [];
-  }
+  // ★ Hermes Dashboard 已停用，直接返回空
+  return [];
+  // try {
+  //   const data = await request<{ sessions?: HermesSession[] }>("/api/hermes/dashboard/sessions");
+  //   return data.sessions ?? [];
+  // } catch {
+  //   return [];
+  // }
 }
 
 export async function fetchHermesSessionMessages(sessionId: string): Promise<HermesSessionMessage[]> {
-  const data = await request<{ messages?: HermesSessionMessage[] }>(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}/messages`);
-  return data.messages ?? [];
+  // ★ Hermes Dashboard 已停用，直接返回空
+  return [];
+  // const data = await request<{ messages?: HermesSessionMessage[] }>(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}/messages`);
+  // return data.messages ?? [];
 }
 
 export async function fetchHermesDashboardStatus(): Promise<{ gateway_running?: boolean; active_sessions?: number; platforms?: Record<string, string> }> {
-  try {
-    return request("/api/hermes/dashboard/status");
-  } catch {
-    return {};
-  }
+  // ★ Hermes Dashboard 已停用，直接返回空
+  return {};
+  // try {
+  //   return request("/api/hermes/dashboard/status");
+  // } catch {
+  //   return {};
+  // }
 }
 
 /** 从自建 iLink 长轮询获取微信会话列表（替代 Hermes Dashboard 的 weixin 会话） */
@@ -477,7 +488,10 @@ export async function fetchWechatSessions(): Promise<{ sessions: HermesSession[]
 }
 
 export async function deleteHermesSession(sessionId: string): Promise<{ ok?: boolean }> {
-  return request(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+  // ★ Hermes Dashboard 已停用，返回成功但不执行
+  console.log(`[Dashboard 已停用] 跳过删除 session: ${sessionId}`);
+  return { ok: true };
+  // return request(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
 }
 
 export async function hermesModels(): Promise<{ object: string; data: HermesModel[] }> {
@@ -548,6 +562,8 @@ export async function hermesChatStream(
     sessionId?: string;
     /** 透传给后端的 X-Hermes-Session-Key */
     sessionKey?: string;
+    /** 微信会话消息同步到微信 */
+    sync_to_wechat?: boolean;
   },
 ): Promise<void> {
   const body: Record<string, unknown> = {
@@ -561,6 +577,7 @@ export async function hermesChatStream(
   }
   if (options?.workspace) body.workspace = options.workspace;
   if (options?.doc_path) body.doc_path = options.doc_path;
+  if (options?.sync_to_wechat) body.sync_to_wechat = true;
   // ★ 构建请求头（含 X-Hermes-Session-Id / X-Hermes-Session-Key）
   const reqHeaders: Record<string, string> = { "Content-Type": "application/json" };
   if (options?.sessionId) reqHeaders["X-Hermes-Session-Id"] = options.sessionId;
