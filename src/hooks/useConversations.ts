@@ -21,6 +21,51 @@ function KEY(): string { return `V-Staffl.${_userPrefix()}conversations.v1`; }
 function ACTIVE_KEY(): string { return `V-Staffl.${_userPrefix()}conversations.active`; }
 function HERMES_MSG_KEY(): string { return `V-Staffl.${_userPrefix()}hermes.messages.v1`; }
 
+/* ─── 安全的 localStorage setItem（配额不足时降级处理） ─── */
+function safeSetItem(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "QuotaExceededError") {
+      console.warn(`[useConversations] localStorage quota exceeded for key=${key}, trying recovery...`);
+      // 第一步：清空 Hermes 消息缓存（通常占用最大）
+      try {
+        localStorage.removeItem(HERMES_MSG_KEY());
+      } catch {/* ignore */}
+      // 第二步：清空非当前用户的 conversations 数据
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("V-Staffl.") && k !== key && k !== ACTIVE_KEY()) {
+          try { localStorage.removeItem(k); } catch {/* ignore */}
+        }
+      }
+      // 第三步：重试写入
+      try {
+        localStorage.setItem(key, value);
+        console.warn(`[useConversations] recovered from quota exceeded for key=${key}`);
+        return true;
+      } catch (e2) {
+        // 最终降级：只保存最近 3 个会话、每个最多 50 条消息的精简版
+        if (key === KEY()) {
+          try {
+            const convs = JSON.parse(value) as Conversation[];
+            const slim = convs.slice(0, 3).map(c => ({
+              ...c,
+              messages: c.messages.slice(-50).map(m => ({ id: m.id, role: m.role, content: m.content?.slice(0, 500), time: m.time })),
+            }));
+            localStorage.setItem(key, JSON.stringify(slim));
+            console.warn(`[useConversations] saved slimmed version for key=${key}`);
+            return true;
+          } catch {/* ignore */}
+        }
+        return false;
+      }
+    }
+    return false;
+  }
+}
+
 /* ─── Hermes 消息缓存读写 ─── */
 function loadHermesMessageCache(): Record<string, ChatMessage[]> {
   try {
@@ -30,9 +75,7 @@ function loadHermesMessageCache(): Record<string, ChatMessage[]> {
   return {};
 }
 function saveHermesMessageCache(cache: Record<string, ChatMessage[]>) {
-  try {
-    localStorage.setItem(HERMES_MSG_KEY(), JSON.stringify(cache));
-  } catch {/* ignore */}
+  safeSetItem(HERMES_MSG_KEY(), JSON.stringify(cache));
 }
 
 /* ─── Hermes 会话/消息 → Conversation/ChatMessage 转换 ─── */
@@ -121,7 +164,7 @@ function load(): Conversation[] {
     referencedDocs: [],
   };
   // 立即写入 localStorage，防止后续 load() 重复创建
-  try { localStorage.setItem(KEY(), JSON.stringify([seed])); } catch {/* ignore */}
+  try { safeSetItem(KEY(), JSON.stringify([seed])); } catch {/* ignore */}
   return [seed];
 }
 
@@ -145,7 +188,7 @@ export function useConversations() {
   // 合并：本地会话 + Hermes 远程会话（Hermes 会话排在后面）
   const conversations = [...localConversations, ...hermesConversations];
 
-  // 持久化本地会话到 localStorage（防 HMR 热重载时将种子覆盖旧数据）
+  // ★ 持久化本地会话到 localStorage（防 HMR 热重载时将种子覆盖旧数据）
   const lastSavedRef = useRef<string>("");
   useEffect(() => {
     const now = JSON.stringify(localConversations);
@@ -162,10 +205,10 @@ export function useConversations() {
       } catch {/* ignore */}
     }
     lastSavedRef.current = now;
-    localStorage.setItem(KEY(), now);
+    safeSetItem(KEY(), now);
   }, [localConversations]);
   useEffect(() => {
-    localStorage.setItem(ACTIVE_KEY(), activeId);
+    safeSetItem(ACTIVE_KEY(), activeId);
   }, [activeId]);
   // Hermes 会话消息持久化到 localStorage（增量合并，不用空列表覆盖）
   useEffect(() => {

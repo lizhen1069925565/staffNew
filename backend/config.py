@@ -157,7 +157,8 @@ if not _HERMES_AGENT_VENV:
 HERMES_AGENT_VENV = _HERMES_AGENT_VENV or f"{WSL_HOME}/hermes-agent/.venv/bin/hermes"
 
 # 自动推导 Python 路径（假设在同一个 bin 目录下）
-HERMES_PYTHON = os.environ.get("HERMES_PYTHON", str(Path(HERMES_BIN).parent / "python"))
+# ★ normalize: Windows Path 会生成反斜杠，但需要传入 WSL bash，必须用正斜杠
+HERMES_PYTHON = os.environ.get("HERMES_PYTHON", str(Path(HERMES_BIN).parent / "python")).replace("\\", "/")
 print(f"[config] WSL_HOME = {WSL_HOME}")
 print(f"[config] HERMES_BIN = {HERMES_BIN}")
 print(f"[config] HERMES_AGENT_VENV = {HERMES_AGENT_VENV}")

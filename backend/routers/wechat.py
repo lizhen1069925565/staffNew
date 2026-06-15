@@ -186,9 +186,11 @@ def _restart_hermes_gateway(profile: str = None):
         print(f"[gateway] Kill existing failed: {e}")
 
     # 2. nohup + setsid 后台启动
+    # ★ -u 确保 Python 无缓冲输出（否则日志文件可能为空）
+    # ★ cd 使用 WSL_HOME 避免 $HOME 在 WSL/Windows 混合环境下解析为 Windows 路径
     start_cmd = (
-        f"cd $HOME && "
-        f"nohup setsid {HERMES_PYTHON} -m hermes_cli.main "
+        f"cd {WSL_HOME} && "
+        f"nohup setsid {HERMES_PYTHON} -u -m hermes_cli.main "
         f"--profile {profile} gateway run --replace "
         f"> {log_file} 2>&1 < /dev/null & "
         f"echo started_pid=$!"
