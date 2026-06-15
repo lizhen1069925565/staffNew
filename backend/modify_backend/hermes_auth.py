@@ -7,7 +7,7 @@ import httpx as _httpx
 from contextvars import ContextVar
 import fastapi.responses
 
-from config import HERMES_API_KEY
+from config import HERMES_API_KEY, HERMES_BASE
 
 HERMES_AUTH_HEADER = f"Bearer {HERMES_API_KEY}"
 
@@ -29,7 +29,12 @@ def _url_matches(url) -> bool:
     if url is None:
         return False
     s = str(url)
-    return s.startswith("http://127.0.0.1:8642") or s.startswith("http://127.0.0.1:9119")
+    if s.startswith("http://127.0.0.1:8642") or s.startswith("http://127.0.0.1:9119"):
+        return True
+    # 也匹配 .env 中配置的 HERMES_BASE（避免因 IP 不匹配导致 auth header 漏注）
+    if HERMES_BASE and s.startswith(HERMES_BASE.rstrip("/")):
+        return True
+    return False
 
 
 class _StreamContextWrapper:

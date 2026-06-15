@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import type { ChatMessage, Conversation } from "@/data/mock";
-import { fetchHermesSessions, fetchHermesSessionMessages, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, wechatHealth, type HermesSession, type HermesSessionMessage, getCurrentUser } from "@/lib/api";
+import { fetchHermesSessions, fetchHermesSessionMessages, fetchHermesSessionDetail, deleteHermesSession, fetchWechatSessions, wechatSyncMessages, wechatHealth, type HermesSession, type HermesSessionMessage, type HermesMessageSummary, getCurrentUser } from "@/lib/api";
 
 /** 判断 Hermes session 是否属于当前用户
  * 微信会话（platform=wechat）不过滤，所有用户共享同一个微信 bot */
@@ -21,6 +21,51 @@ function KEY(): string { return `V-Staffl.${_userPrefix()}conversations.v1`; }
 function ACTIVE_KEY(): string { return `V-Staffl.${_userPrefix()}conversations.active`; }
 function HERMES_MSG_KEY(): string { return `V-Staffl.${_userPrefix()}hermes.messages.v1`; }
 
+/* ─── 安全的 localStorage setItem（配额不足时降级处理） ─── */
+function safeSetItem(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "QuotaExceededError") {
+      console.warn(`[useConversations] localStorage quota exceeded for key=${key}, trying recovery...`);
+      // 第一步：清空 Hermes 消息缓存（通常占用最大）
+      try {
+        localStorage.removeItem(HERMES_MSG_KEY());
+      } catch {/* ignore */}
+      // 第二步：清空非当前用户的 conversations 数据
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("V-Staffl.") && k !== key && k !== ACTIVE_KEY()) {
+          try { localStorage.removeItem(k); } catch {/* ignore */}
+        }
+      }
+      // 第三步：重试写入
+      try {
+        localStorage.setItem(key, value);
+        console.warn(`[useConversations] recovered from quota exceeded for key=${key}`);
+        return true;
+      } catch (e2) {
+        // 最终降级：只保存最近 3 个会话、每个最多 50 条消息的精简版
+        if (key === KEY()) {
+          try {
+            const convs = JSON.parse(value) as Conversation[];
+            const slim = convs.slice(0, 3).map(c => ({
+              ...c,
+              messages: c.messages.slice(-50).map(m => ({ id: m.id, role: m.role, content: m.content?.slice(0, 500), time: m.time })),
+            }));
+            localStorage.setItem(key, JSON.stringify(slim));
+            console.warn(`[useConversations] saved slimmed version for key=${key}`);
+            return true;
+          } catch {/* ignore */}
+        }
+        return false;
+      }
+    }
+    return false;
+  }
+}
+
 /* ─── Hermes 消息缓存读写 ─── */
 function loadHermesMessageCache(): Record<string, ChatMessage[]> {
   try {
@@ -30,24 +75,30 @@ function loadHermesMessageCache(): Record<string, ChatMessage[]> {
   return {};
 }
 function saveHermesMessageCache(cache: Record<string, ChatMessage[]>) {
-  try {
-    localStorage.setItem(HERMES_MSG_KEY(), JSON.stringify(cache));
-  } catch {/* ignore */}
+  safeSetItem(HERMES_MSG_KEY(), JSON.stringify(cache));
 }
 
 /* ─── Hermes 会话/消息 → Conversation/ChatMessage 转换 ─── */
 
 function hermesSessionToConversation(s: HermesSession): Conversation {
-  const ts = s.updated_at ? new Date(s.updated_at).getTime() : Date.now();
-  const createdTs = s.created_at ? new Date(s.created_at).getTime() : ts;
+  const ts = s.started_at ? s.started_at * 1000 : Date.now();
+  const createdTs = s._local?.first_seen ? s._local.first_seen * 1000 : ts;
+  const lastActive = s._local?.last_active ? s._local.last_active * 1000 : (typeof s.last_active === "number" && s.last_active > 0 ? s.last_active * 1000 : ts);
   const isWechat = s.platform === "wechat";
   const isUnbound = s.id === "weixin-unbound";
+  // ★ 从 messages_summary 预填充消息摘要（显示预览用）
+  const summaryMessages: ChatMessage[] = (s.messages_summary || []).map((m: HermesMessageSummary) => ({
+    id: String(m.id),
+    role: m.role as ChatMessage["role"],
+    content: m.content_preview,
+    time: m.timestamp ? new Date(m.timestamp * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "",
+  }));
   return {
     id: isWechat ? (isUnbound ? "hermes-weixin-unbound" : "hermes-weixin-persist") : `hermes-${s.id}`,
-    title: s.title ?? (isWechat ? (isUnbound ? "微信会话（未绑定）" : "微信会话") : (s.id ?? "")),
-    messages: [], // 消息懒加载
+    title: s.title ?? s.preview ?? (isWechat ? (isUnbound ? "微信会话（未绑定）" : "微信会话") : (s.id ?? "")),
+    messages: summaryMessages,
     createdAt: createdTs,
-    updatedAt: typeof s.last_active === "number" && s.last_active > 0 ? s.last_active * 1000 : ts,
+    updatedAt: lastActive,
     platform: isWechat ? "wechat" : (s.platform ?? "hermes"),
     hermesSessionId: isWechat ? (isUnbound ? "weixin-unbound" : "weixin-persist-v2") : s.id,
   };
@@ -121,7 +172,7 @@ function load(): Conversation[] {
     referencedDocs: [],
   };
   // 立即写入 localStorage，防止后续 load() 重复创建
-  try { localStorage.setItem(KEY(), JSON.stringify([seed])); } catch {/* ignore */}
+  try { safeSetItem(KEY(), JSON.stringify([seed])); } catch {/* ignore */}
   return [seed];
 }
 
@@ -145,7 +196,7 @@ export function useConversations() {
   // 合并：本地会话 + Hermes 远程会话（Hermes 会话排在后面）
   const conversations = [...localConversations, ...hermesConversations];
 
-  // 持久化本地会话到 localStorage（防 HMR 热重载时将种子覆盖旧数据）
+  // ★ 持久化本地会话到 localStorage（防 HMR 热重载时将种子覆盖旧数据）
   const lastSavedRef = useRef<string>("");
   useEffect(() => {
     const now = JSON.stringify(localConversations);
@@ -162,10 +213,10 @@ export function useConversations() {
       } catch {/* ignore */}
     }
     lastSavedRef.current = now;
-    localStorage.setItem(KEY(), now);
+    safeSetItem(KEY(), now);
   }, [localConversations]);
   useEffect(() => {
-    localStorage.setItem(ACTIVE_KEY(), activeId);
+    safeSetItem(ACTIVE_KEY(), activeId);
   }, [activeId]);
   // Hermes 会话消息持久化到 localStorage（增量合并，不用空列表覆盖）
   useEffect(() => {
@@ -219,28 +270,27 @@ export function useConversations() {
         } catch { /* fallback 失败保持原值 */ }
       }
       const filtered = allSessions.filter((s: HermesSession) => {
-        const title = (s.title ?? "").toLowerCase();
         const id = (s.id ?? "").toLowerCase();
         const platform = (s.platform ?? "").toLowerCase();
         // 微信未连接时，剔除 gateway 残留的 wechat 会话，避免两侧状态不一致
         if (!isWeixinConnected && (platform === "wechat" || platform === "weixin")) return false;
-        return !title.startsWith("api-") && !id.startsWith("api-") && !title.startsWith("V-Staffl-") && !id.startsWith("V-Staffl-") && _isCurrentUserSession(s);
+        return _isCurrentUserSession(s);
       });
 
-      // ★ 微信已连接时无微信会话，添加占位项；未绑定时不显示
+      // ★ 始终为已登录用户显示微信入口：已绑定显示会话，未绑定显示扫码入口
       const hasWechat = filtered.some((s) => s.platform === "wechat");
-      if (!hasWechat && isWeixinConnected && getCurrentUser()) {
+      if (!hasWechat && getCurrentUser()) {
         filtered.push({
           id: "weixin-unbound",
           source: "weixin",
           platform: "wechat",
           title: "微信会话",
-          preview: "微信已连接，消息双向同步",
+          preview: isWeixinConnected ? "微信已连接，消息双向同步" : "点击扫码绑定微信",
           message_count: 0,
           updated_at: new Date().toISOString(),
           last_active: Date.now() / 1000,
           created_at: new Date().toISOString(),
-          is_live: false,
+          is_live: isWeixinConnected,
         } as HermesSession);
       }
 

@@ -81,12 +81,87 @@ def run_cmd(args, **kwargs):
 
     return subprocess.run(args, **kwargs)
 
-# ─── Hermes 可执行路径（单机 EXE 模式）───
-# 打包后 Hermes 由 Electron 直接管理进程，后端不再调用 Hermes CLI
-# 保留环境变量覆盖能力，供特殊场景使用
-HERMES_BIN = os.environ.get("HERMES_BIN", "hermes")
-HERMES_PYTHON = os.environ.get("HERMES_PYTHON", "python")
-HERMES_AGENT_VENV = os.environ.get("HERMES_AGENT_VENV", "")
+# ─── Hermes 可执行路径 ───
+# 优先从环境变量读取，其次按候选路径自动探测（WSL 内检查文件是否存在）
+# HERMES_BIN         — Hermes CLI（profile/skill/tools 管理）
+# HERMES_WSL_HOME    — WSL 内 home 目录（默认自动探测），形如 /home/xxx
+# HERMES_AGENT_VENV  — hermes-agent venv 下 hermes 可执行路径（gateway setup / tools list）
+
+def _detect_wsl_home() -> str:
+    """检测 WSL 中当前用户的 home 目录"""
+    override = os.environ.get("HERMES_WSL_HOME", "").strip()
+    if override:
+        return override
+    try:
+        r = subprocess.run(
+            ["wsl", "--", "bash", "-c", "echo $HOME"],
+            capture_output=True, text=True, timeout=5,
+            encoding="utf-8", errors="replace",
+        )
+        home = (r.stdout or "").strip()
+        if home and home.startswith("/home/"):
+            return home
+    except Exception:
+        pass
+    # 兜底（找不到才用）
+    return "/home/lizhen"
+
+
+WSL_HOME = _detect_wsl_home()
+
+_HERMES_BIN_CANDIDATES = [
+    f"{WSL_HOME}/common_env/bin/hermes",
+    "/usr/local/bin/hermes",
+    "/usr/bin/hermes",
+]
+
+
+def _detect_hermes_bin() -> str:
+    """在 WSL 中按候选路径探测，返回第一个存在的"""
+    env_val = os.environ.get("HERMES_BIN")
+    if env_val:
+        return env_val
+    for cand in _HERMES_BIN_CANDIDATES:
+        try:
+            r = subprocess.run(
+                ["wsl", "--", "bash", "-c", f"test -x {cand} && echo OK"],
+                capture_output=True, text=True, timeout=5,
+                encoding="utf-8", errors="replace",
+            )
+            if "OK" in (r.stdout or ""):
+                return cand
+        except Exception:
+            continue
+    # 都找不到时回退到候选第一个（让后续命令报错时能看到具体原因）
+    return _HERMES_BIN_CANDIDATES[0]
+
+
+HERMES_BIN = _detect_hermes_bin()
+
+# hermes-agent venv 下 hermes 可执行路径（gateway setup / tools list 使用）
+_HERMES_AGENT_VENV = os.environ.get("HERMES_AGENT_VENV", "").strip()
+if not _HERMES_AGENT_VENV:
+    # 自动探测：优先 ~/hermes-agent/.venv/bin/hermes
+    _candidate = f"{WSL_HOME}/hermes-agent/.venv/bin/hermes"
+    try:
+        r = subprocess.run(
+            ["wsl", "--", "bash", "-c", f"test -x {_candidate} && echo OK"],
+            capture_output=True, text=True, timeout=5,
+            encoding="utf-8", errors="replace",
+        )
+        if "OK" in (r.stdout or ""):
+            _HERMES_AGENT_VENV = _candidate
+    except Exception:
+        pass
+HERMES_AGENT_VENV = _HERMES_AGENT_VENV or f"{WSL_HOME}/hermes-agent/.venv/bin/hermes"
+
+# 自动推导 Python 路径（假设在同一个 bin 目录下）
+# ★ normalize: Windows Path 会生成反斜杠，但需要传入 WSL bash，必须用正斜杠
+HERMES_PYTHON = os.environ.get("HERMES_PYTHON", str(Path(HERMES_BIN).parent / "python")).replace("\\", "/")
+print(f"[config] WSL_HOME = {WSL_HOME}")
+print(f"[config] HERMES_BIN = {HERMES_BIN}")
+print(f"[config] HERMES_AGENT_VENV = {HERMES_AGENT_VENV}")
+print(f"[config] HERMES_PYTHON = {HERMES_PYTHON}")
 
 # ─── 路径常量 ───
 # DATA_DIR 可配置数据根目录，通过环境变量 DATA_DIR 覆盖
