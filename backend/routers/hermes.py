@@ -719,6 +719,7 @@ async def hermes_chat(body: dict, request: Request):
         if stream:
             # 流式 SSE：透传 Hermes 的 SSE 流
             async def stream_generator():
+                captured_sid = ""
                 async with httpx.AsyncClient(timeout=120.0) as client:
                     async with client.stream(
                         "POST",
@@ -726,8 +727,11 @@ async def hermes_chat(body: dict, request: Request):
                         json=body,
                         headers=headers,
                     ) as resp:
+                        captured_sid = resp.headers.get("x-hermes-session-id", "")
                         async for chunk in resp.aiter_bytes():
                             yield chunk
+                if captured_sid:
+                    _record_session(user_id, captured_sid)
 
             return StreamingResponse(
                 stream_generator(),
@@ -750,6 +754,7 @@ async def hermes_chat(body: dict, request: Request):
                 sid = resp.headers.get("x-hermes-session-id")
                 if sid:
                     resp_headers["X-Hermes-Session-Id"] = sid
+                    _record_session(user_id, sid)
                 skey = resp.headers.get("x-hermes-session-key")
                 if skey:
                     resp_headers["X-Hermes-Session-Key"] = skey
@@ -761,155 +766,105 @@ async def hermes_chat(body: dict, request: Request):
 
 
 # ══════════════════════════════════════════════
-#  Hermes Dashboard API 已停用 — http://127.0.0.1:9119
+#  Hermes 会话查询 API（替代已停用的 Dashboard）
+#  通过 Hermes by-session-id 接口获取会话元数据和消息摘要
 # ══════════════════════════════════════════════
 
-# HERMES_DASHBOARD = "http://127.0.0.1:9119"
+HERMES_SESSIONS_DIR = Path(DATA_DIR) / "hermes_sessions"
 
 
-# @router.get("/api/hermes/dashboard/status")
-# async def hermes_dashboard_status():
-#     """获取 Hermes Dashboard 状态"""
-#     try:
-#         async with httpx.AsyncClient(timeout=5.0) as client:
-#             resp = await client.get(f"{HERMES_DASHBOARD}/api/status")
-#             return JSONResponse(content=resp.json(), status_code=resp.status_code)
-#     except Exception as e:
-#         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+def _get_user_sessions_path(user_id: str) -> Path:
+    return HERMES_SESSIONS_DIR / f"{user_id}.json"
 
 
-# @router.get("/api/hermes/dashboard/sessions")
-# async def hermes_dashboard_sessions():
-#     """列出 Hermes 最近会话"""
-#     try:
-#         async with httpx.AsyncClient(timeout=10.0) as client:
-#             resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
-#             return JSONResponse(content=resp.json(), status_code=resp.status_code)
-#     except Exception as e:
-#         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+def _load_user_sessions(user_id: str) -> dict:
+    path = _get_user_sessions_path(user_id)
+    if not path.exists():
+        return {"sessions": {}}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"sessions": {}}
 
 
-# @router.get("/api/hermes/dashboard/sessions/{session_id}/messages")
-# async def hermes_dashboard_session_messages(session_id: str):
-#     """获取 Hermes 会话消息历史"""
-#     try:
-#         async with httpx.AsyncClient(timeout=15.0) as client:
-#             resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions/{session_id}/messages")
-#             return JSONResponse(content=resp.json(), status_code=resp.status_code)
-#     except Exception as e:
-#         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+def _save_user_sessions(user_id: str, data: dict):
+    path = _get_user_sessions_path(user_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-# @router.get("/api/hermes/dashboard/sessions/search")
-# async def hermes_dashboard_session_search(q: str = ""):
-#     """搜索 Hermes 会话"""
-#     if not q:
-#         return {"results": []}
-#     try:
-#         async with httpx.AsyncClient(timeout=10.0) as client:
-#             resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions/search", params={"q": q})
-#             return JSONResponse(content=resp.json(), status_code=resp.status_code)
-#     except Exception as e:
-#         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+def _record_session(user_id: str, session_id: str):
+    """记录用户 session ID（chat 响应中捕获）"""
+    if not user_id or user_id == "anonymous" or not session_id:
+        return
+    data = _load_user_sessions(user_id)
+    now = time.time()
+    existing = data["sessions"].get(session_id, {})
+    data["sessions"][session_id] = {
+        "last_active": now,
+        "first_seen": existing.get("first_seen", now),
+    }
+    _save_user_sessions(user_id, data)
 
 
-# @router.delete("/api/hermes/dashboard/sessions/{session_id}")
-# async def hermes_dashboard_delete_session(session_id: str):
-#     """删除 Hermes 会话及其消息历史"""
-#     try:
-#         async with httpx.AsyncClient(timeout=10.0) as client:
-#             resp = await client.delete(f"{HERMES_DASHBOARD}/api/sessions/{session_id}")
-#             return JSONResponse(content=resp.json(), status_code=resp.status_code)
-#     except Exception as e:
-#         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+@router.get("/api/hermes/sessions/{session_id}")
+async def hermes_session_detail(session_id: str, request: Request):
+    """获取单个 Hermes 会话详情（元数据 + 最后 10 条消息摘要）
+
+    代理到 Hermes: GET /api/sessions/query/by-session-id/{session_id}
+    """
+    user_id, base, headers = _get_user_context(request)
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                f"{base}/api/sessions/query/by-session-id/{session_id}",
+                headers=headers,
+            )
+            return JSONResponse(content=resp.json(), status_code=resp.status_code)
+    except httpx.TimeoutException:
+        raise HTTPException(504, "Hermes 会话查询超时")
+    except Exception as e:
+        raise HTTPException(502, f"Hermes 会话查询失败: {e}")
 
 
-# @router.get("/api/hermes/tools")
-# async def hermes_tools():
-#     """从最近会话消息中提取 Hermes 实际使用过的工具列表"""
-#     try:
-#         async with httpx.AsyncClient(timeout=10.0) as client:
-#             # 获取最近会话
-#             sessions_resp = await client.get(f"{HERMES_DASHBOARD}/api/sessions")
-#             sessions_data = sessions_resp.json()
-#             sessions = sessions_data.get("sessions", [])[:10]  # 最近10个会话
-#
-#             # 收集所有 tool_call 名称
-#             tool_names: dict[str, int] = {}  # name -> 调用次数
-#             for session in sessions:
-#                 sid = session.get("id")
-#                 if not sid:
-#                     continue
-#                 try:
-#                     msg_resp = await client.get(
-#                         f"{HERMES_DASHBOARD}/api/sessions/{sid}/messages"
-#                     )
-#                     messages = msg_resp.json().get("messages", [])
-#                     for msg in messages:
-#                         for tc in (msg.get("tool_calls") or []):
-#                             name = tc.get("name") or tc.get("tool_name")
-#                             if name:
-#                                 tool_names[name] = tool_names.get(name, 0) + 1
-#                 except Exception:
-#                     continue
-#
-#             return {
-#                 "tools": [
-#                     {"name": name, "call_count": count}
-#                     for name, count in sorted(tool_names.items(), key=lambda x: -x[1])
-#                 ]
-#             }
-#     except Exception as e:
-#         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
+@router.get("/api/hermes/sessions")
+async def hermes_sessions_list(request: Request):
+    """获取当前用户的 Hermes 会话列表
 
+    从本地记录读取用户所有 session ID，批量调用 by-session-id 获取元数据。
+    """
+    user_id, base, headers = _get_user_context(request)
+    if user_id == "anonymous":
+        return {"sessions": []}
 
-# @router.get("/api/hermes/config")
-# async def hermes_config():
-#     """获取 Hermes Agent 配置（含 toolsets 等）"""
-#     try:
-#         async with httpx.AsyncClient(timeout=5.0) as client:
-#             resp = await client.get(f"{HERMES_DASHBOARD}/api/config")
-#             data = resp.json()
-#             return {
-#                 "toolsets": data.get("toolsets", []),
-#                 "model": data.get("model", ""),
-#                 "agent": data.get("agent", {}),
-#                 "terminal": data.get("terminal", {}),
-#                 "browser": data.get("browser", {}),
-#                 "memory": data.get("memory", {}),
-#             }
-#     except Exception as e:
-#         raise HTTPException(502, f"Hermes Dashboard 连接失败: {e}")
-#
-#
-# @router.put("/api/hermes/config")
-# async def hermes_update_config(body: dict):
-    """更新 Hermes Agent 配置（如 toolsets），推送到 Hermes Dashboard API
+    data = _load_user_sessions(user_id)
+    session_ids = list(data.get("sessions", {}).keys())
+    if not session_ids:
+        return {"sessions": []}
 
-    请求体：{ "toolsets": ["hermes-cli", "https://public-mcp.hermes.run", ...] }
+    # 按 last_active 降序排列
+    session_ids.sort(key=lambda sid: data["sessions"].get(sid, {}).get("last_active", 0), reverse=True)
 
-#    ★ 只合并传入的字段，不会清空 model/providers 等已有配置。
-#    """
-#    try:
-#        async with httpx.AsyncClient(timeout=8.0) as client:
-#            # 1. 先读取当前完整配置
-#            resp = await client.get(f"{HERMES_DASHBOARD}/api/config")
-#            current = resp.json()
-#
-#            # 2. 合并：仅覆盖传入的字段
-#            incoming = body.get("config", body)
-#            for key, value in incoming.items():
-#                current[key] = value
-#
-#            # 3. 推送合并后的完整配置
-#            resp = await client.put(
-#                f"{HERMES_DASHBOARD}/api/config",
-#                json={"config": current},
-#                headers={"Content-Type": "application/json"},
-#            )
-#            return resp.json()
-#    except Exception as e:
-#        raise HTTPException(502, f"H ermes 配置更新失败: {e}")
+    results: list[dict] = []
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        for sid in session_ids[:50]:  # 最多查询 50 个
+            try:
+                resp = await client.get(
+                    f"{base}/api/sessions/query/by-session-id/{sid}",
+                    headers=headers,
+                )
+                if resp.status_code == 200:
+                    body_data = resp.json()
+                    session_data = body_data.get("session", {})
+                    # 附加本地记录的元数据
+                    session_data["_local"] = data["sessions"].get(sid, {})
+                    results.append(session_data)
+            except Exception:
+                continue
+
+    return {"sessions": results}
 
 
 # ══════════════════════════════════════════════

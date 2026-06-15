@@ -435,11 +435,25 @@ export interface HermesSession {
   model?: string;
   message_count?: number;
   tool_call_count?: number;
+  input_tokens?: number;
+  output_tokens?: number;
   created_at?: string;
   updated_at?: string;
+  started_at?: number;
   last_active?: number;
+  last_message_at?: number;
   preview?: string;
   is_live?: boolean;
+  messages_summary?: HermesMessageSummary[];
+  _local?: { last_active?: number; first_seen?: number };
+}
+
+export interface HermesMessageSummary {
+  id: string | number;
+  role: string;
+  content_preview: string;
+  content_length: number;
+  timestamp?: number;
 }
 
 export interface HermesSessionMessage {
@@ -451,21 +465,37 @@ export interface HermesSessionMessage {
 }
 
 export async function fetchHermesSessions(): Promise<HermesSession[]> {
-  // ★ Hermes Dashboard 已停用，直接返回空
-  return [];
-  // try {
-  //   const data = await request<{ sessions?: HermesSession[] }>("/api/hermes/dashboard/sessions");
-  //   return data.sessions ?? [];
-  // } catch {
-  //   return [];
-  // }
+  try {
+    const data = await request<{ sessions?: HermesSession[] }>("/api/hermes/sessions");
+    return data.sessions ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchHermesSessionDetail(sessionId: string): Promise<HermesSession | null> {
+  try {
+    const data = await request<{ session?: HermesSession }>(`/api/hermes/sessions/${encodeURIComponent(sessionId)}`);
+    return data.session ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchHermesSessionMessages(sessionId: string): Promise<HermesSessionMessage[]> {
-  // ★ Hermes Dashboard 已停用，直接返回空
-  return [];
-  // const data = await request<{ messages?: HermesSessionMessage[] }>(`/api/hermes/dashboard/sessions/${encodeURIComponent(sessionId)}/messages`);
-  // return data.messages ?? [];
+  // ★ 通过 by-session-id 接口获取消息摘要，转换为 ChatMessage 格式
+  try {
+    const detail = await fetchHermesSessionDetail(sessionId);
+    if (!detail?.messages_summary) return [];
+    return detail.messages_summary.map((m) => ({
+      id: String(m.id),
+      role: m.role,
+      content: m.content_preview,
+      timestamp: m.timestamp ? new Date(m.timestamp * 1000).toISOString() : undefined,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchHermesDashboardStatus(): Promise<{ gateway_running?: boolean; active_sessions?: number; platforms?: Record<string, string> }> {

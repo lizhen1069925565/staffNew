@@ -256,6 +256,7 @@ async def wechat_health(request: Request):
     """转发到 Hermes: GET /api/wechat/health
 
     Hermes 返回微信连接综合健康状态：连通性、绑定状态、轮询状态、会话数等。
+    若远程 Hermes 无此端点则返回降级响应。
     """
     base, headers = _get_base_and_headers(request)
     try:
@@ -265,9 +266,10 @@ async def wechat_health(request: Request):
                 headers=headers,
             )
             if resp.status_code >= 400:
-                raise HTTPException(resp.status_code, resp.text)
+                # 远程 Hermes 无此端点，返回降级响应
+                return {"connected": False, "reason": f"hermes returned {resp.status_code}"}
             return resp.json()
     except httpx.TimeoutException:
-        raise HTTPException(504, "Hermes 微信健康检查接口响应超时")
+        return {"connected": False, "reason": "hermes timeout"}
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"Hermes 微信健康检查接口连接失败: {e}")
+        return {"connected": False, "reason": str(e)}
