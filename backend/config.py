@@ -17,34 +17,57 @@ import contextvars
 from urllib.parse import quote as url_quote
 
 # ─── 加载 .env 文件 ───
+def _parse_env_file(filepath: Path) -> dict:
+    """手动解析 .env 文件（不依赖 python-dotenv，兜底用）"""
+    env = {}
+    try:
+        for line in filepath.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, val = line.partition("=")
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key:
+                env[key] = val
+    except Exception:
+        pass
+    return env
+
 def _load_dotenv():
-    """加载 backend/.env 环境变量文件（python-dotenv 不可用时静默回退）
+    """加载 backend/.env 环境变量文件
 
     PyInstaller 打包后 __file__ 指向 sys._MEIPASS 临时目录，
     .env 通过 backend.spec 的 datas 被打包到该目录根层。
     额外兜底：同时检查 sys._MEIPASS（one-file 模式解压根目录）。
+    如果 python-dotenv 不可用，回退到手动解析 .env 文件。
     """
-    try:
-        from dotenv import load_dotenv
-        import sys as _sys
+    import sys as _sys
 
-        # 候选路径：开发模式 → backend/.env；打包模式 → MEIPASS/.env
-        candidates = [Path(__file__).resolve().parent / ".env"]
-        if getattr(_sys, 'frozen', False):
-            meipass = getattr(_sys, '_MEIPASS', None)
-            if meipass:
-                candidates.insert(0, Path(meipass) / ".env")
+    # 候选路径：开发模式 → backend/.env；打包模式 → MEIPASS/.env
+    candidates = [Path(__file__).resolve().parent / ".env"]
+    if getattr(_sys, 'frozen', False):
+        meipass = getattr(_sys, '_MEIPASS', None)
+        if meipass:
+            candidates.insert(0, Path(meipass) / ".env")
 
-        for env_path in candidates:
-            if env_path.exists():
+    for env_path in candidates:
+        if env_path.exists():
+            # 优先使用 python-dotenv（支持变量展开等高级特性）
+            try:
+                from dotenv import load_dotenv
                 load_dotenv(env_path, override=True)
-                print(f"[config] 已加载环境变量文件: {env_path}")
-                return
+                print(f"[config] 已加载环境变量文件 (dotenv): {env_path}")
+            except ImportError:
+                # 兜底：手动解析 .env
+                manual_env = _parse_env_file(env_path)
+                for k, v in manual_env.items():
+                    os.environ[k] = v
+                print(f"[config] 已加载环境变量文件 (manual): {env_path}")
+            return
 
-        if (Path(__file__).resolve().parent / ".env.example").exists():
-            print("[config] 提示: 未找到 .env 文件，请复制 .env.example 为 .env 并修改配置")
-    except ImportError:
-        pass  # python-dotenv 未安装，使用系统环境变量
+    if (Path(__file__).resolve().parent / ".env.example").exists():
+        print("[config] 提示: 未找到 .env 文件，请复制 .env.example 为 .env 并修改配置")
 _load_dotenv()
 
 # ─── 用户上下文（通过中间件注入，每个请求独立） ───
@@ -200,6 +223,7 @@ for d in (DATA_DIR, UPLOADS_DIR, TEMPLATES_DIR, WORKSPACES_ROOT):
 
 # ─── Hermes Agent 配置 ───
 HERMES_BASE = os.environ.get("HERMES_BASE", "http://127.0.0.1:8642")
+print(f"[config] HERMES_BASE = {HERMES_BASE}")
 HERMES_API_KEY = os.environ.get("HERMES_API_KEY", "22f6ff6bef279f2d715cfe94aa58fa6aa61f35e89a387cbb5e459c3d28aa9b41")
 # Hermes 可访问的 skills 根路径（宿主机路径，默认跟随 DATA_DIR）
 HERMES_SKILLS_BASE = os.environ.get("HERMES_SKILLS_BASE", str(WORKSPACES_ROOT))

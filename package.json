@@ -98,8 +98,8 @@
       "package.json"
     ],
     "extraResources": [
-      {"from": "release/backend", "to": "backend"},
-      {"from": "release/hermes", "to": "hermes"},
+      {"from": "release-fresh/backend", "to": "backend"},
+      {"from": "release-fresh/hermes", "to": "hermes"},
       {
         "from": "electron-config.example.json",
         "to": "electron-config.example.json"
