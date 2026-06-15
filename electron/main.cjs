@@ -77,25 +77,25 @@ function startServiceDev(label, cwd, args, port, healthUrl) {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: false,
     });
-    
+
     proc.stdout.on("data", (data) => {
       const text = data.toString();
       if (text.includes("Uvicorn running") || text.includes("API Server")) {
         console.log(`[electron] ${label} 启动中...`);
       }
     });
-    
+
     proc.stderr.on("data", (data) => {
       console.error(`[${label}] ${data.toString().trim()}`);
     });
-    
+
     proc.on("error", (err) => reject(err));
     proc.on("exit", (code) => {
       if (code !== null && code !== 0) {
         reject(new Error(`${label} 异常退出, code=${code}`));
       }
     });
-    
+
     waitForUrl(healthUrl, 60000)
       .then(() => {
         console.log(`[electron] ${label} 已就绪`);
@@ -110,7 +110,7 @@ function startServiceDev(label, cwd, args, port, healthUrl) {
 
 // ─── 打包模式：运行 PyInstaller EXE ───
 
-function startServiceExe(label, exePath, cwd, healthUrl) {
+function startServiceExe(label, exePath, cwd, healthUrl, showConsole = false) {
   return new Promise((resolve, reject) => {
     if (!fs.existsSync(exePath)) {
       return reject(new Error(`${label} 可执行文件不存在: ${exePath}`));
@@ -120,9 +120,9 @@ function startServiceExe(label, exePath, cwd, healthUrl) {
       cwd,
       env: { ...process.env },
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
+      windowsHide: !showConsole,
     });
-    
+
     proc.stdout.on("data", (data) => {
       console.log(`[${label}] ${data.toString().trim()}`);
     });
@@ -130,7 +130,7 @@ function startServiceExe(label, exePath, cwd, healthUrl) {
       console.error(`[${label}] ${data.toString().trim()}`);
     });
     proc.on("error", (err) => reject(err));
-    
+
     waitForUrl(healthUrl, 60000)
       .then(() => {
         console.log(`[electron] ${label} 已就绪`);
@@ -148,7 +148,7 @@ function startServiceExe(label, exePath, cwd, healthUrl) {
 async function startServices() {
   const config = resolveConfig();
   const env = { ...process.env };
-  
+
   // 注入工作空间目录环境变量
   if (config.dataDir) {
     env.DATA_DIR = config.dataDir;
@@ -163,17 +163,18 @@ async function startServices() {
       resolveResource("hermes"),
       HERMES_HEALTH_URL
     );
-    
+
     backendProcess = await startServiceExe(
       "Backend",
       resolveResource(path.join("backend", "backend.exe")),
       resolveResource("backend"),
-      BACKEND_HEALTH_URL
+      BACKEND_HEALTH_URL,
+      true  // ★ 显示控制台窗口，用户可查看实时日志
     );
   } else {
     // 开发模式：直接运行 Python 源码
     const projectRoot = path.join(__dirname, "..");
-    
+
     hermesProcess = await startServiceDev(
       "Hermes",
       path.join(projectRoot, "hermes"),
@@ -181,7 +182,7 @@ async function startServices() {
       HERMES_PORT,
       HERMES_HEALTH_URL
     );
-    
+
     backendProcess = await startServiceDev(
       "Backend",
       path.join(projectRoot, "backend"),
@@ -292,7 +293,7 @@ async function createWindow() {
   win.webContents.on("did-fail-load", async (_event, errorCode, errorDescription, validatedUrl) => {
     if (validatedUrl.startsWith("data:")) return;
     console.log(`[electron] 加载失败: ${errorCode} ${errorDescription}`);
-    
+
     const result = await dialog.showMessageBox(win, {
       type: "warning",
       title: "连接失败",
@@ -302,7 +303,7 @@ async function createWindow() {
       defaultId: 0,
       cancelId: 1,
     });
-    
+
     if (result.response === 0) {
       win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(loadingHtml())}`);
       setTimeout(() => win.loadURL(BACKEND_URL), 500);

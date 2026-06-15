@@ -5,9 +5,14 @@ import logging.handlers
 import sys
 
 # ══════════════════════════════════════════════
-#  日志配置：终端日志同步输出到文件
+#  日志配置：终端 + 固定文件路径（打包/开发一致）
+#  打包后 __file__ 指向临时 _MEIPASS，不再依赖它定位日志路径。
+#  日志统一写入 %APPDATA%/V-Staff Studio/logs/，用户可随时查看。
 # ══════════════════════════════════════════════
-_LOG_FILE = Path(__file__).resolve().parent / "server.log"
+import os as _os_log
+_LOG_DIR = Path(_os_log.environ.get("APPDATA", str(Path.home()))) / "V-Staff Studio" / "logs"
+_LOG_DIR.mkdir(parents=True, exist_ok=True)
+_LOG_FILE = _LOG_DIR / "server.log"
 _LOG_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
 
 logging.basicConfig(
@@ -32,7 +37,7 @@ for _log_name in ("uvicorn", "uvicorn.access", "uvicorn.error", "httpx"):
     ))
     _log.setLevel(logging.INFO)
 
-print(f"[main] 日志输出至: {_LOG_FILE}")
+print(f"[main] 日志文件: {_LOG_FILE}")
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware

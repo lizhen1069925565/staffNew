@@ -16,6 +16,14 @@ if _dist_dir.exists():
 else:
     print(f"[spec] dist_dir NOT FOUND: {_dist_dir}")
 
+# .env 文件打包（打包后 config.py 通过 __file__ 可定位到）
+_env_path = _this_dir / ".env"
+if _env_path.exists():
+    _dist_datas.append((str(_env_path), "."))
+    print(f"[spec] .env included from {_env_path}")
+else:
+    print(f"[spec] WARNING: .env NOT FOUND at {_env_path}")
+
 a = Analysis(
     ['main.py'],
     pathex=[str(_this_dir)],
@@ -41,6 +49,14 @@ a = Analysis(
         'uvicorn.protocols.http.auto',
         'uvicorn.lifespan', 'uvicorn.lifespan.on',
         'fastapi', 'starlette', 'pydantic',
+        # HTTP 客户端（httpx + 依赖链，PyInstaller 无法自动检测）
+        'httpx', 'httpx._client', 'httpx._transports', 'httpx._urlparse',
+        'httpcore', 'httpcore._sync', 'httpcore._async',
+        'httpcore._sync.connection', 'httpcore._async.connection',
+        'httpcore._sync.http11', 'httpcore._async.http11',
+        'httpcore._sync.http_proxy', 'httpcore._async.http_proxy',
+        'h11', 'anyio', 'anyio._backends', 'anyio._backends._asyncio',
+        'certifi', 'certifi.core',
         # 工具库
         'jinja2', 'yaml', 'aiofiles', 'qrcode', 'PyPDF2',
         'jwt', 'filelock', 'dotenv', 'websockets',
@@ -74,7 +90,7 @@ exe = EXE(
     upx=True,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=False,
+    console=True,
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

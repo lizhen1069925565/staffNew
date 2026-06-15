@@ -18,14 +18,30 @@ from urllib.parse import quote as url_quote
 
 # ─── 加载 .env 文件 ───
 def _load_dotenv():
-    """加载 backend/.env 环境变量文件（python-dotenv 不可用时静默回退）"""
+    """加载 backend/.env 环境变量文件（python-dotenv 不可用时静默回退）
+
+    PyInstaller 打包后 __file__ 指向 sys._MEIPASS 临时目录，
+    .env 通过 backend.spec 的 datas 被打包到该目录根层。
+    额外兜底：同时检查 sys._MEIPASS（one-file 模式解压根目录）。
+    """
     try:
         from dotenv import load_dotenv
-        env_path = Path(__file__).resolve().parent / ".env"
-        if env_path.exists():
-            load_dotenv(env_path, override=True)
-            print(f"[config] 已加载环境变量文件: {env_path}")
-        elif (Path(__file__).resolve().parent / ".env.example").exists():
+        import sys as _sys
+
+        # 候选路径：开发模式 → backend/.env；打包模式 → MEIPASS/.env
+        candidates = [Path(__file__).resolve().parent / ".env"]
+        if getattr(_sys, 'frozen', False):
+            meipass = getattr(_sys, '_MEIPASS', None)
+            if meipass:
+                candidates.insert(0, Path(meipass) / ".env")
+
+        for env_path in candidates:
+            if env_path.exists():
+                load_dotenv(env_path, override=True)
+                print(f"[config] 已加载环境变量文件: {env_path}")
+                return
+
+        if (Path(__file__).resolve().parent / ".env.example").exists():
             print("[config] 提示: 未找到 .env 文件，请复制 .env.example 为 .env 并修改配置")
     except ImportError:
         pass  # python-dotenv 未安装，使用系统环境变量
