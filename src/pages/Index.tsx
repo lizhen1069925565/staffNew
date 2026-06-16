@@ -718,7 +718,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     }
   };
 
-  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], referencedDocs?: string[]) => {
+  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], referencedDocs?: string[], selectedSkillId?: string) => {
+    console.log(`📚 [sendChat] 收到参数: selectedSkillId=${selectedSkillId}`);
     setChatExtras([]); // 发送后清空已引用的外部文件
     // ★ 新一轮发送：清掉上轮未回答的 clarify 卡片（选择框 + 开放式输入框）
     setClarifyRequest(null);
@@ -783,7 +784,16 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     // 构建 JSON 元数据，后端根据此读取文件/注入指令
     const meta: Record<string, unknown> = {};
     if (tree.length > 0) meta.workspace = currentWs;
-    if (enabledSkills.length > 0) meta.skills = enabledSkills.map((s) => s.id + ".skill");
+    // ★ 如果用户选择了特定技能，只传递该技能；否则传递所有启用的技能
+    if (selectedSkillId && agentConfig.skills.length > 0) {
+      const selectedSkill = agentConfig.skills.find((s) => s.id === selectedSkillId);
+      if (selectedSkill && selectedSkill.enabled !== false) {
+        meta.skills = [selectedSkill.id + ".skill"];
+        console.log(`📚 [sendChat] 用户选中的技能: ${selectedSkill.name} (${selectedSkill.id})`);
+      }
+    } else if (enabledSkills.length > 0) {
+      meta.skills = enabledSkills.map((s) => s.id + ".skill");
+    }
     if (enabledTools.length > 0) meta.tools = enabledTools.map((t) => t.name);
     if (allRefs.length > 0) meta.referencedDocs = allRefs;
     if (Object.keys(meta).length > 0) {
@@ -791,13 +801,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       console.log("📤 [sendChat] system prompt (前端部分):\n", systemContent);
       history.unshift({ role: "system", content: systemContent });
     }
-    // 检测用户输入是否匹配某个 trigger，匹配时主动注入 skill 指令
-    const matchedSkill = enabledSkills.find((s) => s.trigger && text.trim().startsWith(`/${s.trigger}`));
-    if (matchedSkill) {
-      const skillInstruction = matchedSkill.instructions ?? matchedSkill.prompt ?? "";
-      userContent = `【调用 Skill：${matchedSkill.name}】\n${skillInstruction}\n\n用户输入：${text}`;
-      history[history.length - 1] = { role: "user", content: userContent };
-    }
+    // ★ 后端已通过 meta.skills 知道用户选择了哪些技能，不需要在 user message 中重复注入
+    // 如果用户输入以 /trigger 开头，保持用户原始输入即可
 
     // 创建 AbortController 以便取消
     const abort = new AbortController();
@@ -1083,13 +1088,14 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     const req = clarifyRequest;
     if (!req) return;
     await submitClarify(req.clarify_id, answer, req.session_key);
-    const reply: ChatMessage = {
-      id: `m-${Date.now()}`,
-      role: "user",
-      content: answer,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    };
-    conv.appendMessage(reply);
+    // ★ 不创建用户消息气泡，clarify 选择结果仅在卡片上显示
+    // const reply: ChatMessage = {
+    //   id: `m-${Date.now()}`,
+    //   role: "user",
+    //   content: answer,
+    //   time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    // };
+    // conv.appendMessage(reply);
     setClarifySubmitted(answer);
     // ★ 注入 clarify 结果到 streamItems，随消息一起提交
     const clarifyItem = { type: "clarify" as const, content: JSON.stringify({ question: req.question, choices: req.choices, answer }), ts: Date.now() };

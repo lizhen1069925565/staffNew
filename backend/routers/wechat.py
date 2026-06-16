@@ -897,7 +897,8 @@ def _build_wechat_system_prompt(user_id: str = "") -> str:
         skill_count = len(skill_dirs)
         if skill_dirs:
             parts.append("## 可用 Skills")
-            parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词和指令如下：")
+            parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词、描述和文件路径如下：")
+            parts.append("当需要执行某个 Skill 时，请使用文件读取工具读取对应的 SKILL.md 文件获取完整指令。")
             parts.append("")
             for skill_dir in skill_dirs:
                 try:
@@ -908,19 +909,17 @@ def _build_wechat_system_prompt(user_id: str = "") -> str:
                 name = meta.get("name", skill_dir.name)
                 trigger = meta.get("trigger", "")
                 desc = meta.get("description", "")
+                skill_md_path = skill_dir / "SKILL.md"
+                
+                # 只注入元数据和路径，不注入完整指令内容
                 parts.append(f"### Skill：{name}")
                 if trigger:
                     parts.append(f"- 触发词：/{trigger}")
                 if desc:
                     parts.append(f"- 描述：{desc}")
-                skill_md_path = skill_dir / "SKILL.md"
                 if skill_md_path.exists():
-                    try:
-                        skill_md = skill_md_path.read_text(encoding="utf-8")
-                        parts.append("- 指令：")
-                        parts.append(skill_md)
-                    except Exception:
-                        pass
+                    # 提供文件路径，让 AI 需要时自行读取
+                    parts.append(f"- 文件路径：{skill_md_path}")
                 parts.append("")
 
     if not parts:

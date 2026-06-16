@@ -315,13 +315,12 @@ export function useConversations() {
     }
   }, []);
 
-  // 初始化加载 + 定时轮询会话列表
+  // 初始化加载会话列表（移除定时轮询，按需加载）
   useEffect(() => {
     syncHermesSessions();
-    pollRef.current = setInterval(syncHermesSessions, 15000);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
+    // ★ 移除定时轮询，仅在用户操作时刷新（如新建会话、切换用户等）
+    // const poll = setInterval(syncHermesSessions, 15000);
+    // return () => { if (poll) clearInterval(poll); };
   }, [syncHermesSessions]);
 
   // 加载 Hermes 会话的消息历史（增量合并，不覆盖前端已有消息）
@@ -392,16 +391,18 @@ export function useConversations() {
 
   // 定时刷新当前活跃的 Hermes 会话消息
   // ★ 微信会话使用 wechatSyncMessages 增量同步
+  // ★ 优化：移除定时轮询，仅在用户点击会话时懒加载一次
   useEffect(() => {
     if (!active?.hermesSessionId) return;
-    // 如果消息为空，立即加载
+    // 如果消息为空，立即加载（仅一次）
     if (active.messages.length === 0) {
       loadHermesMessages(active.hermesSessionId);
     }
-    const interval = setInterval(() => {
-      loadHermesMessages(active.hermesSessionId!);
-    }, active.hermesSessionId?.startsWith("weixin-") ? 5000 : 10000); // 微信会话5秒轮询，其他10秒
-    return () => clearInterval(interval);
+    // 移除定时轮询，避免频繁请求
+    // const interval = setInterval(() => {
+    //   loadHermesMessages(active.hermesSessionId!);
+    // }, active.hermesSessionId?.startsWith("weixin-") ? 5000 : 10000);
+    // return () => clearInterval(interval);
   }, [active?.hermesSessionId, active?.messages.length, loadHermesMessages]);
 
   // ─── 本地会话操作 ───

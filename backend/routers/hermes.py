@@ -257,12 +257,14 @@ def _build_system_prompt(meta: dict) -> str:
             parts.append("（当前工作区没有文本文件）")
             parts.append("")
     print(f'================={meta.get("skills", [])}')
-    # 2. 可用 Skill 注入
+    # 2. 可用 Skill 注入（仅注入元数据和路径，不注入完整内容）
     skill_ids = meta.get("skills", [])
     if skill_ids:
         print(f"[hermes] _build_system_prompt: injecting {len(skill_ids)} skill ids: {skill_ids}")
         parts.append("## 可用 Skills")
-        parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词和指令如下：")
+        parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词、描述和文件路径如下：")
+        parts.append("当需要执行某个 Skill 时，请使用文件读取工具读取对应的 SKILL.md 文件获取完整指令。")
+        parts.append("⚠️ 重要：如果用户输入匹配某个 Skill 的触发词，你必须立即读取该 Skill 的文件并执行指令！")
         parts.append("")
         for sid in skill_ids:
             # skill id 格式：skill-xxx.skill 或 skill-xxx
@@ -270,8 +272,12 @@ def _build_system_prompt(meta: dict) -> str:
             # ★ 新版：skill 是 workspace/<user>/skills/<id>.skill.md 文件
             user_root = get_user_skills_root(meta.get("workspace", DEFAULT_WS))
             skill_file = user_root / f"{clean_id}.skill.md"
+            print(f"[hermes] 检查技能文件: {skill_file} 存在={skill_file.exists()}")
             if not skill_file.exists():
+                print(f"[hermes] 警告: 技能文件不存在: {skill_file}")
                 continue
+            
+            # 只读取 frontmatter 元数据，不读取完整内容
             skill_text = _load_text(skill_file)
             parsed = {}
             if skill_text:
@@ -281,17 +287,19 @@ def _build_system_prompt(meta: dict) -> str:
                         parsed = yaml.safe_load(m.group(1)) or {}
                     except Exception:
                         pass
+            
             name = parsed.get("name", clean_id)
             trigger = parsed.get("trigger", "")
             desc = parsed.get("description", "")
+            
+            # 只注入元数据和路径，不注入完整指令内容
             parts.append(f"### Skill：{name}")
             if trigger:
                 parts.append(f"- 触发词：/{trigger}")
             if desc:
                 parts.append(f"- 描述：{desc}")
-            if skill_text:
-                parts.append("- 指令：")
-                parts.append(skill_text)
+            # 提供文件路径，让 AI 需要时自行读取
+            parts.append(f"- 文件路径：{skill_file}")
             parts.append("")
 
     # 3. 可用 Tool 注入

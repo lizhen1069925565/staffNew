@@ -143,7 +143,7 @@ interface Props {
   onClearCitations: () => void;
   /** 点击引用跳转到对应文档 */
   onNavigateCitation?: (docId?: string, docName?: string) => void;
-  onSend: (text: string, attachments?: ChatAttachment[], referencedDocs?: string[]) => void;
+  onSend: (text: string, attachments?: ChatAttachment[], referencedDocs?: string[], selectedSkillId?: string) => void;
   onApplyToDoc: (snippet: string) => void;
   onClose?: () => void;
   onOpenAgentConfig?: () => void;
@@ -495,20 +495,20 @@ export function AIPanel(props: Props) {
     if (!input.trim() && attachments.length === 0 && referencedDocs.length === 0) return;
     if (busy) return;
     let text = input.trim();
-    // 如果选中了技能，自动注入技能指令
-    if (selectedSkillId && props.skills) {
-      const skill = props.skills.find((s) => s.id === selectedSkillId);
-      if (skill) {
-        const instruction = skill.instructions ?? skill.prompt ?? "";
-        text = `【调用 Skill：${skill.name}】\n${instruction}\n\n用户输入：${text}`;
-      }
-      setSelectedSkillId(null);
-    }
+    // ★ 将选中的技能 ID 传递给后端
+    const skillToSend = selectedSkillId || undefined;
+    console.log(`📚 [AIPanel.send] 发送消息: selectedSkillId=${selectedSkillId}, skillToSend=${skillToSend}`);
     props.onSend(
       text,
       attachments.length > 0 ? attachments : undefined,
       referencedDocs.length > 0 ? referencedDocs : undefined,
+      skillToSend,
     );
+    // 发送后清空选择框
+    // if (selectedSkillId) {
+    //   console.log(`📚 [AIPanel.send] 清空技能选择`);
+    //   setSelectedSkillId(null);
+    // }
     setInput("");
     setAttachments([]);
     // 引用保留，不清空，方便连续对话
