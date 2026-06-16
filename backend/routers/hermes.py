@@ -261,20 +261,51 @@ def _build_system_prompt(meta: dict) -> str:
     skill_ids = meta.get("skills", [])
     if skill_ids:
         print(f"[hermes] _build_system_prompt: injecting {len(skill_ids)} skill ids: {skill_ids}")
-        parts.append("## 可用 Skills")
-        parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词、描述和文件路径如下：")
-        parts.append("当需要执行某个 Skill 时，请使用文件读取工具读取对应的 SKILL.md 文件获取完整指令。")
-        parts.append("⚠️ 重要：如果用户输入匹配某个 Skill 的触发词，你必须立即读取该 Skill 的文件并执行指令！")
+        is_single_skill = len(skill_ids) == 1
+        if is_single_skill:
+            parts.append("## ⚠️ 用户已选中技能（最高优先级）")
+            parts.append("用户已在界面中明确选择了以下技能，你必须立即执行：")
+        else:
+            parts.append("## 可用 Skills")
+            parts.append("你可以根据用户意图自主调用以下 Skill。每个 Skill 的触发词、描述和文件路径如下：")
+            parts.append("当需要执行某个 Skill 时，请使用文件读取工具读取对应的 SKILL.md 文件获取完整指令。")
+            parts.append("⚠️ 重要：如果用户输入匹配某个 Skill 的触发词，你必须立即读取该 Skill 的文件并执行指令！")
         parts.append("")
         for sid in skill_ids:
-            # skill id 格式：skill-xxx.skill 或 skill-xxx
+            # skill id 格式：skill-xxx.skill 或 skill-xxx（或目录名如 case-organizer）
             clean_id = sid.replace(".skill", "")
-            # ★ 新版：skill 是 workspace/<user>/skills/<id>.skill.md 文件
             user_root = get_user_skills_root(meta.get("workspace", DEFAULT_WS))
-            skill_file = user_root / f"{clean_id}.skill.md"
-            print(f"[hermes] 检查技能文件: {skill_file} 存在={skill_file.exists()}")
-            if not skill_file.exists():
-                print(f"[hermes] 警告: 技能文件不存在: {skill_file}")
+            # 兼容多种文件格式：.skill.md 扁平文件、<name>/SKILL.md 目录、<id>/<id>.skill.md
+            candidates = [
+                user_root / f"{clean_id}.skill.md",
+                user_root / clean_id / "SKILL.md",
+                user_root / clean_id / f"{clean_id}.skill.md",
+            ]
+            skill_file = None
+            for cand in candidates:
+                if cand.exists():
+                    skill_file = cand
+                    break
+            # 按目录名匹配失败时，遍历子目录通过 SKILL.md 的 frontmatter id 匹配（id 可能 ≠ 目录名）
+            if not skill_file:
+                for subdir in sorted(user_root.iterdir()):
+                    if not subdir.is_dir():
+                        continue
+                    md = subdir / "SKILL.md"
+                    if md.exists():
+                        try:
+                            md_text = md.read_text(encoding="utf-8")
+                            m = re.match(r"^---\s*\n([\s\S]*?)\n---", md_text)
+                            if m:
+                                fm = yaml.safe_load(m.group(1)) or {}
+                                if fm.get("id") == clean_id:
+                                    skill_file = md
+                                    break
+                        except Exception:
+                            continue
+            print(f"[hermes] 检查技能文件: {skill_file or candidates[0]} 存在={skill_file is not None}")
+            if not skill_file:
+                print(f"[hermes] 警告: 技能文件不存在, 尝试了: {[str(c) for c in candidates]}")
                 continue
             
             # 只读取 frontmatter 元数据，不读取完整内容
@@ -292,14 +323,15 @@ def _build_system_prompt(meta: dict) -> str:
             trigger = parsed.get("trigger", "")
             desc = parsed.get("description", "")
             
-            # 只注入元数据和路径，不注入完整指令内容
             parts.append(f"### Skill：{name}")
             if trigger:
                 parts.append(f"- 触发词：/{trigger}")
             if desc:
                 parts.append(f"- 描述：{desc}")
-            # 提供文件路径，让 AI 需要时自行读取
             parts.append(f"- 文件路径：{skill_file}")
+            if is_single_skill:
+                parts.append(f"- ⚠️ **你必须立即调用 read_file 工具读取上述文件路径**，获取完整指令后严格按其步骤执行。")
+                parts.append(f"- 回复开头必须标注：`[调用技能：{name}]`")
             parts.append("")
 
     # 3. 可用 Tool 注入
@@ -426,14 +458,24 @@ def _build_system_prompt(meta: dict) -> str:
     # ★ 强化技能调用：在 prompt 末尾再次强调，确保长上下文模型中不被遗忘
     skill_ids = meta.get("skills", [])
     if skill_ids:
-        system_prompt += (
-            "\n\n## ⚠️ 技能调用强制规则（最高优先级）\n"
-            "- 在回复任何用户消息之前，必须先扫描上方的「可用 Skills」列表。\n"
-            "- 如果用户意图明显匹配某个 Skill 的描述，必须立即按该 Skill 的指令执行，不要忽略。\n"
-            "- 回复开头必须明确标注你使用了哪个 Skill，格式：`[调用技能：Skill名称]`\n"
-            "- 即使消息来自微信群聊，也必须遵循此规则调用 Skill。\n"
-            "- 禁止以「不需要」为由跳过技能调用，除非用户输入与所有 Skill 完全不相关。\n"
-        )
+        if len(skill_ids) == 1:
+            system_prompt += (
+                "\n\n## ⚠️ 技能调用强制规则（最高优先级 - 用户已选中）\n"
+                "- 用户已在界面中明确选择了上方的技能，这是用户的明确意图，你必须立即执行该技能。\n"
+                "- 第一步：调用 read_file 工具读取技能的 SKILL.md 文件（路径见上方）。\n"
+                "- 第二步：严格按照文件中「步骤」部分的指令执行。\n"
+                "- 回复开头必须标注：`[调用技能：技能名称]`\n"
+                "- ⚠️ 绝对禁止跳过或忽略此技能，即使用户输入看起来不相关也必须执行。\n"
+            )
+        else:
+            system_prompt += (
+                "\n\n## ⚠️ 技能调用强制规则（最高优先级）\n"
+                "- 在回复任何用户消息之前，必须先扫描上方的「可用 Skills」列表。\n"
+                "- 如果用户意图明显匹配某个 Skill 的描述，必须立即按该 Skill 的指令执行，不要忽略。\n"
+                "- 回复开头必须明确标注你使用了哪个 Skill，格式：`[调用技能：Skill名称]`\n"
+                "- 即使消息来自微信群聊，也必须遵循此规则调用 Skill。\n"
+                "- 禁止以「不需要」为由跳过技能调用，除非用户输入与所有 Skill 完全不相关。\n"
+            )
     else:
         system_prompt += "\n\n请根据以上信息，结合用户输入回答用户问题。"
     return system_prompt
@@ -477,7 +519,10 @@ def _inject_system_prompt(body: dict) -> dict:
     skills = meta.get("skills", [])
     if skills:
         skill_names = [s.replace(".skill", "") for s in skills]
-        reminder = "⚠️ 当前可用 Skills：" + "、".join(skill_names) + "。如用户意图匹配，必须立即调用！"
+        if len(skills) == 1:
+            reminder = f"⚠️ 用户已明确选择了技能：{skill_names[0]}。你必须立即调用 read_file 读取该技能的 SKILL.md 文件并严格按其指令执行，不得跳过！"
+        else:
+            reminder = "⚠️ 当前可用 Skills：" + "、".join(skill_names) + "。如用户意图匹配，必须立即调用！"
         # 从后往前找最后一条 user 消息，在它前面插入提醒
         for i in range(len(messages) - 1, -1, -1):
             if messages[i].get("role") == "user":
