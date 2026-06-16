@@ -679,41 +679,46 @@ async def hermes_chat(body: dict, request: Request):
     stream=false 时返回完整 JSON 响应
     stream=true 时返回 SSE 流式响应
     """
-    # 确保有 model 字段
-    if "model" not in body:
-        body["model"] = "hermes-agent"
-
-    # ★ 用户隔离：conversation ID 带上用户前缀
     user_id = getattr(request.state, "user_id", "anonymous")
-    if user_id and user_id != "anonymous":
-        conv = body.get("conversation")
-        if conv and not conv.startswith(f"user-{user_id}-"):
-            body["conversation"] = f"user-{user_id}-{conv}"
+    try:
+        # 确保有 model 字段
+        if "model" not in body:
+            body["model"] = "hermes-agent"
 
-    # ★ 清理前端遗留的 custom_model_config（模型路由现在由 Hermes PUT /v1/model/config 管理）
-    body.pop("custom_model_config", None)
+        # ★ 用户隔离：conversation ID 带上用户前缀
+        if user_id and user_id != "anonymous":
+            conv = body.get("conversation")
+            if conv and not conv.startswith(f"user-{user_id}-"):
+                body["conversation"] = f"user-{user_id}-{conv}"
 
-    # 注入 system prompt（读取 workspace/skills/tools 文件内容）
-    body = _inject_system_prompt(body)
+        # ★ 清理前端遗留的 custom_model_config（模型路由现在由 Hermes PUT /v1/model/config 管理）
+        body.pop("custom_model_config", None)
 
-    # ★ 诊断：打印实际发给 Hermes 的 system message 头部 + 尾部
-    sys_msg = next((m for m in body.get("messages", []) if m.get("role") == "system"), None)
-    if sys_msg:
-        content = str(sys_msg.get("content", ""))
-        print(f"[hermes_chat] forwarding to Hermes, system prompt ({len(content)} chars)")
-        print(f"[hermes_chat] HEAD(300ch): {content[:300]}")
-        print(f"[hermes_chat] TAIL(300ch): {content[-300:]}")
+        # 注入 system prompt（读取 workspace/skills/tools 文件内容）
+        body = _inject_system_prompt(body)
 
-    stream = body.get("stream", False)
-    base = get_user_hermes_base(user_id)
-    headers = hermes_auth_headers(user_id, content_type=True)
-    # ★ 透传前端传入的 X-Hermes-Session-Id / X-Hermes-Session-Key（如有）
-    incoming_session_id = request.headers.get("X-Hermes-Session-Id")
-    if incoming_session_id:
-        headers["X-Hermes-Session-Id"] = incoming_session_id
-    incoming_session_key = request.headers.get("X-Hermes-Session-Key")
-    if incoming_session_key:
-        headers["X-Hermes-Session-Key"] = incoming_session_key
+        # ★ 诊断：打印实际发给 Hermes 的 system message 头部 + 尾部
+        sys_msg = next((m for m in body.get("messages", []) if m.get("role") == "system"), None)
+        if sys_msg:
+            content = str(sys_msg.get("content", ""))
+            print(f"[hermes_chat] forwarding to Hermes, system prompt ({len(content)} chars)")
+            print(f"[hermes_chat] HEAD(300ch): {content[:300]}")
+            print(f"[hermes_chat] TAIL(300ch): {content[-300:]}")
+
+        stream = body.get("stream", False)
+        base = get_user_hermes_base(user_id)
+        logger.info(f"[hermes_chat] user={user_id} base={base} stream={stream}")
+        headers = hermes_auth_headers(user_id, content_type=True)
+        # ★ 透传前端传入的 X-Hermes-Session-Id / X-Hermes-Session-Key（如有）
+        incoming_session_id = request.headers.get("X-Hermes-Session-Id")
+        if incoming_session_id:
+            headers["X-Hermes-Session-Id"] = incoming_session_id
+        incoming_session_key = request.headers.get("X-Hermes-Session-Key")
+        if incoming_session_key:
+            headers["X-Hermes-Session-Key"] = incoming_session_key
+    except Exception as e:
+        logger.error(f"[hermes_chat] 请求预处理失败 user={user_id}: {e}", exc_info=True)
+        raise HTTPException(500, f"请求预处理失败: {e}")
 
     try:
         if stream:

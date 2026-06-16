@@ -167,6 +167,21 @@ app.include_router(deep_research.router)
 app.include_router(model_config.router)
 
 
+# ══════════════════════════════════════════════
+#  全局异常处理：捕获所有未处理异常并记录到日志
+# ══════════════════════════════════════════════
+from fastapi.responses import JSONResponse as _JSONResponse
+
+@app.exception_handler(Exception)
+async def global_exception_handler(request: Request, exc: Exception):
+    logger = logging.getLogger("v-staffl")
+    logger.error(f"[global_exception] {request.method} {request.url.path} → {exc}", exc_info=True)
+    return _JSONResponse(
+        status_code=500,
+        content={"detail": f"Internal Server Error: {exc}"},
+    )
+
+
 @app.get("/api/health")
 async def health():
     return {"status": "ok"}
