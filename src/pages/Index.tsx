@@ -1217,6 +1217,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           onCreateFile={async () => { await refreshWorkspace(); }}
           onCreateFolder={async () => { await refreshWorkspace(); }}
           onAddToChat={handleAddToChat}
+          onRefresh={refreshWorkspace}
         />
       );
       case "skills": return (

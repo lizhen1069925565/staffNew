@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronRight, FilePlus, FolderPlus, MoreHorizontal, Sparkles, Upload,
   Pencil, Trash2, Download, Check, X, FolderOpen, Folder, Import, FileIcon,
-  MessageSquare, Loader2,
+  MessageSquare, Loader2, RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DocNode } from "@/data/mock";
@@ -29,6 +29,8 @@ interface Props {
   onCreateFolder?: (parentNode?: DocNode) => void;
   /** 引用文件到对话 */
   onAddToChat?: (doc: DocNode) => void;
+  /** 刷新文件树 */
+  onRefresh?: () => void;
 }
 
 interface RowProps {
@@ -453,7 +455,7 @@ function collectFolderIds(nodes: DocNode[]): string[] {
   return ids;
 }
 
-export function DocTree({ tree, loading, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder, onAddToChat }: Props) {
+export function DocTree({ tree, loading, activeId, ws, onOpen, onUpload, onRename, onDelete, onDownload, onImportDirectory, onCreateFile, onCreateFolder, onAddToChat, onRefresh }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -845,6 +847,14 @@ export function DocTree({ tree, loading, activeId, ws, onOpen, onUpload, onRenam
       <div className="flex items-center justify-between px-3 h-9 border-b border-border">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-subtle">文档</span>
         <div className="flex items-center gap-0.5">
+          {/* 刷新按钮 */}
+          <button
+            onClick={() => onRefresh?.()}
+            className="p-1 rounded hover:bg-[hsl(var(--surface-2))]"
+            title="更新目录文件"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
+          </button>
           {/* 统一导入入口:文件 / 目录 */}
           <button
             onClick={() => setDirPickerOpen(true)}
