@@ -831,9 +831,10 @@ async def hermes_session_detail(session_id: str, request: Request):
 
 @router.get("/api/hermes/sessions")
 async def hermes_sessions_list(request: Request):
-    """获取当前用户的 Hermes 会话列表
-
-    从本地记录读取用户所有 session ID，批量调用 by-session-id 获取元数据。
+    """获取当前用户的 Hermes 会话列表（仅返回本地记录的 session ID 和基础信息）
+    
+    优化：不批量查询 Hermes 详情，只返回本地 session ID 列表，
+    前端点击具体会话时才调用 /api/hermes/sessions/{session_id} 获取详情。
     """
     user_id, base, headers = _get_user_context(request)
     if user_id == "anonymous":
@@ -847,22 +848,21 @@ async def hermes_sessions_list(request: Request):
     # 按 last_active 降序排列
     session_ids.sort(key=lambda sid: data["sessions"].get(sid, {}).get("last_active", 0), reverse=True)
 
-    results: list[dict] = []
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        for sid in session_ids[:50]:  # 最多查询 50 个
-            try:
-                resp = await client.get(
-                    f"{base}/api/sessions/query/by-session-id/{sid}",
-                    headers=headers,
-                )
-                if resp.status_code == 200:
-                    body_data = resp.json()
-                    session_data = body_data.get("session", {})
-                    # 附加本地记录的元数据
-                    session_data["_local"] = data["sessions"].get(sid, {})
-                    results.append(session_data)
-            except Exception:
-                continue
+    # 仅返回本地记录的 session ID 和基础元数据，不查询 Hermes
+    results = []
+    for sid in session_ids[:50]:  # 最多返回 50 个
+        local_meta = data["sessions"].get(sid, {})
+        # 从 session ID 推断平台类型（微信会话 ID 通常包含 wechat/weixin 关键字）
+        sid_lower = sid.lower()
+        platform = "wechat" if ("wechat" in sid_lower or "weixin" in sid_lower) else "hermes"
+        
+        results.append({
+            "id": sid,
+            "platform": platform,
+            "_local": local_meta,
+            # 附加基础信息供列表展示使用
+            "last_active": local_meta.get("last_active", 0),
+        })
 
     return {"sessions": results}
 

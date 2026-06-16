@@ -31,7 +31,7 @@ backend/.env
 # backend 数据目录（uploads、workspaces、skills 等运行时生成，不入库）
 backend/data/
 hermes-full-test7-mainpy.tar
-
+hermes
 # Electron 打包产物
 release/
 build/
