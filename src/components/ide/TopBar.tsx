@@ -113,7 +113,7 @@ export function TopBar({ currentWs, wsList, onSwitchWorkspace, onCreateWorkspace
           <Sparkles className="w-4 h-4" />
         </div>
         <span className="font-semibold tracking-tight">V-staff</span>
-        <span className="text-xs text-subtle font-mono">v0.1</span>
+        <span className="text-xs text-subtle font-mono">v0.3</span>
       </div>
 
       <Popover open={open} onOpenChange={setOpen}>
