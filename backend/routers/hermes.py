@@ -204,29 +204,19 @@ def _build_system_prompt(meta: dict) -> str:
                     parts.append(f"... 共 {len(tree)} 个文件")
             parts.append("")
 
-        parts.append("### 工作区文件内容（用户引用）")
+        # ★ 只注入引用文件的路径，不注入完整内容
+        parts.append("### 用户引用的文件")
         parts.append("⚠️ 用户已明确引用以下文件，你必须只基于这些引用的文件内容回答用户问题。")
-        parts.append("除非用户明确要求，否则不要查阅或提及工作区中的其他文件。")
+        parts.append("当需要引用某个文件的内容时，请使用文件读取工具读取对应的文件。")
         parts.append("")
         # 取 ws 或默认工作区作为文件根目录
         ws_root = get_user_workspaces_root() / (ws or DEFAULT_WS)
         for ref_path in referenced_docs:
             full_path = ws_root / ref_path
             if full_path.exists():
-                ext = full_path.suffix.lstrip(".").lower()
-                if ext == "pdf":
-                    content = _load_pdf_text(full_path)
-                else:
-                    try:
-                        content = full_path.read_text(encoding="utf-8")
-                    except (UnicodeDecodeError, PermissionError):
-                        content = ""
-                if len(content) > 5000:
-                    content = content[:5000] + "\n... (内容过长已截断)"
-                parts.append(f"#### 文件：{ref_path}")
-                parts.append("```")
-                parts.append(content or "（该文件内容为空或无法提取文本）")
-                parts.append("```")
+                # 只注入路径，不注入完整内容
+                parts.append(f"- 文件：{ref_path}")
+                parts.append(f"  路径：{full_path}")
                 parts.append("")
             else:
                 parts.append(f"- {ref_path}（文件不存在）")
