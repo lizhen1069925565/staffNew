@@ -119,7 +119,13 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   // ★ 嵌入式技能视图（中间区域展示，非 Dialog）
   const [embeddedSkill, setEmbeddedSkill] = useState<Skill | null>(null);
   const [embeddedSkillSel, setEmbeddedSkillSel] = useState<string | undefined>(undefined);
-  const [agentConfig, setAgentConfig] = useState<AgentConfigBundle>(() => loadEffective(currentWs));
+  const [agentConfig, setAgentConfig] = useState<AgentConfigBundle>({ skills: [], tools: [], agents: [], channels: [], customModels: [] });
+  const [agentConfigReady, setAgentConfigReady] = useState(false);
+  
+  // ★ 初始化：从 IndexedDB 异步加载配置
+  useEffect(() => {
+    loadEffective(currentWs).then(cfg => { setAgentConfig(cfg); setAgentConfigReady(true); });
+  }, []);
   const activeAgent = agentConfig.agents.find((a) => a.id === agentConfig.activeAgentId) ?? agentConfig.agents[0];
   const [availableModels, setAvailableModels] = useState<{ value: string; label: string }[]>([]);
   const modelSyncedRef = useRef(false); // 标记 Hermes 同步是否已完成（首次加载只同步一次，避免覆盖用户手动选择）
@@ -151,7 +157,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       } catch { /* 忽略 */ }
       
       // ★ 仅首次加载时从 Hermes 同步当前激活模型；用户手动选择后不再自动覆盖
-      if (!modelSyncedRef.current) {
+      if (activeAgent && !modelSyncedRef.current) {
         try {
           const activeConfig = await getModelConfig();
         if (activeConfig?.model) {
@@ -177,7 +183,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                 a.id === activeAgent.id ? { ...a, model: resolvedModel } : a
               ),
             };
-            saveScope("workspace", currentWs, next); // ★ 持久化，刷新不丢失
+            void saveScope("workspace", currentWs, next); // ★ 持久化，刷新不丢失
             return next;
           });
         }
@@ -198,7 +204,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   }, [currentUser, agentConfig.customModels]);
 
   const handleModelChange = async (modelId: string) => {
-    console.log("[model] handleModelChange called, modelId:", modelId, "activeAgent.id:", activeAgent?.id, "currentWs:", currentWs);
+    if (!activeAgent) return;
+    console.log("[model] handleModelChange called, modelId:", modelId, "activeAgent.id:", activeAgent.id, "currentWs:", currentWs);
     // ★ 先通知后端激活模型到 Hermes，成功后才更新本地状态
     if (modelId && modelId !== "Hermes") {
       try {
@@ -224,7 +231,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           a.id === activeAgent.id ? { ...a, model: modelId } : a
         ),
       };
-      saveScope("workspace", currentWs, next); // 持久化到当前 scope
+      void saveScope("workspace", currentWs, next); // 持久化到当前 scope
       console.log("[model] handleModelChange: set agent model to", modelId, "next agents:", next.agents.map(a => `${a.id}=${a.model}`));
       return next;
     });
@@ -327,9 +334,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           // 如果本地没有任何 tools，也注入默认自定义 tools
           const tools = prev.tools.length > 0 ? prev.tools : [];
           const next = { ...prev, skills, tools };
-          // ★ 同步写回 localStorage，防止 AgentConfigDrawer 重载时从旧缓存恢复已删除的 skill
+          // ★ 同步写回持久化，防止 AgentConfigDrawer 重载时从旧缓存恢复已删除的 skill
           try {
-            saveScope("workspace", currentWs, next);
+            void saveScope("workspace", currentWs, next);
           } catch {}
           return next;
         });
@@ -1267,14 +1274,16 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           setTabs([]);
           setActiveTabId(null);
           setWorkspaceRoot("");
-          // ★ 切换工作空间：重置 skills/tools/agents/mcps，但保留 customModels（用户级配置，不应随空间清除）
-          setAgentConfig((prev) => {
-            const fresh = loadEffective(ws);
-            return {
-              ...fresh,
-              customModels: prev.customModels,        // 保留用户级模型配置
-              channels: prev.channels,                 // 保留用户级 channel 配置
-            };
+          // ★ 切换工作空间：异步加载新配置，保留用户级数据
+          loadEffective(ws).then((cfg) => {
+            setAgentConfig(prev => {
+              const merged: AgentConfigBundle = {
+                ...cfg,
+                customModels: prev.customModels,
+                channels: prev.channels,
+              };
+              return merged;
+            });
           });
           modelSyncedRef.current = false; // 允许新空间重新同步 Hermes 模型
         }}
@@ -1288,10 +1297,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
             setTabs([]);
             setActiveTabId(null);
             // ★ 新工作空间同样保留 customModels
-            setAgentConfig((prev) => {
-              const fresh = loadEffective(name);
-              return { ...fresh, customModels: prev.customModels, channels: prev.channels };
-            });
+            const freshCfg = await loadEffective(name);
+            setAgentConfig(prev => ({ ...freshCfg, customModels: prev.customModels, channels: prev.channels }));
             modelSyncedRef.current = false;
             toast.success(`已创建工作区 ${name}`);
           } catch (e) {

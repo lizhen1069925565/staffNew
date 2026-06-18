@@ -40,6 +40,7 @@ import {
   TOOL_TEMPLATES,
   SKILL_VARIABLES,
   MODEL_PROVIDERS,
+  EMPTY_BUNDLE,
 } from "@/lib/agentConfig";
 import { fetchSkills, createSkill, updateSkill as apiUpdateSkill, deleteSkill as apiDeleteSkill, uploadSkillZip, hermesModels, fetchToolsInfo, fetchMcpServers, saveMcpServer, deleteMcpServer, testMcpServer, setSkillsEnable, fetchSkillsEnable, testCustomModel, saveUserModelConfig, fetchUserModelConfig, getCurrentUser, type UserModelConfig } from "@/lib/api";
 import { toast } from "sonner";
@@ -56,16 +57,17 @@ interface Props {
 
 export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSkillsChanged, refreshToken }: Props) {
   const [scope, setScope] = useState<Scope>("workspace");
-  const [bundle, setBundle] = useState<AgentConfigBundle>({ mcps: [], skills: [], tools: [], agents: [], channels: [], customModels: [] });
+  const [bundle, setBundle] = useState<AgentConfigBundle>({ skills: [], tools: [], agents: [], channels: [], customModels: [] });
   const [tab, setTab] = useState("skills");
   const [skillsLoading, setSkillsLoading] = useState(false);
+  const [mcpList, setMcpList] = useState<MCPServer[]>([]); // ★ 独立 MCP 列表（从 Hermes 拉取，不存 localStorage）
 
   // 加载当前 scope 的配置，并从后端拉取 skills 合并；同时自动重试同步本地孤立 skill
   useEffect(() => {
     if (!open) return;
     setSkillsLoading(true);
-    const local = loadScope(scope, workspace);
     (async () => {
+      const local = await loadScope(scope, workspace);
       try {
         const remoteSkills = await fetchSkills(workspace);
         const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
@@ -116,7 +118,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
             if (existing) {
               // 后端已有同名，只更新本地 ID 对齐
               if (existing.id !== s.id) {
-                saveScope(scope, workspace, {
+                await saveScope(scope, workspace, {
                   ...local,
                   skills: local.skills.map((sk) => sk.id === s.id ? { ...sk, id: existing.id } : sk),
                 });
@@ -129,7 +131,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
                 source: s.source, scripts: s.scripts, references: s.references, assets: s.assets,
               }, workspace);
               if (result.id && result.id !== s.id) {
-                saveScope(scope, workspace, {
+                await saveScope(scope, workspace, {
                   ...local,
                   skills: local.skills.map((sk) => sk.id === s.id ? { ...sk, id: result.id } : sk),
                 });
@@ -185,7 +187,11 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
     }).catch(() => { /* 后端不可用时保持本地数据 */ });
   }, [tab]);
 
-  const effective = useMemo(() => loadEffective(workspace), [workspace, bundle, open]);
+  const [effective, setEffective] = useState<AgentConfigBundle>(EMPTY_BUNDLE);
+  
+  useEffect(() => {
+    loadEffective(workspace).then(setEffective);
+  }, [workspace, bundle, open]);
 
   // ★ 自定义模型变更时同步到后端加密存储
   const syncedModelsRef = useRef<string | null>(null);
@@ -221,21 +227,22 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
 
   const persist = (next: AgentConfigBundle) => {
     setBundle(next);
-    saveScope(scope, workspace, next);
-    // ★ 每次变更立即同步到父组件（Index.tsx），确保开关切换等操作即时生效
+    void saveScope(scope, workspace, next);
     onApply?.(next);
   };
 
-  const handleApply = () => {
-    onApply?.(loadEffective(workspace));
+  const handleApply = async () => {
+    const cfg = await loadEffective(workspace);
+    onApply?.(cfg);
     toast.success("配置已应用", { description: `作用域：${scope === "user" ? "用户" : "当前工作区"}` });
     onOpenChange(false);
   };
 
   // 关闭时自动同步配置到调用方，无需手动点应用
-  const handleClose = (v: boolean) => {
+  const handleClose = async (v: boolean) => {
     if (!v) {
-      onApply?.(loadEffective(workspace));
+      const cfg = await loadEffective(workspace);
+      onApply?.(cfg);
     }
     onOpenChange(v);
   };
@@ -277,10 +284,10 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
               <SkillsSection bundle={bundle} onChange={persist} onSetBundle={setBundle} scope={scope} workspace={workspace ?? ""} onSkillsChanged={onSkillsChanged} skillsLoading={skillsLoading} />
             </TabsContent>
             <TabsContent value="tools" className="mt-0">
-              <ToolsSection bundle={bundle} effective={effective} onChange={persist} />
+              <ToolsSection bundle={bundle} effective={effective} mcpList={mcpList} onChange={persist} />
             </TabsContent>
             <TabsContent value="mcp" className="mt-0">
-              <MCPSection bundle={bundle} effective={effective} onChange={persist} />
+              <MCPSection mcpList={mcpList} setMcpList={setMcpList} />
             </TabsContent>
             <TabsContent value="models" className="mt-0">
               <ModelsSection bundle={bundle} onChange={persist} />
@@ -293,7 +300,7 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
 
         <div className="px-5 py-3 border-t border-border flex items-center bg-[hsl(var(--surface))]">
           <div className="text-[11px] text-subtle">
-            生效汇总：{effective.agents.length} Agent · {effective.skills.length} Skill · {effective.tools.length + BUILTIN_TOOLS.length} Tool · {effective.mcps.length} MCP · {(effective.channels ?? []).length} Channel
+            生效汇总：{effective.agents.length} Agent · {effective.skills.length} Skill · {effective.tools.length + BUILTIN_TOOLS.length} Tool · {mcpList.length} MCP · {(effective.channels ?? []).length} Channel
           </div>
         </div>
       </SheetContent>
@@ -318,7 +325,7 @@ function ScopeBtn({ icon: Icon, label, active, onClick, hint }: { icon: typeof U
 }
 
 /* ---------------- Agent ---------------- */
-function AgentSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
+function AgentSection({ bundle, effective, mcpList, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; mcpList: MCPServer[]; onChange: (b: AgentConfigBundle) => void }) {
   const agents = bundle.agents.length > 0 ? bundle.agents : [DEFAULT_AGENT];
   const [selectedId, setSelectedId] = useState(bundle.activeAgentId ?? agents[0].id);
   const [modelList, setModelList] = useState<{ value: string; label: string }[]>([{ value: "Hermes", label: "Hermes" }]);
@@ -371,7 +378,7 @@ function AgentSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 
   const allSkills = effective.skills;
   const allTools = [...BUILTIN_TOOLS, ...effective.tools];
-  const allMcps = effective.mcps;
+  const allMcps = mcpList;
 
   const toggleIn = (key: "skillIds" | "toolIds" | "mcpIds", id: string) => {
     const list = current[key];
@@ -532,7 +539,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
         if (result.id && result.id !== skill.id) {
           onSetBundle((prev) => {
             const next = { ...prev, skills: prev.skills.map((s) => s.id === skill.id ? { ...s, id: result.id } : s) };
-            saveScope(scope, workspace, next);
+            void saveScope(scope, workspace, next);
             return next;
           });
         }
@@ -797,7 +804,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
 }
 
 /* ---------------- Tools ---------------- */
-function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
+function ToolsSection({ bundle, effective, mcpList, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; mcpList: MCPServer[]; onChange: (b: AgentConfigBundle) => void }) {
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
   const [syncing, setSyncing] = useState(false);
   const toggleOpen = (id: string) => {
@@ -888,7 +895,7 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 
   const sourceOptions = [
     { value: "builtin", label: "内置" },
-    ...effective.mcps.map((m) => ({ value: m.id, label: `MCP · ${m.name}` })),
+    ...mcpList.map((m) => ({ value: m.id, label: `MCP · ${m.name}` })),
   ];
 
   return (
@@ -959,7 +966,7 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
                   className="text-xs resize-none"
                   placeholder={"告知 Hermes 如何使用此 Tool，例如：\n调用时机：当用户询问 xxx 时\n执行步骤：1. ... 2. ... 3. ..."}
                 />
-                {effective.mcps.length === 0 && t.source !== "builtin" && (
+                {mcpList.length === 0 && t.source !== "builtin" && (
                   <div className="text-[10px] text-subtle">提示：还没有 MCP Server，去 MCP 标签添加后可在这里选择</div>
                 )}
               </div>
@@ -972,7 +979,7 @@ function ToolsSection({ bundle, effective, onChange }: { bundle: AgentConfigBund
 }
 
 /* ---------------- MCP ---------------- */
-function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective: AgentConfigBundle; onChange: (b: AgentConfigBundle) => void }) {
+function MCPSection({ mcpList, setMcpList }: { mcpList: MCPServer[]; setMcpList: (v: MCPServer[]) => void }) {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<Record<string, { ok: boolean; error?: string; serverInfo?: { name?: string; version?: string }; tools?: Array<{ name: string; description: string }> }>>({});
   const [loading, setLoading] = useState(false);
@@ -1007,10 +1014,10 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
           description: s.tools_summary || "",
         };
       });
-      onChange({ ...bundle, mcps: servers });
+      setMcpList(servers);
     } catch (err) {
       // Hermes 不可用，清空列表（不保留缓存）
-      onChange({ ...bundle, mcps: [] });
+      setMcpList([]);
       toast.error("MCP 列表加载失败", { description: err instanceof Error ? err.message : "Hermes 服务不可用" });
     } finally {
       setLoading(false);
@@ -1035,7 +1042,6 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
         if (m.env && Object.keys(m.env).length > 0) body.env = m.env;
       } else {
         if (m.url) body.url = m.url;
-        // 合并 token 和自定义 headers
         const headers: Record<string, string> = {};
         if (m.token) headers.Authorization = m.token;
         if (m.headers && Object.keys(m.headers).length > 0) {
@@ -1044,9 +1050,7 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
         if (Object.keys(headers).length > 0) body.headers = headers;
       }
       const data = await saveMcpServer(body as any);
-      // 同步完成后刷新列表
       await refreshFromHermes();
-      // ★ 检查 Hermes 是否真的连上了 MCP Server
       if (data.connected === false) {
         toast.error(`MCP「${m.name}」配置已保存，但连接失败`, { description: data.message || "服务器未响应" });
       } else {
@@ -1067,19 +1071,16 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
 
   const add = () => {
     const m: MCPServer = { id: newId("mcp"), name: "新 MCP Server", url: "", transport: "http", enabled: true };
-    const next = [m, ...bundle.mcps];
-    onChange({ ...bundle, mcps: next });
-    setHermesSynced(false); // 新增后需要重新同步 Hermes 才能测试连接
+    setMcpList([m, ...mcpList]);
+    setHermesSynced(false);
   };
   const update = (id: string, patch: Partial<MCPServer>) => {
-    const next = bundle.mcps.map((m) => (m.id === id ? { ...m, ...patch } : m));
-    onChange({ ...bundle, mcps: next });
+    setMcpList(mcpList.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   };
   const remove = async (id: string) => {
-    const target = bundle.mcps.find((m) => m.id === id);
-    const next = bundle.mcps.filter((m) => m.id !== id);
-    onChange({ ...bundle, mcps: next });
-    // 通过 Hermes DELETE 接口删除
+    const target = mcpList.find((m) => m.id === id);
+    const next = mcpList.filter((m) => m.id !== id);
+    setMcpList(next);
     if (target?.name) {
       try {
         await deleteMcpServer(target.name);
@@ -1127,8 +1128,8 @@ function MCPSection({ bundle, onChange }: { bundle: AgentConfigBundle; effective
           <Button size="sm" variant="outline" onClick={add} className="h-7 gap-1"><Plus className="w-3.5 h-3.5" />新建</Button>
         </div>
       </div>
-      {bundle.mcps.length === 0 && <EmptyHint text="点击「从 Hermes 同步」加载已注册的 MCP Server，或「新建」手动添加" />}
-      {bundle.mcps.map((m) => {
+      {mcpList.length === 0 && <EmptyHint text="点击「从 Hermes 同步」加载已注册的 MCP Server，或「新建」手动添加" />}
+      {mcpList.map((m) => {
         const result = testResult[m.id];
         const isStdio = m.transport === "stdio";
         return (

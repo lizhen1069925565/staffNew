@@ -1,6 +1,8 @@
-// Agent / MCP / Skills / Tools 配置：纯前端 localStorage 存储
+// Agent / MCP / Skills / Tools 配置：IndexedDB 持久化存储
 // 作用域：user（全局默认） + workspace（覆盖用户）
 // 最终生效配置 = user ∪ workspace（同 id 以 workspace 为准）
+
+import { getItem, setItem } from "@/lib/storage";
 
 export type Scope = "user" | "workspace";
 
@@ -136,7 +138,6 @@ export const MODEL_PROVIDERS = [
 ];
 
 export interface AgentConfigBundle {
-  mcps: MCPServer[];
   skills: Skill[];
   tools: AgentTool[];
   agents: AgentProfile[];
@@ -145,7 +146,8 @@ export interface AgentConfigBundle {
   activeAgentId?: string;
 }
 
-const EMPTY: AgentConfigBundle = { mcps: [], skills: [], tools: [], agents: [], channels: [], customModels: [] };
+export const EMPTY_BUNDLE: AgentConfigBundle = { skills: [], tools: [], agents: [], channels: [], customModels: [] };
+const EMPTY = EMPTY_BUNDLE;
 
 /* ---------------- Channels ---------------- */
 
@@ -388,12 +390,11 @@ const KEYS = {
   workspace: (ws: string) => `V-Staffl.${_userPrefix()}agent-config.ws.${ws}`,
 };
 
-function safeParse(raw: string | null): AgentConfigBundle {
+async function safeParse(raw: string | null): Promise<AgentConfigBundle> {
   if (!raw) return { ...EMPTY };
   try {
     const parsed = JSON.parse(raw);
     return {
-      mcps: parsed.mcps ?? [],
       skills: parsed.skills ?? [],
       tools: parsed.tools ?? [],
       agents: parsed.agents ?? [],
@@ -406,14 +407,14 @@ function safeParse(raw: string | null): AgentConfigBundle {
   }
 }
 
-export function loadScope(scope: Scope, workspace: string): AgentConfigBundle {
+export async function loadScope(scope: Scope, workspace: string): Promise<AgentConfigBundle> {
   const key = scope === "user" ? KEYS.user() : KEYS.workspace(workspace);
-  return safeParse(localStorage.getItem(key));
+  return safeParse(await getItem(key));
 }
 
-export function saveScope(scope: Scope, workspace: string, data: AgentConfigBundle) {
+export async function saveScope(scope: Scope, workspace: string, data: AgentConfigBundle) {
   const key = scope === "user" ? KEYS.user() : KEYS.workspace(workspace);
-  localStorage.setItem(key, JSON.stringify(data));
+  await setItem(key, JSON.stringify(data));
 }
 
 /** 合并：workspace 覆盖 user（按 id） */
@@ -426,7 +427,6 @@ export function mergeBundles(user: AgentConfigBundle, ws: AgentConfigBundle): Ag
   };
   const agents = merge(user.agents, ws.agents);
   return {
-    mcps: merge(user.mcps, ws.mcps),
     skills: merge(user.skills, ws.skills),
     tools: merge(user.tools, ws.tools),
     agents: agents.length > 0 ? agents : [DEFAULT_AGENT],
@@ -436,8 +436,8 @@ export function mergeBundles(user: AgentConfigBundle, ws: AgentConfigBundle): Ag
   };
 }
 
-export function loadEffective(workspace: string): AgentConfigBundle {
-  return mergeBundles(loadScope("user", workspace), loadScope("workspace", workspace));
+export async function loadEffective(workspace: string): Promise<AgentConfigBundle> {
+  return mergeBundles(await loadScope("user", workspace), await loadScope("workspace", workspace));
 }
 
 export function newId(prefix: string) {
