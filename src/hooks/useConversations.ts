@@ -178,13 +178,13 @@ export function useConversations() {
   // 合并：本地会话 + Hermes 远程会话（Hermes 会话排在后面）
   const conversations = [...localConversations, ...hermesConversations];
 
-  // ★ 持久化本地会话到 IndexedDB（防 HMR 热重载时将种子覆盖旧数据）
+  // ★ 持久化本地会话到 IndexedDB（含 messages）
   const lastSavedRef = useRef<string>("");
   useEffect(() => {
     const now = JSON.stringify(localConversations);
     // 跳过与上次保存内容相同的情况（减少无效写入）
     if (now === lastSavedRef.current) return;
-    // 如果已存储有更多会话且新状态只有单条无消息种子，说明 HMR 导致状态丢失，拒绝覆盖
+    // 如果已有更多会话且新状态只有单条无消息种子，说明 HMR 导致状态丢失，拒绝覆盖
     void (async () => {
       if (localConversations.length === 1 && localConversations[0]?.messages.length === 0) {
         try {
@@ -347,26 +347,40 @@ export function useConversations() {
         return chatMsgs;
       }
 
-      // 普通 Hermes 会话
+      // 普通 Hermes 会话 + 本地会话（quill-{id} 格式）
       const msgs = await fetchHermesSessionMessages(sessionId);
       const chatMsgs = msgs.map(hermesMessageToChatMessage);
-      // ★ 增量合并：只追加后端返回的新消息，不覆盖前端已有消息
-      setHermesConversations((prev) =>
-        prev.map((c) => {
-          if (c.hermesSessionId !== sessionId) return c;
-          const existingIds = new Set(c.messages.map(m => String(m.id)));
-          const toAdd = chatMsgs.filter(m => !existingIds.has(String(m.id)));
-          if (toAdd.length === 0) return c;
-          return { ...c, messages: [...c.messages, ...toAdd] };
-        })
-      );
+      // ★ 判断归属：本地会话（quill-{id} 格式匹配）→ localConversations；Hermes 会话 → hermesConversations
+      const isLocal = localConvsRef.current.some((c) => `quill-${c.id}` === sessionId);
+      if (isLocal) {
+        setLocalConversations((prev) =>
+          prev.map((c) => {
+            if (`quill-${c.id}` !== sessionId) return c;
+            const existingIds = new Set(c.messages.map(m => String(m.id)));
+            const toAdd = chatMsgs.filter(m => !existingIds.has(String(m.id)));
+            if (toAdd.length === 0) return c;
+            return { ...c, messages: [...c.messages, ...toAdd] };
+          })
+        );
+      } else {
+        setHermesConversations((prev) =>
+          prev.map((c) => {
+            if (c.hermesSessionId !== sessionId) return c;
+            const existingIds = new Set(c.messages.map(m => String(m.id)));
+            const toAdd = chatMsgs.filter(m => !existingIds.has(String(m.id)));
+            if (toAdd.length === 0) return c;
+            return { ...c, messages: [...c.messages, ...toAdd] };
+          })
+        );
+      }
       return chatMsgs;
     } catch {
       return [];
     }
   }, []);
 
-  // 选中会话时，如果是 Hermes 会话且消息为空，则懒加载
+  // 选中会话时，如果是 Hermes 会话且消息为空，则懒加载；
+  // 本地会话的 messages 已从 IndexedDB 加载，无需额外查询
   const handleSelectConversation = useCallback((id: string) => {
     setActiveId(id);
     const conv = conversations.find((c) => c.id === id);
@@ -375,20 +389,12 @@ export function useConversations() {
     }
   }, [conversations, loadHermesMessages]);
 
-  // 定时刷新当前活跃的 Hermes 会话消息
-  // ★ 微信会话使用 wechatSyncMessages 增量同步
-  // ★ 优化：移除定时轮询，仅在用户点击会话时懒加载一次
+  // 当前活跃的 Hermes 会话如果消息为空，懒加载（仅一次）
   useEffect(() => {
     if (!active?.hermesSessionId) return;
-    // 如果消息为空，立即加载（仅一次）
     if (active.messages.length === 0) {
       loadHermesMessages(active.hermesSessionId);
     }
-    // 移除定时轮询，避免频繁请求
-    // const interval = setInterval(() => {
-    //   loadHermesMessages(active.hermesSessionId!);
-    // }, active.hermesSessionId?.startsWith("weixin-") ? 5000 : 10000);
-    // return () => clearInterval(interval);
   }, [active?.hermesSessionId, active?.messages.length, loadHermesMessages]);
 
   // ─── 本地会话操作 ───
