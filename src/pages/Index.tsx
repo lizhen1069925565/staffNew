@@ -759,6 +759,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     const history: Array<{ role: string; content: string }> = [];
     // 添加当前用户消息（含附件内容）
     let userContent = text;
+    // ★ 引用文件指令注入到用户消息（每轮独立，不进入 system prompt，防止历史泄漏）
+    if (allRefs.length > 0) {
+      userContent = `[引用文件：${allRefs.join(", ")}]\n\n` + userContent;
+    }
     // 注入引用内容到用户消息
     if (userCitations.length > 0) {
       const citeTexts = userCitations.map((c, i) =>
@@ -804,7 +808,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       meta.skills = enabledSkills.map((s) => s.id + ".skill");
     }
     if (enabledTools.length > 0) meta.tools = enabledTools.map((t) => t.name);
-    if (allRefs.length > 0) meta.referencedDocs = allRefs;
+    // ★ referencedDocs 已移至 user message，不再放入 system prompt（防止历史泄漏）
     if (Object.keys(meta).length > 0) {
       const systemContent = JSON.stringify(meta);
       console.log("📤 [sendChat] system prompt (前端部分):\n", systemContent);

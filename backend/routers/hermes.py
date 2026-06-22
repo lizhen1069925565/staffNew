@@ -206,7 +206,7 @@ def _build_system_prompt(meta: dict) -> str:
 
         # ★ 只注入引用文件的路径，不注入完整内容
         parts.append("### 用户引用的文件")
-        parts.append("⚠️ 用户已明确引用以下文件，你必须只基于这些引用的文件内容回答用户问题。")
+        parts.append("⚠️ 忽略历史对话中引用过的文件！只基于以下当前用户消息中引用的文件回答：")
         parts.append("当需要引用某个文件的内容时，请使用文件读取工具读取对应的文件。")
         parts.append("")
         # 取 ws 或默认工作区作为文件根目录
@@ -361,12 +361,12 @@ def _build_system_prompt(meta: dict) -> str:
     referenced_docs = meta.get("referencedDocs", [])
     if referenced_docs:
         parts.append("## ⚠️ 用户引用的文件（最高优先级）")
-        parts.append("用户正在引用以下文件，你的回答必须严格基于这些文件的内容：")
+        parts.append("忽略历史对话中引用过的文件！只基于以下当前用户消息中引用的文件回答：")
         parts.append("")
         for ref_path in referenced_docs:
             parts.append(f"- {ref_path}")
         parts.append("")
-        parts.append("如果引用的文件内容不足以回答用户问题，请明确说明，不要猜测或使用工作区中其他文件的内容。")
+        parts.append("如果引用的文件内容不足以回答用户问题，请明确说明，不要猜测或使用工作区中其他文件的内容，也不要使用历史对话中曾引用过的文件。")
         parts.append("")
 
     if not parts:
