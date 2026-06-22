@@ -24,6 +24,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuCheckboxItem,
 } from "@/components/ui/dropdown-menu";
 import {
   Dialog,
@@ -143,7 +144,7 @@ interface Props {
   onClearCitations: () => void;
   /** 点击引用跳转到对应文档 */
   onNavigateCitation?: (docId?: string, docName?: string) => void;
-  onSend: (text: string, attachments?: ChatAttachment[], referencedDocs?: string[], selectedSkillId?: string) => void;
+  onSend: (text: string, attachments?: ChatAttachment[], referencedDocs?: string[], selectedSkillIds?: string[]) => void;
   onApplyToDoc: (snippet: string) => void;
   onClose?: () => void;
   onOpenAgentConfig?: () => void;
@@ -222,7 +223,7 @@ export function AIPanel(props: Props) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [previewAttach, setPreviewAttach] = useState<ChatAttachment | null>(null);
-  const [selectedSkillId, setSelectedSkillId] = useState<string | null>(null);
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
   // 单一数据源：引用文件完全由父组件通过 props 控制，AIPanel 不维护本地缓存
   const referencedDocs = props.conversationReferencedDocs ?? [];
   const processedExtraCount = useRef(0);
@@ -495,9 +496,9 @@ export function AIPanel(props: Props) {
     if (!input.trim() && attachments.length === 0 && referencedDocs.length === 0) return;
     if (busy) return;
     let text = input.trim();
-    // ★ 将选中的技能 ID 传递给后端
-    const skillToSend = selectedSkillId || undefined;
-    console.log(`📚 [AIPanel.send] 发送消息: selectedSkillId=${selectedSkillId}, skillToSend=${skillToSend}`);
+    // ★ 将选中的技能 ID 列表传递给后端
+    const skillToSend = selectedSkillIds.length > 0 ? selectedSkillIds : undefined;
+    console.log(`📚 [AIPanel.send] 发送消息: selectedSkillIds=${selectedSkillIds.join(",")}, skillToSend=${skillToSend}`);
     props.onSend(
       text,
       attachments.length > 0 ? attachments : undefined,
@@ -963,51 +964,43 @@ export function AIPanel(props: Props) {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <button
-                        title="选择技能处理当前会话"
+                        title="选择技能处理当前会话（可多选）"
                         disabled={busy}
                         className={cn(
                           "h-7 px-2 rounded text-[11px] flex items-center gap-1 transition-colors disabled:opacity-40 disabled:hover:bg-transparent",
-                          selectedSkillId
+                          selectedSkillIds.length > 0
                             ? "text-emerald-600 bg-emerald-50 hover:bg-emerald-100"
                             : "text-muted-foreground hover:bg-[hsl(var(--surface-2))]"
                         )}
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        {selectedSkillId
-                          ? (props.skills.find((s) => s.id === selectedSkillId)?.name ?? "技能")
+                        {selectedSkillIds.length > 0
+                          ? `技能 (${selectedSkillIds.length})`
                           : "技能"}
                         <ChevronsUpDown className="w-3 h-3 opacity-50" />
                       </button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="w-48">
-                      <DropdownMenuLabel className="text-xs">选择技能</DropdownMenuLabel>
+                    <DropdownMenuContent align="start" className="w-56">
+                      <DropdownMenuLabel className="text-xs">选择技能（可多选）</DropdownMenuLabel>
                       <DropdownMenuSeparator />
-                      {selectedSkillId && (
-                        <>
-                          <DropdownMenuItem
-                            onClick={() => setSelectedSkillId(null)}
-                            className="text-xs text-muted-foreground cursor-pointer"
+                      {props.skills.filter((s) => s.enabled !== false).map((s) => {
+                        const checked = selectedSkillIds.includes(s.id);
+                        return (
+                          <DropdownMenuCheckboxItem
+                            key={s.id}
+                            checked={checked}
+                            onCheckedChange={() =>
+                              setSelectedSkillIds((prev) =>
+                                prev.includes(s.id) ? prev.filter((id) => id !== s.id) : [...prev, s.id]
+                              )
+                            }
+                            className="text-xs cursor-pointer"
                           >
-                            <X className="w-3 h-3 mr-1.5" />
-                            清除选择
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
-                      )}
-                      {props.skills.filter((s) => s.enabled !== false).map((s) => (
-                        <DropdownMenuItem
-                          key={s.id}
-                          onClick={() => setSelectedSkillId(s.id)}
-                          className={cn(
-                            "text-xs cursor-pointer",
-                            selectedSkillId === s.id && "bg-primary/10 text-primary font-medium"
-                          )}
-                        >
-                          <Sparkles className="w-3 h-3 mr-1.5" />
-                          <span className="flex-1 truncate">{s.name}</span>
-                          {s.trigger && <span className="text-[10px] text-subtle ml-1">/{s.trigger}</span>}
-                        </DropdownMenuItem>
-                      ))}
+                            <span className="flex-1 truncate">{s.name}</span>
+                            {s.trigger && <span className="text-[10px] text-subtle ml-1">/{s.trigger}</span>}
+                          </DropdownMenuCheckboxItem>
+                        );
+                      })}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}

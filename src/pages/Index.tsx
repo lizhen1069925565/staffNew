@@ -725,8 +725,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     }
   };
 
-  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], referencedDocs?: string[], selectedSkillId?: string) => {
-    console.log(`📚 [sendChat] 收到参数: selectedSkillId=${selectedSkillId}`);
+  const sendChat = async (text: string, attachments?: import("@/data/mock").ChatAttachment[], referencedDocs?: string[], selectedSkillIds?: string[]) => {
+    console.log(`📚 [sendChat] 收到参数: selectedSkillIds=${selectedSkillIds?.join(",")}`);
     setChatExtras([]); // 发送后清空已引用的外部文件
     // ★ 新一轮发送：清掉上轮未回答的 clarify 卡片（选择框 + 开放式输入框）
     setClarifyRequest(null);
@@ -791,12 +791,14 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     // 构建 JSON 元数据，后端根据此读取文件/注入指令
     const meta: Record<string, unknown> = {};
     if (tree.length > 0) meta.workspace = currentWs;
-    // ★ 如果用户选择了特定技能，只传递该技能；否则传递所有启用的技能
-    if (selectedSkillId && agentConfig.skills.length > 0) {
-      const selectedSkill = agentConfig.skills.find((s) => s.id === selectedSkillId);
-      if (selectedSkill && selectedSkill.enabled !== false) {
-        meta.skills = [selectedSkill.id + ".skill"];
-        console.log(`📚 [sendChat] 用户选中的技能: ${selectedSkill.name} (${selectedSkill.id})`);
+    // ★ 如果用户选择了技能（多选），只传递选中的；否则传递所有启用的
+    if (selectedSkillIds && selectedSkillIds.length > 0) {
+      const selected = selectedSkillIds
+        .map((id) => agentConfig.skills.find((s) => s.id === id))
+        .filter((s): s is Skill => !!s && s.enabled !== false);
+      if (selected.length > 0) {
+        meta.skills = selected.map((s) => s.id + ".skill");
+        console.log(`📚 [sendChat] 用户选中的技能: ${selected.map((s) => s.name).join(", ")}`);
       }
     } else if (enabledSkills.length > 0) {
       meta.skills = enabledSkills.map((s) => s.id + ".skill");
