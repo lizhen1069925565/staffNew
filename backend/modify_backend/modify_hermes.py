@@ -140,30 +140,15 @@ def _build_system_prompt(meta: dict) -> str:
     print(f"[modify_hermes] _build_system_prompt: ws={ws} docPath={doc_path_norm} refs={referenced_docs}")
 
     # ── 1. 工作区信息（路径）──────────────────────────────────────────────
+    ws_path = None
     if ws:
         user_ws_root = get_user_workspaces_root()
         ws_abs = _to_host_path(str(user_ws_root / ws).replace("\\", "/"))
         parts.append(f"## 当前工作区\n**路径：{ws_abs}**\n")
-        tree = _list_workspace_tree(ws)
-        if tree:
-            parts.append("### 文件列表")
-            for p in tree[:200]:
-                parts.append(f"- {p}")
-            if len(tree) > 200:
-                parts.append(f"- ... (共 {len(tree)} 个文件)")
         parts.append("")
-
-        # ── 2. 精准文件内容注入 ────────────────────────────────────────
         ws_path = user_ws_root / ws
 
-        # ★ referencedDocs：列出用户引用的文件路径（不注入内容）
-        if referenced_docs:
-            parts.append("### 用户引用的文件")
-            parts.append("用户正在引用以下文件，文件中可能包含用户关心的信息：")
-            parts.append("")
-            for ref_path in referenced_docs:
-                parts.append(f"  - {ref_path}")
-            parts.append("")
+        # ── 2. 精准文件内容注入 ────────────────────────────────────────
 
         if doc_path_norm:
             parts.append("### 文件内容（已注入）")
@@ -236,59 +221,6 @@ def _build_system_prompt(meta: dict) -> str:
                 if instr:
                     parts.append(f"- 调用说明：{instr}")
                 parts.append("")
-
-    # ── 5. 路径约束 ────────────────────────────────────────────────────
-    if ws:
-        ws_root = _to_host_path(str(get_user_workspaces_root() / ws).replace("\\", "/"))
-        data_root = str(BASE_DIR).replace("\\", "/")
-        injected = referenced_docs if referenced_docs else ([doc_path_norm] if doc_path_norm else [])
-        injected_str = "、".join(injected) if injected else "无"
-        print(f"打印时间时分秒 ★★★★★ :  {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-        parts.append(
-            f"## ⚠️ 路径与文件查询约束（严格遵守）\n"
-            f"- 工作区根目录是：{ws_root}\n"
-            f"- 已注入内容的文件：{injected_str}，回答这些问题时直接引用上方内容即可。\n"
-            f"- 其余文件只在上方「文件列表」中列出，回答前请先确认文件是否在已注入列表中。\n"
-            # f"- 禁止使用 read_file、search 等文件系统工具查找文件。\n"
-            f"- backend 数据总目录是：{data_root}\n"
-            f"- 禁止查询或操作 Hermes 自身运行目录、系统临时目录（如 /tmp）等。\n"
-            f"- 如果用户询问「有哪些文件」「工作目录在哪」等问题，只回答 {ws_root} 下的内容。\n"
-        )
-
-    # ── 5.5. 引用文件提示
-    if referenced_docs:
-        parts.append("## 用户引用的文件")
-        parts.append("用户正在引用以下文件作为对话上下文：")
-        parts.append("")
-        for ref_path in referenced_docs:
-            parts.append(f"- {ref_path}")
-        parts.append("")
-
-    # ── 6. Skill 生成规则 ───────────────────────────────────────────────
-    parts.append("## Skill 生成规则")
-    parts.append("如果你判断用户需要一个新的 Skill（例如用户说'帮我写一个 skill 做 X'、'创建一个技能'等），")
-    parts.append("请在回复末尾输出完整的 SKILL.md 内容，格式如下：")
-    parts.append("")
-    parts.append("```markdown")
-    parts.append("---")
-    parts.append("name: skill名称")
-    parts.append("description: 一句话描述这个 skill 的作用")
-    parts.append("trigger: 触发词（可选，用户输入 /触发词 时自动调用）")
-    parts.append("version: 0.1.0")
-    parts.append("---")
-    parts.append("")
-    parts.append("# Skill 名称")
-    parts.append("")
-    parts.append("## 何时使用")
-    parts.append("当用户需要 ... 时，启用本 Skill。")
-    parts.append("")
-    parts.append("## 步骤")
-    parts.append("1. ...")
-    parts.append("2. ...")
-    parts.append("```")
-    parts.append("")
-    parts.append("前端会自动识别该格式并提供'保存为 Skill'按钮给用户确认。")
-    parts.append("")
 
     if not parts:
         return ""

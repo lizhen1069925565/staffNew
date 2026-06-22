@@ -193,15 +193,8 @@ def _build_system_prompt(meta: dict) -> str:
     # ★ referencedDocs 独立于 ws 注入（没有 workspace 也能注入引用文件）
     if referenced_docs:
         print(f"[hermes] _build_system_prompt: injecting {len(referenced_docs)} referenced docs: {referenced_docs}")
-        # 有 workspace 时先输出工作区文件列表
         if ws:
             parts.append(f"## 当前工作区：{ws}")
-            tree = _list_workspace_tree(ws)
-            if tree:
-                parts.append("工作区文件列表：")
-                parts.extend([f"- {p}" for p in tree[:100]])
-                if len(tree) > 100:
-                    parts.append(f"... 共 {len(tree)} 个文件")
             parts.append("")
 
         # ★ 只注入引用文件的路径，不注入完整内容
@@ -223,29 +216,7 @@ def _build_system_prompt(meta: dict) -> str:
                 parts.append("")
     elif ws:
         parts.append(f"## 当前工作区：{ws}")
-        tree = _list_workspace_tree(ws)
-        if tree:
-            parts.append("工作区文件列表：")
-            parts.extend([f"- {p}" for p in tree[:100]])
-            if len(tree) > 100:
-                parts.append(f"... 共 {len(tree)} 个文件")
         parts.append("")
-
-        # 无引用文件时，注入工作区所有文本文件的内容
-        file_contents = _collect_workspace_file_contents(ws)
-        if file_contents:
-            parts.append("### 工作区文件内容")
-            parts.append("以下是当前工作区中所有文本文件的内容，你可以直接引用这些内容回答用户问题，无需再去读取文件：")
-            parts.append("")
-            for fc in file_contents:
-                parts.append(f"#### 文件：{fc['path']}")
-                parts.append(f"```")
-                parts.append(fc["content"])
-                parts.append("```")
-                parts.append("")
-        else:
-            parts.append("（当前工作区没有文本文件）")
-            parts.append("")
     print(f'================={meta.get("skills", [])}')
     # 2. 可用 Skill 注入（仅注入元数据和路径，不注入完整内容）
     skill_ids = meta.get("skills", [])
@@ -320,7 +291,7 @@ def _build_system_prompt(meta: dict) -> str:
                 parts.append(f"- 描述：{desc}")
             parts.append(f"- 文件路径：{skill_file}")
             if is_single_skill:
-                parts.append(f"- ⚠️ **你必须立即调用 read_file 工具读取上述文件路径**，获取完整指令后严格按其步骤执行。")
+                parts.append(f"- ⚠️ **你必须立即调用 skill_view 工具加载该技能**，获取完整指令后严格按其步骤执行。")
                 parts.append(f"- 回复开头必须标注：`[调用技能：{name}]`")
             parts.append("")
 
@@ -371,32 +342,6 @@ def _build_system_prompt(meta: dict) -> str:
 
     if not parts:
         return ""
-
-    # 6. Skill 生成提示：告诉 AI 可以为用户创建新 skill，并输出标准格式
-    parts.append("## Skill 生成规则")
-    parts.append("如果你判断用户需要一个新的 Skill（例如用户说'帮我写一个 skill 做 X'、'创建一个技能'等），")
-    parts.append("请在回复末尾输出完整的 SKILL.md 内容，格式如下：")
-    parts.append("")
-    parts.append("```markdown")
-    parts.append("---")
-    parts.append("name: skill名称")
-    parts.append("description: 一句话描述这个 skill 的作用")
-    parts.append("trigger: 触发词（可选，用户输入 /触发词 时自动调用）")
-    parts.append("version: 0.1.0")
-    parts.append("---")
-    parts.append("")
-    parts.append("# Skill 名称")
-    parts.append("")
-    parts.append("## 何时使用")
-    parts.append("当用户需要 ... 时，启用本 Skill。")
-    parts.append("")
-    parts.append("## 步骤")
-    parts.append("1. ...")
-    parts.append("2. ...")
-    parts.append("```")
-    parts.append("")
-    parts.append("前端会自动识别该格式并提供'保存为 Skill'按钮给用户确认。")
-    parts.append("")
 
     system_prompt = "你是 V-Staffl Studio 的智能助手，具备以下能力和上下文信息：\n\n"
     body = "\n".join(parts)
@@ -452,7 +397,7 @@ def _build_system_prompt(meta: dict) -> str:
             system_prompt += (
                 "\n\n## ⚠️ 技能调用强制规则（最高优先级 - 用户已选中）\n"
                 "- 用户已在界面中明确选择了上方的技能，这是用户的明确意图，你必须立即执行该技能。\n"
-                "- 第一步：调用 read_file 工具读取技能的 SKILL.md 文件（路径见上方）。\n"
+                "- 第一步：调用 skill_view 工具加载技能（路径见上方）。\n"
                 "- 第二步：严格按照文件中「步骤」部分的指令执行。\n"
                 "- 回复开头必须标注：`[调用技能：技能名称]`\n"
                 "- ⚠️ 绝对禁止跳过或忽略此技能，即使用户输入看起来不相关也必须执行。\n"
@@ -510,7 +455,7 @@ def _inject_system_prompt(body: dict) -> dict:
     if skills:
         skill_names = [s.replace(".skill", "") for s in skills]
         if len(skills) == 1:
-            reminder = f"⚠️ 用户已明确选择了技能：{skill_names[0]}。你必须立即调用 read_file 读取该技能的 SKILL.md 文件并严格按其指令执行，不得跳过！"
+            reminder = f"⚠️ 用户已明确选择了技能：{skill_names[0]}。你必须立即调用 skill_view 加载该技能并严格按其指令执行，不得跳过！"
         else:
             reminder = "⚠️ 当前可用 Skills：" + "、".join(skill_names) + "。如用户意图匹配，必须立即调用！"
         # 从后往前找最后一条 user 消息，在它前面插入提醒
@@ -520,6 +465,46 @@ def _inject_system_prompt(body: dict) -> dict:
                 # 打印时间时分秒
                 print(f"打印时间时分秒 ★★★★★ : {reminder} {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
                 print(f"[hermes] ★★★★★ 在 messages[{i}] 前插入技能提醒: {reminder}")
+                break
+
+    # ★ 增强用户消息：追加引用文件完整路径 + 选中技能完整路径
+    ref_files = meta.get("ref_files", [])
+    selected_skills = meta.get("selected_skills", [])
+    if ref_files or selected_skills:
+        ws_name = meta.get("workspace") or DEFAULT_WS
+        ws_root = get_user_workspaces_root() / ws_name
+        skills_root = get_user_skills_root(ws_name)
+        # 找到最后一条 user 消息，追加引用文件和技能
+        for i in range(len(messages) - 1, -1, -1):
+            if messages[i].get("role") == "user":
+                aug_parts = []
+                if ref_files:
+                    aug_parts.append("---\n引用文件（完整路径）：")
+                    for ref in ref_files:
+                        full = ws_root / ref
+                        aug_parts.append(f"  - {str(full).replace(chr(92), '/')}")
+                if selected_skills:
+                    aug_parts.append("选中技能（完整路径）：")
+                    for skill_name in selected_skills:
+                        # 查找技能文件路径
+                        clean_id = skill_name
+                        candidates = [
+                            skills_root / f"{clean_id}.skill.md",
+                            skills_root / clean_id / "SKILL.md",
+                            skills_root / clean_id / f"{clean_id}.skill.md",
+                        ]
+                        skill_path = None
+                        for cand in candidates:
+                            if cand.exists():
+                                skill_path = cand
+                                break
+                        if skill_path:
+                            aug_parts.append(f"  - {str(skill_path).replace(chr(92), '/')}")
+                        else:
+                            aug_parts.append(f"  - {skill_name} (路径未找到)")
+                if aug_parts:
+                    existing = messages[i].get("content", "")
+                    messages[i]["content"] = existing + "\n\n" + "\n".join(aug_parts) if existing else "\n".join(aug_parts)
                 break
 
     body["messages"] = messages
@@ -757,7 +742,7 @@ async def hermes_chat(body: dict, request: Request):
     incoming_session_key = request.headers.get("X-Hermes-Session-Key")
     if incoming_session_key:
         headers["X-Hermes-Session-Key"] = incoming_session_key
-
+    print(f"***************************************: {body}")
     try:
         if stream:
             # 流式 SSE：透传 Hermes 的 SSE 流

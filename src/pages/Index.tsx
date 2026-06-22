@@ -757,12 +757,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
     // 只发送最后一条用户消息（不含历史上下文）
     const history: Array<{ role: string; content: string }> = [];
-    // 添加当前用户消息（含附件内容）
+    // ★ 纯净用户消息：ref_files + selected_skills 由后端注入完整路径
     let userContent = text;
-    // ★ 引用文件指令注入到用户消息（每轮独立，不进入 system prompt，防止历史泄漏）
-    if (allRefs.length > 0) {
-      userContent = `[引用文件：${allRefs.join(", ")}]\n\n` + userContent;
-    }
     // 注入引用内容到用户消息
     if (userCitations.length > 0) {
       const citeTexts = userCitations.map((c, i) =>
@@ -788,27 +784,26 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     // ★ system prompt 只传元数据，文件内容/skills/tools 指令由后端 hermes_chat 注入
     const convPlatform = conv.active?.platform ?? "unknown";
     console.log(`📚 [sendChat] 会话类型: ${convPlatform}, 活跃ID: ${lockedConvId}`);
-    const enabledSkills = agentConfig.skills.filter((s) => s.enabled !== false);
-    console.log("📚 [sendChat] 可用 Skills:", enabledSkills.map((s) => `${s.name}${s.trigger ? ` (/${s.trigger})` : ""}`));
     const enabledTools = agentConfig.tools.filter((t) => t.enabled !== false);
     console.log("🛠️ [sendChat] 可用 Tools:", [...BUILTIN_TOOLS.filter((t) => t.enabled !== false).map((t) => t.name), ...enabledTools.map((t) => t.name)]);
     // 构建 JSON 元数据，后端根据此读取文件/注入指令
     const meta: Record<string, unknown> = {};
     if (tree.length > 0) meta.workspace = currentWs;
-    // ★ 如果用户选择了技能（多选），只传递选中的；否则传递所有启用的
+    // ★ 只有用户明确选择了技能才注入，不选就不传
     if (selectedSkillIds && selectedSkillIds.length > 0) {
       const selected = selectedSkillIds
         .map((id) => agentConfig.skills.find((s) => s.id === id))
         .filter((s): s is Skill => !!s && s.enabled !== false);
       if (selected.length > 0) {
         meta.skills = selected.map((s) => s.id + ".skill");
-        console.log(`📚 [sendChat] 用户选中的技能: ${selected.map((s) => s.name).join(", ")}`);
+        meta.selected_skills = selected.map((s) => s.name);
       }
-    } else if (enabledSkills.length > 0) {
-      meta.skills = enabledSkills.map((s) => s.id + ".skill");
     }
     if (enabledTools.length > 0) meta.tools = enabledTools.map((t) => t.name);
-    // ★ referencedDocs 已移至 user message，不再放入 system prompt（防止历史泄漏）
+    if (allRefs.length > 0) {
+      meta.ref_files = allRefs;
+      meta.referencedDocs = allRefs;
+    }
     if (Object.keys(meta).length > 0) {
       const systemContent = JSON.stringify(meta);
       console.log("📤 [sendChat] system prompt (前端部分):\n", systemContent);
