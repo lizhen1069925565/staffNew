@@ -231,12 +231,18 @@ async def admin_delete_user(request: Request, target_user: str):
 
 
 class RestartBackendBody(BaseModel):
-    hermes_image: str | None = None  # HERMES_IMAGE 新值
-    hermes_image_tar: str | None = None  # HERMES_IMAGE_TAR 新值
+    hermes_image: str | None = None
+    hermes_image_tar: str | None = None
+    skip_build: bool = False  # 跳过前端构建，仅改配置+重启
 
 
 class PeekBody(BaseModel):
     tar_path: str  # 用户填的 tar 路径
+
+
+class LoadImageBody(BaseModel):
+    tar_path: str
+    image_name: str | None = None
 
 
 @router.post("/api/admin/peek-image-name")
@@ -266,9 +272,37 @@ async def admin_peek_image_name(request: Request, body: PeekBody):
         raise HTTPException(500, f"读取镜像名失败: {e}")
 
 
+@router.post("/api/admin/load-image")
+async def admin_load_image(request: Request, body: LoadImageBody):
+    """Admin 专用：加载指定的镜像 tar 文件到 Docker。"""
+    require_admin(request)
+    from hermes_manager import docker_cli_available, run_docker, docker_api, _extract_image_name_from_load_output
+
+    tar_path = Path(body.tar_path)
+    if not tar_path.exists():
+        raise HTTPException(400, f"tar 文件不存在: {body.tar_path}")
+
+    loaded_name = None
+    if docker_cli_available():
+        proc = run_docker(["load", "-i", str(tar_path)], timeout=300)
+        if proc.returncode != 0:
+            raise HTTPException(500, f"docker load 失败: {proc.stderr or proc.stdout}")
+        loaded_name = _extract_image_name_from_load_output(proc.stdout or "")
+    else:
+        with tar_path.open("rb") as f:
+            resp = docker_api("POST", "/images/load", content=f.read(), headers={"Content-Type": "application/x-tar"})
+        if resp.status_code >= 300:
+            raise HTTPException(500, f"Docker API load 失败: {resp.text}")
+        loaded_name = _extract_image_name_from_load_output(resp.text)
+
+    name = loaded_name or body.image_name or ""
+    return {"ok": True, "image_name": name, "loaded": True}
+
+
 @router.post("/api/admin/restart-backend")
 async def admin_restart_backend(request: Request, body: RestartBackendBody = RestartBackendBody()):
-    """Admin 专用：构建前端 + 可选更新 .env 镜像配置 + 重启 v-staff-backend 容器。"""
+    """Admin 专用：构建前端 + 可选更新 .env 镜像配置 + 重启 v-staff-backend 容器。
+    skip_build=True 时仅更新配置并重启，跳过前端构建。"""
     require_admin(request)
 
     env_path = Path("/workspace/backend/.env")
@@ -282,12 +316,15 @@ async def admin_restart_backend(request: Request, body: RestartBackendBody = Res
         changed.append(f"HERMES_IMAGE_TAR={body.hermes_image_tar}")
 
     # 后台任务：构建前端 → 部署 → 重启
-    asyncio.create_task(_build_deploy_restart(changed))
+    asyncio.create_task(_build_deploy_restart(changed, skip_build=body.skip_build))
 
     parts = []
     if changed:
         parts.append(f"配置已更新（{'; '.join(changed)}）")
-    parts.append("正在构建前端并重启后端")
+    if body.skip_build:
+        parts.append("正在重启后端")
+    else:
+        parts.append("正在构建前端并重启后端")
     return {"ok": True, "message": "，".join(parts), "changed": changed}
 
 
@@ -307,12 +344,21 @@ def _patch_env(path: Path, key: str, value: str) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-async def _build_deploy_restart(changed: list[str]) -> None:
-    """后台任务：Docker API 同步源码 → 构建前端 → 部署 dist → 重启后端。"""
+async def _build_deploy_restart(changed: list[str], skip_build: bool = False) -> None:
+    """后台任务：Docker API 同步源码 → 构建前端 → 部署 dist → 重启后端。
+    skip_build=True 时跳过前端构建步骤，仅重启。"""
     import httpx
     logger = logging.getLogger("admin")
     build_container = "v-staff-0519"
     backend_container = "v-staff-backend"
+
+    if skip_build:
+        await asyncio.sleep(0.3)
+        try:
+            docker_api("POST", f"/containers/{docker_resource_id(backend_container)}/restart")
+        except Exception as e:
+            logger.warning(f"重启后端失败: {e}")
+        return
 
     def _sync_src():
         """导出当前容器 src → 写入构建容器"""

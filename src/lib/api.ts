@@ -72,6 +72,10 @@ export async function adminPeekImageName(tarPath: string): Promise<{ ok: boolean
   return request("/api/admin/peek-image-name", { method: "POST", body: JSON.stringify({ tar_path: tarPath }) });
 }
 
+export async function adminLoadImage(tarPath: string, imageName?: string): Promise<{ ok: boolean; image_name: string; loaded: boolean }> {
+  return request("/api/admin/load-image", { method: "POST", body: JSON.stringify({ tar_path: tarPath, image_name: imageName }) });
+}
+
 /* ─── Templates ─── */
 
 export interface Template {

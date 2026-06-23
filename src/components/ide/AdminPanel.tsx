@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw, RotateCw, Users } from "lucide-react";
 import { toast } from "sonner";
 
-import { adminDeleteUser, adminListUsers, adminPeekImageName, adminRestartBackend, adminRestartUserHermes, adminResetUserHermes, type AdminUserInfo } from "@/lib/api";
+import { adminDeleteUser, adminListUsers, adminLoadImage, adminPeekImageName, adminRestartBackend, adminRestartUserHermes, adminResetUserHermes, type AdminUserInfo } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +35,10 @@ export function AdminPanel() {
   const [hermesImage, setHermesImage] = useState("");
   const [hermesImageTar, setHermesImageTar] = useState("");
   const [restartingBackend, setRestartingBackend] = useState(false);
+  const [buildingFrontend, setBuildingFrontend] = useState(false);
+  const [imageDetected, setImageDetected] = useState(false);
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [loadingImage, setLoadingImage] = useState(false);
 
   const loadUsers = async () => {
     setLoading(true);
@@ -94,11 +98,31 @@ export function AdminPanel() {
     }
   };
 
+  const buildFrontend = async () => {
+    if (!confirm("确认构建前端？\n将同步源码、执行 npm run build 并部署 dist。")) return;
+    setBuildingFrontend(true);
+    try {
+      const body: Record<string, string | boolean> = { skip_build: false };
+      if (hermesImage) body.hermes_image = hermesImage;
+      if (hermesImageTar) body.hermes_image_tar = hermesImageTar;
+      const result = await adminRestartBackend(body);
+      toast.success(result.message || "前端构建中");
+    } catch (error: any) {
+      if (error?.name === "TypeError" || error?.message?.includes("fetch")) {
+        toast.success("构建任务已提交，请稍后刷新页面");
+      } else {
+        toast.error("构建前端失败", { description: error?.message });
+      }
+    } finally {
+      setBuildingFrontend(false);
+    }
+  };
+
   const restartBackend = async () => {
     if (!confirm("确认重启后端服务？\n重启期间页面将暂时不可用（约 5-10 秒）。")) return;
     setRestartingBackend(true);
     try {
-      const body: Record<string, string> = {};
+      const body: Record<string, string | boolean> = { skip_build: true };
       if (hermesImage) body.hermes_image = hermesImage;
       if (hermesImageTar) body.hermes_image_tar = hermesImageTar;
       const result = await adminRestartBackend(body);
@@ -122,9 +146,29 @@ export function AdminPanel() {
     try {
       const result = await adminPeekImageName(hermesImageTar);
       setHermesImage(result.image_name);
+      setImageDetected(true);
+      setImageLoaded(false);
       toast.success(`镜像名已检测：${result.image_name}`);
     } catch (error: any) {
       toast.error("检测镜像名失败", { description: error?.message });
+    }
+  };
+
+  const loadImage = async () => {
+    if (!hermesImageTar) {
+      toast.error("请先填写 TAR 路径");
+      return;
+    }
+    setLoadingImage(true);
+    try {
+      const result = await adminLoadImage(hermesImageTar, hermesImage || undefined);
+      setHermesImage(result.image_name);
+      setImageLoaded(true);
+      toast.success(`镜像已加载：${result.image_name}`);
+    } catch (error: any) {
+      toast.error("加载镜像失败", { description: error?.message });
+    } finally {
+      setLoadingImage(false);
     }
   };
 
@@ -155,12 +199,22 @@ export function AdminPanel() {
         />
         <Button
           size="sm"
-          variant="outline"
+          variant={imageDetected && !imageLoaded ? "default" : "outline"}
           className="h-7 gap-1 shrink-0 text-xs"
-          onClick={peekImageName}
-          title="从 TAR 包中自动检测镜像名"
+          disabled={loadingImage}
+          onClick={imageDetected && !imageLoaded ? loadImage : peekImageName}
+          title={imageDetected && !imageLoaded ? "将镜像 tar 加载到 Docker" : "从 TAR 包中自动检测镜像名"}
         >
-          检测
+          {loadingImage ? (
+            <>
+              <RefreshCw className="w-3 h-3 animate-spin" />
+              加载中
+            </>
+          ) : imageDetected && !imageLoaded ? (
+            "加载镜像"
+          ) : (
+            "检测"
+          )}
         </Button>
         <Input
           className="h-7 text-xs flex-1 min-w-[260px]"
@@ -172,11 +226,19 @@ export function AdminPanel() {
           size="sm"
           variant="default"
           className="h-7 gap-1 shrink-0"
+          disabled={buildingFrontend}
+          onClick={buildFrontend}
+        >
+          构建前端
+        </Button>
+        <Button
+          size="sm"
+          variant="destructive"
+          className="h-7 gap-1 shrink-0"
           disabled={restartingBackend}
           onClick={restartBackend}
         >
-          {/* <RotateCw className={`w-3.5 h-3.5 ${restartingBackend ? "animate-spin" : ""}`} /> */}
-          一键重启
+          重启后端
         </Button>
       </div>
 
