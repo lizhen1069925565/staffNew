@@ -516,6 +516,7 @@ async def hermes_health(request: Request):
     """Hermes Agent 健康检查"""
     import asyncio
     _, base, headers = _get_user_context(request)
+    print(f"健康检查{base}")
     def _sync_check():
         with httpx.Client(timeout=5.0, trust_env=False) as c:
             return c.get(f"{base}/health", headers=headers)
