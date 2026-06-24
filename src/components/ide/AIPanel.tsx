@@ -739,7 +739,9 @@ export function AIPanel(props: Props) {
                         {groups.map((group, gi) => {
                           if (group.type === "reasoning") {
                             const text = group.items.map(it => it.content).join("");
-                            return <ReasoningBlock key={`sg-${gi}`} content={text} streaming />;
+                            // ★ 只有最后一组且还在流式中的思考才展开，已过的思考自动收起
+                            const isActive = busy && gi === groups.length - 1;
+                            return <ReasoningBlock key={`sg-${gi}`} content={text} streaming={isActive} />;
                           }
                           if (group.type === "tool") {
                             return group.items.map((item, ti) => {
@@ -935,7 +937,7 @@ export function AIPanel(props: Props) {
                     )}
                   </DropdownMenuContent>
                 </DropdownMenu> */}
-                <button
+                {/* <button
                   title="AI 润色当前输入"
                   onClick={handlePolish}
                   disabled={!input.trim() || polishing || busy}
@@ -943,7 +945,7 @@ export function AIPanel(props: Props) {
                 >
                   {polishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
                   润色
-                </button>
+                </button> */}
                 {props.onDeepResearch && (
                   <button
                     title="对当前问题发起深度研究(独立流程,不发送普通问答)"
@@ -1100,11 +1102,17 @@ function AttachmentPreviewDialog({ attachment, onClose }: { attachment: ChatAtta
 
 /* ─── 推理过程展示组件 ─── */
 function ReasoningBlock({ content, streaming = false, defaultExpanded }: { content: string; streaming?: boolean; defaultExpanded?: boolean }) {
-  const [expanded, setExpanded] = useState(defaultExpanded ?? !streaming ? false : true);
+  const [expanded, setExpanded] = useState(defaultExpanded ?? streaming);
+  const wasStreaming = useRef(streaming);
 
-  // 流式模式下始终保持展开
+  // 流式期间展开，流式结束后自动收起
   useEffect(() => {
-    if (streaming) setExpanded(true);
+    if (streaming) {
+      setExpanded(true);
+    } else if (wasStreaming.current && !streaming) {
+      setExpanded(false);
+    }
+    wasStreaming.current = streaming;
   }, [streaming]);
 
   if (!content) return null;

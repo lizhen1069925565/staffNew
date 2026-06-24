@@ -706,10 +706,17 @@ export async function hermesChatStream(
               // command+pattern_key → 命令扫描结果
               if ((obj.tool && obj.toolCallId && obj.status) ||
                   (obj.command && obj.pattern_key !== undefined && obj.description && obj.request_id)) {
+                // ★ 先 flush 积压的内容/思考，确保工具事件排在前序内容之后
+                if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+                if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+                if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
                 options.onToolProcess(raw);
                 continue;
               }
               if (obj.tool && obj.toolCallId && obj.result && !obj.status) {
+                if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+                if (pendingReasoning && options?.onReasoning) { options.onReasoning(pendingReasoning); pendingReasoning = ""; }
+                if (pendingDelta) { onChunk(pendingDelta); pendingDelta = ""; }
                 options.onToolProcess(JSON.stringify({ ...obj, status: "completed" }));
                 continue;
               }
