@@ -261,10 +261,10 @@ export function AgentConfigDrawer({ open, onOpenChange, workspace, onApply, onSk
             </div>
           </div>
 
-          <div className="mt-3 flex items-center gap-1 p-0.5 bg-[hsl(var(--surface-2))] rounded-md w-fit">
+          {/* <div className="mt-3 flex items-center gap-1 p-0.5 bg-[hsl(var(--surface-2))] rounded-md w-fit">
             <ScopeBtn icon={Briefcase} label="当前工作区" active={scope === "workspace"} onClick={() => setScope("workspace")} hint={workspace} />
             <ScopeBtn icon={User} label="用户全局" active={scope === "user"} onClick={() => setScope("user")} hint="所有工作区默认" />
-          </div>
+          </div> */}
           <p className="text-[11px] text-subtle mt-1">
             生效规则：<b className="text-muted-foreground">工作区配置覆盖用户配置</b>。当前 scope 编辑的项会被高亮保存。
           </p>
