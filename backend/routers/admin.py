@@ -324,7 +324,7 @@ async def admin_restart_backend(request: Request, body: RestartBackendBody = Res
     if body.skip_build:
         parts.append("正在重启后端")
     else:
-        parts.append("正在构建前端并重启后端")
+        parts.append("正在构建前端")
     return {"ok": True, "message": "，".join(parts), "changed": changed}
 
 
