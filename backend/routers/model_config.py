@@ -205,11 +205,17 @@ async def reset_model(user_id: str):
     用于用户从自定义模型切回 Hermes 默认模型时。
     """
     hermes_body: dict = {
-        "model": "qwen3.7-max",
-        "provider": "alibaba",
-        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-        "api_key": "sk-6bb6cf7b0f6b45799d3d215289afe39d",
+        "model": "jizhi",
+        "provider": "lmstudio",
+        "base_url": "http://192.168.61.19:80/jizhi/llm_72B/v1",
+        "api_key": "empty",
     }
+    # hermes_body: dict = {
+    #     "model": "qwen3.7-max",
+    #     "provider": "alibaba",
+    #     "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    #     "api_key": "sk-6bb6cf7b0f6b45799d3d215289afe39d",
+    # }
     hermes_body = {k: v for k, v in hermes_body.items() if v is not None}
 
     base = get_user_hermes_base(user_id)
