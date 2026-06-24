@@ -218,6 +218,15 @@ function findDocInTree(nodes: DocNode[], id: string): DocNode | undefined {
   return undefined;
 }
 
+// ★ Markdown 渲染通用配置：所有链接新窗口打开
+const markdownComponents = {
+  a: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
+      {children}
+    </a>
+  ),
+};
+
 export function AIPanel(props: Props) {
   const [input, setInput] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -757,7 +766,7 @@ export function AIPanel(props: Props) {
                           const text = group.items.map(it => it.content).join("");
                           return (
                             <div key={`sg-${gi}`} className="doc-prose !text-sm">
-                              <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(text)}</ReactMarkdown>
+                              <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{stripToolNarration(text)}</ReactMarkdown>
                               {busy && gi === groups.length - 1 && (
                                 <span className="inline-block w-1.5 h-3.5 align-middle bg-ai/70 rounded-sm ml-0.5 animate-pulse" />
                               )}
@@ -1135,7 +1144,7 @@ function ReasoningBlock({ content, streaming = false, defaultExpanded }: { conte
       {expanded && (
         <div className="mx-1 mt-1 px-3 py-2 rounded-lg border border-border/60 bg-[hsl(var(--surface-2))/40] text-[12px] text-muted-foreground/80 leading-relaxed italic border-l-2 border-l-amber-200/50">
           <div className="doc-prose !text-xs opacity-90">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{content}</ReactMarkdown>
           </div>
           {streaming && <span className="inline-block w-1 h-3 bg-ai/50 animate-pulse ml-1" />}
         </div>
@@ -1738,7 +1747,7 @@ const ChatBubble = memo(({
                     const text = group.items.map(it => it.content).join("");
                     return (
                       <div key={gi} className="doc-prose !text-sm">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(text)}</ReactMarkdown>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{stripToolNarration(text)}</ReactMarkdown>
                       </div>
                     );
                   })}
@@ -1782,7 +1791,7 @@ const ChatBubble = memo(({
                   // text → markdown
                   return (
                     <div key={i} className="doc-prose !text-sm">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{stripToolNarration(seg.content)}</ReactMarkdown>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{stripToolNarration(seg.content)}</ReactMarkdown>
                     </div>
                   );
                 })}
