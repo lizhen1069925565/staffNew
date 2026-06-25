@@ -28,6 +28,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
+import { getItem, setItem } from "@/lib/storage"; // ★ IndexedDB 持久化（todo 等）
 import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, hermesModels, fetchUserModelConfig, activateModel, resetModel, getModelConfig, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { submitClarify } from "@/features/hermes-clarify/api";
@@ -247,8 +248,38 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
   const [streamingToolProcesses, setStreamingToolProcesses] = useState<string[]>([]);
   const [streamItems, setStreamItems] = useState<Array<{ type: "reasoning" | "tool" | "content" | "clarify"; content: string; ts?: number }>>([]);
+
+  // ★ todo 持久化 key（按用户隔离）
+  const TODO_KEY = `V-Staffl.u:${getCurrentUser() ?? ""}.todos.v1`;
+
   const [todoMap, setTodoMap] = useState<Record<string, TodoData>>({}); // ★ 按会话存储 todo，切换可恢复
   const todoData = todoMap[conv.activeId] ?? null; // 当前会话的 todo
+  const todoLoadedRef = useRef(false); // ★ 防止恢复覆盖已在流式中的 todo
+
+  // ★ 启动时从 IndexedDB 恢复 todoMap
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await getItem(TODO_KEY);
+        if (raw) {
+          const restored = JSON.parse(raw) as Record<string, TodoData>;
+          if (Object.keys(restored).length > 0) {
+            setTodoMap(restored);
+            todoLoadedRef.current = true;
+          }
+        }
+      } catch { /* ignore */ }
+    })();
+  }, []);
+
+  // ★ todoMap 变化时持久化到 IndexedDB（跳过初始空状态）
+  const lastSavedTodoRef = useRef<string>("");
+  useEffect(() => {
+    const json = JSON.stringify(todoMap);
+    if (json === lastSavedTodoRef.current) return;
+    lastSavedTodoRef.current = json;
+    setItem(TODO_KEY, json).catch(() => {});
+  }, [todoMap]);
   const [chatExtras, setChatExtras] = useState<string[]>([]);
   const [clarifyRequest, setClarifyRequest] = useClarifyRequest(); // ★ Hermes clarify 内联
   const [clarifySubmitted, setClarifySubmitted] = useState<string | null>(null);
