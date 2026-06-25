@@ -964,12 +964,32 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
             // ★ todo 工具：提取任务列表数据，渲染在输入框上方（不在会话气泡中重复渲染）
             if (obj.tool === "todo") {
+              // result 事件（有完整数据，含 ID）：优先使用
               if (obj.result) {
                 try {
                   const todoResult = typeof obj.result === "string" ? JSON.parse(obj.result) : obj.result;
-                  if (todoResult && todoResult.todos && todoResult.summary) {
-                    setTodoMap(prev => ({ ...prev, [lockedConvId]: todoResult as TodoData }));
+                  if (todoResult?.todos && todoResult?.summary) {
+                    setTodoMap(prev => ({ ...prev, [lockedConvId]: todoResult }));
                   }
+                } catch { /* 解析失败忽略 */ }
+              }
+              // running 事件（仅有 args）：从 args.todos 立即构建展示
+              else if (obj.args?.todos && Array.isArray(obj.args.todos)) {
+                try {
+                  const items: TodoData["todos"] = obj.args.todos.map((t: any, i: number) => ({
+                    id: String(i + 1),
+                    content: String(t.content ?? ""),
+                    status: ["pending","in_progress","completed","cancelled"].includes(t.status) ? t.status : "pending",
+                  }));
+                  const counts = (s: string) => items.filter(t => t.status === s).length;
+                  const summary = {
+                    total: items.length,
+                    pending: counts("pending"),
+                    in_progress: counts("in_progress"),
+                    completed: counts("completed"),
+                    cancelled: counts("cancelled"),
+                  };
+                  setTodoMap(prev => ({ ...prev, [lockedConvId]: { todos: items, summary } }));
                 } catch { /* 解析失败忽略 */ }
               }
               return; // ★ todo 不加入流式气泡，避免重复渲染
