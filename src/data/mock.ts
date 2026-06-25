@@ -7,7 +7,7 @@ export interface DocNode {
   /** Optional: when set to "file", the node is a binary preview-only asset */
   kind?: "markdown" | "file";
   /** MIME-ish hint for file kind nodes */
-  fileKind?: "pdf" | "image" | "docx" | "doc" | "code" | "text" | "file";
+  fileKind?: "pdf" | "image" | "docx" | "doc" | "xlsx" | "pptx" | "code" | "text" | "file";
   /** Data URL (or blob URL) for binary preview */
   dataUrl?: string;
   emoji?: string;

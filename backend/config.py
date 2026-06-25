@@ -262,6 +262,8 @@ TEXT_EXTS = {
 
 FILE_KIND_MAP = {
     "pdf": "pdf", "docx": "docx", "doc": "doc",
+    "xlsx": "xlsx", "xls": "xlsx",
+    "pptx": "pptx", "ppt": "pptx",
     "png": "image", "jpg": "image", "jpeg": "image",
     "gif": "image", "webp": "image", "svg": "image", "bmp": "image", "ico": "image",
 }

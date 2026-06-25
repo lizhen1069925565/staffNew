@@ -1453,7 +1453,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   </div>
 
                   <div className="flex-1 min-h-0">
-                    {activeDoc.kind === "file" && activeDoc.workspacePath && (activeDoc.fileKind === "docx" || activeDoc.fileKind === "doc") ? (
+                    {activeDoc.kind === "file" && activeDoc.workspacePath && (activeDoc.fileKind === "docx" || activeDoc.fileKind === "doc" || activeDoc.fileKind === "xlsx" || activeDoc.fileKind === "pptx") ? (
                         <OnlyOfficeEditor
                           key={activeDoc.workspacePath}
                           workspacePath={activeDoc.workspacePath}
