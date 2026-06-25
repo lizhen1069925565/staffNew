@@ -129,6 +129,22 @@ export interface StreamItem {
   ts?: number;
 }
 
+/** ★ Hermes todo 工具返回的任务列表数据 */
+export interface TodoData {
+  todos: Array<{
+    id: string;
+    content: string;
+    status: "pending" | "in_progress" | "completed" | "cancelled";
+  }>;
+  summary: {
+    total: number;
+    pending: number;
+    in_progress: number;
+    completed: number;
+    cancelled: number;
+  };
+}
+
 interface Props {
   messages: ChatMessage[];
   activeDoc: string;
@@ -205,6 +221,8 @@ interface Props {
   clarifySubmitted?: string | null;
   /** 提交 clarify 答案 */
   onSubmitClarify?: (answer: string) => Promise<void> | void;
+  /** ★ Hermes todo 任务列表（会话级别，渲染在输入框上方） */
+  todoData?: TodoData | null;
 }
 
 function findDocInTree(nodes: DocNode[], id: string): DocNode | undefined {
@@ -226,6 +244,104 @@ const markdownComponents = {
     </a>
   ),
 };
+
+/* ─── Todo 任务列表面板 ─── */
+function TodoPanel({ data }: { data?: TodoData | null }) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (!data || !data.todos || data.todos.length === 0) return null;
+
+  const { todos, summary } = data;
+  const doneCount = summary.completed + summary.cancelled;
+
+  const statusIcon = (status: string) => {
+    switch (status) {
+      case "completed":
+        return <CheckCircle2 className="w-4 h-4 text-green-500 shrink-0" />;
+      case "in_progress":
+        return <Loader2 className="w-4 h-4 text-blue-500 animate-spin shrink-0" />;
+      case "cancelled":
+        return <XCircle className="w-4 h-4 text-muted-foreground/40 shrink-0" />;
+      default:
+        return <div className="w-4 h-4 rounded-full border-2 border-muted-foreground/30 shrink-0" />;
+    }
+  };
+
+  const statusLabel = (status: string) => {
+    switch (status) {
+      case "completed": return "已完成";
+      case "in_progress": return "进行中";
+      case "cancelled": return "已取消";
+      default: return "待处理";
+    }
+  };
+
+  return (
+    <div className="rounded-lg border border-border bg-[hsl(var(--surface-2))] overflow-hidden animate-in fade-in slide-in-from-top-1 duration-200">
+      {/* 摘要栏 — 始终可见，点击切换 */}
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="w-full flex items-center gap-2 px-3 py-2 text-xs hover:bg-[hsl(var(--surface-1))] transition-colors"
+        title={expanded ? "收起任务列表" : "展开任务列表"}
+      >
+        <span className="text-sm">📋</span>
+        <span className="font-medium">任务列表</span>
+        <span className="text-muted-foreground">
+          {doneCount}/{summary.total}
+        </span>
+        {/* 进度条 */}
+        <div className="flex-1 mx-2">
+          <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+            <div
+              className="h-full rounded-full bg-green-500 transition-all duration-500"
+              style={{ width: `${summary.total > 0 ? (doneCount / summary.total) * 100 : 0}%` }}
+            />
+          </div>
+        </div>
+        {expanded
+          ? <ChevronUp className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+          : <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+        }
+      </button>
+
+      {/* 展开列表 */}
+      {expanded && (
+        <div className="border-t border-border px-3 py-2 space-y-1 max-h-[220px] overflow-y-auto">
+          {todos.map((item) => (
+            <div
+              key={item.id}
+              className={cn(
+                "flex items-center gap-2.5 text-xs py-1.5 px-1 rounded hover:bg-[hsl(var(--surface-1))] transition-colors",
+                item.status === "cancelled" && "opacity-50"
+              )}
+            >
+              {statusIcon(item.status)}
+              <span
+                className={cn(
+                  "flex-1",
+                  item.status === "completed" && "text-green-700 line-through",
+                  item.status === "cancelled" && "line-through",
+                  item.status === "in_progress" && "font-semibold"
+                )}
+              >
+                {item.content}
+              </span>
+              <span className={cn(
+                "text-[10px] shrink-0",
+                item.status === "completed" && "text-green-500",
+                item.status === "in_progress" && "text-blue-500",
+                item.status === "cancelled" && "text-muted-foreground/40",
+                item.status === "pending" && "text-muted-foreground"
+              )}>
+                {statusLabel(item.status)}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function AIPanel(props: Props) {
   const [input, setInput] = useState("");
@@ -864,6 +980,8 @@ export function AIPanel(props: Props) {
                 ))}
               </div>
             )}
+            {/* ★ Todo 任务列表（会话级别，默认收起） */}
+            <TodoPanel data={props.todoData} />
             <div className="rounded-lg border border-border bg-background focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition">
               <textarea
                 ref={textareaRef}

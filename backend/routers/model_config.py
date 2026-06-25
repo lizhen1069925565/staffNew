@@ -205,10 +205,10 @@ async def reset_model(user_id: str):
     用于用户从自定义模型切回 Hermes 默认模型时。
     """
     hermes_body: dict = {
-        "model": "jizhi",
-        "provider": "lmstudio",
-        "base_url": "http://192.168.61.19:80/jizhi/llm_72B/v1",
-        "api_key": "empty",
+        "model": "qwen3.7-max",
+        "provider": "alibaba",
+        "base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+        "api_key": "sk-sp-D.LEHRI.62le.MEUCIB96LzA327oQhHmMkoq8BaUqnL/MhQb/S/pyLn1tagjFAiEA+vuH9Q0nJtQmkeF13/k4TAjjRsTbhevvotQoyt134Vs=",
     }
     # hermes_body: dict = {
     #     "model": "qwen3.7-max",

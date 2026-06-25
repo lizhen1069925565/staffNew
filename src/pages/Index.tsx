@@ -17,7 +17,7 @@ import { Editor } from "@/components/ide/Editor";
 import { MarkdownPreview } from "@/components/ide/MarkdownPreview";
 import { DiffView } from "@/components/ide/DiffView";
 import { EditorTabs, type OpenTab } from "@/components/ide/EditorTabs";
-import { AIPanel } from "@/components/ide/AIPanel";
+import { AIPanel, type TodoData } from "@/components/ide/AIPanel";
 import { CommandPalette } from "@/components/ide/CommandPalette";
 import { QuestDrawer } from "@/components/ide/QuestDrawer";
 import { AgentConfigDrawer } from "@/components/ide/AgentConfigDrawer";
@@ -247,6 +247,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const [streamingReasoning, setStreamingReasoning] = useState<string | null>(null);
   const [streamingToolProcesses, setStreamingToolProcesses] = useState<string[]>([]);
   const [streamItems, setStreamItems] = useState<Array<{ type: "reasoning" | "tool" | "content" | "clarify"; content: string; ts?: number }>>([]);
+  const [todoMap, setTodoMap] = useState<Record<string, TodoData>>({}); // ★ 按会话存储 todo，切换可恢复
+  const todoData = todoMap[conv.activeId] ?? null; // 当前会话的 todo
   const [chatExtras, setChatExtras] = useState<string[]>([]);
   const [clarifyRequest, setClarifyRequest] = useClarifyRequest(); // ★ Hermes clarify 内联
   const [clarifySubmitted, setClarifySubmitted] = useState<string | null>(null);
@@ -756,6 +758,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     streamingTextRef.current = "";
     streamSeqRef.current = 0; // ★ 重置序号
     streamItemsRef.current = []; // ★ 重置
+    setTodoMap(prev => { const next = { ...prev }; delete next[lockedConvId]; return next; }); // ★ 当前会话新问题清空旧 todo
 
     // 只发送最后一条用户消息（不含历史上下文）
     const history: Array<{ role: string; content: string }> = [];
@@ -927,6 +930,19 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           onToolProcess: (json) => {
             let obj = JSON.parse(json);
             const callId = obj.toolCallId as string | undefined;
+
+            // ★ todo 工具：提取任务列表数据，渲染在输入框上方（不在会话气泡中重复渲染）
+            if (obj.tool === "todo") {
+              if (obj.result) {
+                try {
+                  const todoResult = typeof obj.result === "string" ? JSON.parse(obj.result) : obj.result;
+                  if (todoResult && todoResult.todos && todoResult.summary) {
+                    setTodoMap(prev => ({ ...prev, [lockedConvId]: todoResult as TodoData }));
+                  }
+                } catch { /* 解析失败忽略 */ }
+              }
+              return; // ★ todo 不加入流式气泡，避免重复渲染
+            }
 
             // ★ 合并：completed 事件可能缺少 emoji/label，从旧状态保留
             if (callId) {
@@ -1610,6 +1626,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   clarifyRequest={clarifyRequest}
                   clarifySubmitted={clarifySubmitted}
                   onSubmitClarify={handleClarifySubmit}
+                  todoData={todoData}
                 />
               </ResizablePanel>
         </ResizablePanelGroup>
