@@ -1610,13 +1610,24 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   conversations={conv.conversations}
                   activeConversationId={conv.activeId}
                   onSelectConversation={(id) => {
+                    // ★ 流式回答中禁止切换会话
+                    if (agentBusy) return;
                     setChatExtras([]);
                     conv.setActiveId(id);
                   }}
-                  onNewConversation={conv.newConversation}
+                  onNewConversation={() => {
+                    if (agentBusy) return;
+                    conv.newConversation();
+                  }}
                   onRenameConversation={conv.renameConversation}
-                  onDeleteConversation={conv.deleteConversation}
-                  onDeleteMultipleConversations={conv.deleteConversations}
+                  onDeleteConversation={(id) => {
+                    if (agentBusy) return;
+                    conv.deleteConversation(id);
+                  }}
+                  onDeleteMultipleConversations={(ids) => {
+                    if (agentBusy) return;
+                    conv.deleteConversations(ids);
+                  }}
                   citations={citations}
                   onRemoveCitation={(id) => setCitations((prev) => prev.filter((c) => c.id !== id))}
                   onClearCitations={() => setCitations([])}
@@ -1641,6 +1652,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   onRegenerate={regenerateMessage}
                   onEditUserMessage={editUserMessage}
                   onWechatBound={async () => {
+                    if (agentBusy) return;
                     await conv.syncHermesSessions();
                     // 刷新后切换到微信会话
                     setTimeout(() => {
