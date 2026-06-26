@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Trash2, Server, Sparkles, Wrench, Bot, User, Briefcase, Save, Copy, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Sparkle, Radio, Loader2, RefreshCw, Brain } from "lucide-react";
+import { Plus, Trash2, Server, Sparkles, Wrench, Bot, User, Briefcase, Save, Copy, ChevronDown, ChevronRight, ArrowUp, ArrowDown, Sparkle, Radio, Loader2, RefreshCw, Brain, Check } from "lucide-react";
 import { Download, Pencil } from "lucide-react";
 import { SkillEditor } from "./SkillEditor";
 import { SkillImportDialog } from "./SkillImportDialog";
@@ -514,6 +514,8 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
   const [importOpen, setImportOpen] = useState(false);
   const [newSkillIds, setNewSkillIds] = useState<Set<string>>(new Set());
   const [deleteConfirm, setDeleteConfirm] = useState<Skill | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set()); // ★ 批选
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false); // ★ 批删确认
   // ★ 已触发过 createSkill 的 id 集合（用 ref 同步读写，避免 setState 延迟导致重复 create）
   const creatingRef = React.useRef<Set<string>>(new Set());
 
@@ -622,6 +624,45 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
     // ★ 删除后同步刷新左侧技能树
     onSkillsChanged?.();
   };
+
+  // ★ 全选/取消全选
+  const toggleSelectAll = () => {
+    if (selectedIds.size === bundle.skills.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(bundle.skills.map(s => s.id)));
+    }
+  };
+  // ★ 切换单个
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  // ★ 批量删除
+  const batchRemove = async () => {
+    const ids = [...selectedIds];
+    const count = ids.length;
+    setBatchDeleteOpen(false); // ★ 立刻关闭弹窗
+    setAll(bundle.skills.filter((s) => !selectedIds.has(s.id)));
+    setSelectedIds(new Set());
+
+    const tid = toast.loading(`正在删除 ${count} 个 Skill...`);
+    let failed = 0;
+    for (const id of ids) {
+      try { await apiDeleteSkill(id, workspace); } catch { failed++; }
+    }
+    onSkillsChanged?.();
+    if (failed === 0) {
+      toast.success(`已删除 ${count} 个 Skill`, { id: tid });
+    } else if (failed === count) {
+      toast.error('删除失败，请检查网络后重试', { id: tid });
+    } else {
+      toast.success(`已删除 ${count - failed} 个 Skill，${failed} 个失败`, { id: tid });
+    }
+  };
   const duplicate = async (s: Skill) => {
     const copy: Skill = { ...s, id: newId("skill"), name: `${s.name} 副本` };
     const idx = bundle.skills.findIndex((x) => x.id === s.id);
@@ -669,9 +710,38 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
   return (
     <div className="space-y-3">
       <div className="flex justify-between items-center gap-2">
+        {/* ★ 全选复选框 */}
+        {bundle.skills.length > 0 && (
+          <button
+            onClick={toggleSelectAll}
+            className={cn(
+              "h-6 w-6 rounded border-2 grid place-items-center shrink-0 transition-colors",
+              selectedIds.size === bundle.skills.length
+                ? "bg-primary border-primary text-primary-foreground"
+                : selectedIds.size > 0
+                  ? "border-primary/50 bg-primary/10"
+                  : "border-border hover:border-primary/40"
+            )}
+            title={selectedIds.size === bundle.skills.length ? "取消全选" : "全选"}
+          >
+            {selectedIds.size === bundle.skills.length && <Check className="w-3 h-3" />}
+            {selectedIds.size > 0 && selectedIds.size < bundle.skills.length && (
+              <span className="text-[10px] font-bold text-primary">{selectedIds.size}</span>
+            )}
+          </button>
+        )}
         <p className="text-xs text-muted-foreground flex-1">
-          Skill = SKILL.md + scripts/ + references/ + assets/，遵循 Anthropic Agent Skill 标准
+          {selectedIds.size > 0
+            ? `已选 ${selectedIds.size} 项`
+            : "Skill = SKILL.md + scripts/ + references/ + assets/，遵循 Anthropic Agent Skill 标准"
+          }
         </p>
+        {/* ★ 批删按钮 */}
+        {selectedIds.size > 0 && (
+          <Button size="sm" variant="destructive" onClick={() => setBatchDeleteOpen(true)} className="h-7 gap-1">
+            <Trash2 className="w-3.5 h-3.5" />删除({selectedIds.size})
+          </Button>
+        )}
         <Button size="sm" variant="outline" onClick={() => setImportOpen(true)} className="h-7 gap-1">
           <Download className="w-3.5 h-3.5" />导入
         </Button>
@@ -712,6 +782,7 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
       )}
 
       {bundle.skills.map((s, i) => {
+        const isSelected = selectedIds.has(s.id);
         return (
           <Card key={s.id}>
             <div
@@ -721,6 +792,18 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
               tabIndex={0}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setEditingId(s.id); }}
             >
+              {/* ★ 复选框 */}
+              <button
+                onClick={(e) => { e.stopPropagation(); toggleSelect(s.id); }}
+                className={cn(
+                  "h-5 w-5 rounded border-2 grid place-items-center shrink-0 transition-colors",
+                  isSelected
+                    ? "bg-primary border-primary text-primary-foreground"
+                    : "border-border hover:border-primary/40 opacity-0 group-hover:opacity-100"
+                )}
+              >
+                {isSelected && <Check className="w-3 h-3" />}
+              </button>
               <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -796,6 +879,21 @@ function SkillsSection({ bundle, onChange, onSetBundle, scope, workspace, onSkil
             <Button variant="destructive" onClick={() => {
               if (deleteConfirm) { remove(deleteConfirm.id); setDeleteConfirm(null); }
             }}>确认删除</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* ★ 批删确认弹窗 */}
+      <Dialog open={batchDeleteOpen} onOpenChange={setBatchDeleteOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>批量删除</DialogTitle>
+            <DialogDescription>
+              确定要删除选中的 {selectedIds.size} 个 Skill 吗？此操作不可撤销。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchDeleteOpen(false)}>取消</Button>
+            <Button variant="destructive" onClick={batchRemove}>确认删除</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
