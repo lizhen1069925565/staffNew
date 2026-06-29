@@ -869,10 +869,19 @@ export function AIPanel(props: Props) {
                             return <ReasoningBlock key={`sg-${gi}`} content={text} streaming={isActive} />;
                           }
                           if (group.type === "tool") {
-                            return group.items.map((item, ti) => {
-                              const data = parseToolProcess(item.content);
-                              return data ? <ToolProcessCard key={`sg-${gi}-${ti}`} data={data} streaming /> : null;
-                            });
+                            const parsed = group.items.map(item => parseToolProcess(item.content)).filter(Boolean) as ToolProcessData[];
+                            if (parsed.length === 0) return null;
+                            // ★ 分离内联工具（skill / MCP）与其他工具
+                            const inlineItems = parsed.filter(d => d.tool && isInlineTool(d.tool));
+                            const otherItems = parsed.filter(d => !d.tool || !isInlineTool(d.tool));
+                            return (
+                              <>
+                                {inlineItems.length > 0 && <ToolResultInline items={inlineItems} streaming />}
+                                {otherItems.map((data, ti) => (
+                                  <ToolProcessCard key={`sg-${gi}-${ti}`} data={data} streaming />
+                                ))}
+                              </>
+                            );
                           }
                           if (group.type === "clarify") {
                             const parsed = parseClarifyItem(group.items[0]?.content ?? "");
@@ -1251,7 +1260,7 @@ function ReasoningBlock({ content, streaming = false, defaultExpanded }: { conte
         className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors py-1 px-1.5 rounded-md hover:bg-[hsl(var(--surface-2))] group"
       >
         <Brain className={cn("w-3.5 h-3.5", streaming ? "text-ai animate-pulse" : "text-amber-500")} />
-        <span className="font-medium">思考过程</span>
+        <span className="font-medium">思考</span>
         {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
         {!expanded && (
           <span className="truncate max-w-[200px] opacity-60 ml-1">
@@ -1260,7 +1269,7 @@ function ReasoningBlock({ content, streaming = false, defaultExpanded }: { conte
         )}
       </button>
       {expanded && (
-        <div className="mx-1 mt-1 px-3 py-2 rounded-lg border border-border/60 bg-[hsl(var(--surface-2))/40] text-[12px] text-muted-foreground/80 leading-relaxed italic border-l-2 border-l-amber-200/50">
+        <div className="mx-1 mt-1 px-3 py-2 bg-[hsl(var(--surface-2))] text-[12px] text-foreground/85 leading-relaxed italic">
           <div className="doc-prose !text-xs opacity-90">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{content}</ReactMarkdown>
           </div>
@@ -1290,6 +1299,8 @@ interface ToolProcessData {
   label?: string;
   toolCallId: string;
   status: string;
+  /** 工具调用参数（running 事件时传入） */
+  args?: any;
   /** 工具执行结果（完成时由 Hermes 回传） */
   result?: string;
 }
@@ -1307,6 +1318,41 @@ function parseToolProcess(content: string): ToolProcessData | null {
     return null;
   } catch {
     return null;
+  }
+}
+
+/** 判断是否为内联展示的工具（skill / MCP 等，不用卡片，与思考过程同款样式） */
+function isInlineTool(toolName: string): boolean {
+  // skill_ 前缀、MCP 工具、及其他非系统内置工具
+  if (toolName === "todo") return false; // todo 有独立渲染逻辑
+  if (toolName.startsWith("skill_")) return true;
+  // MCP 工具名通常包含 __ 或来自 mcp- 前缀的服务器
+  if (toolName.includes("__")) return true;
+  // 其余非白名单内置工具默认内联
+  const builtinTools = new Set(["write_file", "read_file", "search", "execute_command", "web_search"]);
+  return !builtinTools.has(toolName);
+}
+
+/** 格式化工具 args 为可读 JSON */
+function formatToolArgs(args: any): string {
+  if (args === undefined || args === null) return "";
+  try {
+    const obj = typeof args === "string" ? JSON.parse(args) : args;
+    if (typeof obj !== "object" || obj === null || Object.keys(obj).length === 0) return "";
+    return JSON.stringify(obj, null, 2);
+  } catch {
+    return String(args);
+  }
+}
+
+/** 格式化工具执行结果为 JSON（完整展示，不提取字段） */
+function formatToolResult(raw: string): string {
+  try {
+    const obj = JSON.parse(raw);
+    if (typeof obj !== "object" || obj === null) return raw;
+    return JSON.stringify(obj, null, 2);
+  } catch {
+    return raw;
   }
 }
 
@@ -1436,6 +1482,89 @@ function ToolProcessCard({ data, streaming = false }: { data: ToolProcessData; s
             </pre>
           )}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 工具执行结果内联展示（仿 ReasoningBlock，不用卡片，默认收起） */
+function ToolResultInline({ items, streaming = false }: { items: ToolProcessData[]; streaming?: boolean }) {
+  const [expanded, setExpanded] = useState(false); // ★ 默认收起
+  const wasStreaming = useRef(streaming);
+  if (!items.length) return null;
+
+  // 流式结束后自动收起；运行中不强制展开（用户手动控制）
+  useEffect(() => {
+    if (wasStreaming.current && !streaming && !items.some(it => it.status === "running")) {
+      setExpanded(false);
+    }
+    wasStreaming.current = streaming;
+  }, [streaming, items]);
+
+  const firstItem = items[0];
+  const emoji = firstItem.emoji ? decodeEmoji(firstItem.emoji) : null;
+  // 去重 label
+  const labels = items.map(it => it.label || it.tool).filter((v, i, a) => a.indexOf(v) === i);
+  const headerText = labels.join(' · ');
+  const isAllDone = items.every(it => it.status === "completed" || it.status === "success" || it.status === "done");
+  const hasRunning = items.some(it => it.status === "running");
+  // ★ 失败检测：status 为 error/failed，或 result 中 success===false
+  const hasFailed = items.some(it => {
+    if (it.status === "error" || it.status === "failed") return true;
+    if (it.result) {
+      try { const r = JSON.parse(it.result); if (r && r.success === false) return true; } catch {}
+    }
+    return false;
+  });
+
+  return (
+    <div className="w-full mb-2">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className={cn(
+          "flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground transition-colors py-1 px-1.5 rounded-md group",
+          !expanded && "bg-[#ebeff5]",
+        )}
+      >
+        {emoji ? <span className="text-[13px] leading-none shrink-0">{emoji}</span> : <Wrench className="w-3.5 h-3.5 shrink-0" />}
+        <span className="font-medium truncate max-w-[300px]">{headerText}</span>
+        {expanded ? <ChevronUp className="w-3 h-3 shrink-0" /> : <ChevronDown className="w-3 h-3 shrink-0" />}
+        {hasRunning && <Loader2 className="w-3 h-3 text-ai animate-spin shrink-0 ml-auto" />}
+        {!hasRunning && hasFailed && <XCircle className="w-3 h-3 text-red-500 shrink-0 ml-auto" />}
+        {!hasRunning && !hasFailed && isAllDone && <CheckCircle2 className="w-3 h-3 text-green-500 shrink-0 ml-auto" />}
+      </button>
+      {expanded && (
+        <div className="mx-1 mt-1 px-3 py-2 bg-[hsl(var(--surface-2))] text-[12px] text-foreground/85 leading-relaxed space-y-2">
+          {items.map((item, i) => {
+            const argsText = formatToolArgs(item.args);
+            const resultText = item.result ? formatToolResult(item.result) : null;
+            return (
+              <div key={i}>
+                {i > 0 && <div className="my-2" style={{ borderTop: "1px solid #000", opacity: 0.3 }} />}
+                {/* 参数 */}
+                {argsText && (
+                  <div>
+                    <div className="text-[10px] text-muted-foreground font-medium mb-1 uppercase tracking-wide">参数</div>
+                    <pre className="whitespace-pre-wrap break-all font-mono text-[11px]">{argsText}</pre>
+                  </div>
+                )}
+                {/* 参数/结果分隔线 */}
+                {argsText && resultText && <hr className="my-2" style={{ border: "none", borderTop: "1px solid #000", opacity: 0.3 }} />}
+                {/* 结果 */}
+                {resultText && (
+                  <div>
+                    <div className="text-[10px] text-muted-foreground font-medium mb-1 uppercase tracking-wide">结果</div>
+                    <pre className="whitespace-pre-wrap break-all font-mono text-[11px]">{resultText}</pre>
+                  </div>
+                )}
+                {/* 运行中占位 */}
+                {!argsText && !resultText && item.status === "running" && (
+                  <span className="inline-block w-1.5 h-3.5 align-middle bg-ai/70 rounded-sm animate-pulse" />
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1716,9 +1845,16 @@ const ChatBubble = memo(({
 
   // 思考/系统/工具消息：可收起的小字
   if (isMeta) {
-    // ★ hermes.tool.process JSON → 渲染 tool 卡片
+    // ★ hermes.tool.process JSON → 内联工具 / 卡片
     const toolProcess = parseToolProcess(msg.content);
     if (toolProcess) {
+      if (toolProcess.tool && isInlineTool(toolProcess.tool)) {
+        return (
+          <div className="w-full animate-in fade-in slide-in-from-top-1 duration-200">
+            <ToolResultInline items={[toolProcess]} />
+          </div>
+        );
+      }
       return (
         <div className="w-full animate-in fade-in slide-in-from-top-1 duration-200">
           <ToolProcessCard data={toolProcess} />
@@ -1853,10 +1989,18 @@ const ChatBubble = memo(({
                       return <ReasoningBlock key={gi} content={text} streaming={false} />;
                     }
                     if (group.type === "tool") {
-                      return group.items.map((item, ti) => {
-                        const data = parseToolProcess(item.content);
-                        return data ? <ToolProcessCard key={`${gi}-${ti}`} data={data} /> : null;
-                      });
+                      const parsed = group.items.map(item => parseToolProcess(item.content)).filter(Boolean) as ToolProcessData[];
+                      if (parsed.length === 0) return null;
+                      const inlineItems = parsed.filter(d => d.tool && isInlineTool(d.tool));
+                      const otherItems = parsed.filter(d => !d.tool || !isInlineTool(d.tool));
+                      return (
+                        <>
+                          {inlineItems.length > 0 && <ToolResultInline items={inlineItems} />}
+                          {otherItems.map((data, ti) => (
+                            <ToolProcessCard key={`${gi}-${ti}`} data={data} />
+                          ))}
+                        </>
+                      );
                     }
                     if (group.type === "clarify") {
                       const parsed = parseClarifyItem(group.items[0]?.content ?? "");
