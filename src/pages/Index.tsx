@@ -256,7 +256,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   const [todoMap, setTodoMap] = useState<Record<string, TodoData>>({}); // ★ 按会话存储 todo，切换可恢复
   const todoData = todoMap[conv.activeId] ?? null; // 当前会话的 todo
-  const todoLoadedRef = useRef(false); // ★ 防止恢复覆盖已在流式中的 todo
+  const todoReadyRef = useRef(false); // ★ 防止初始空 {} 覆盖 IndexedDB 已保存数据
 
   // ★ 启动时从 IndexedDB 恢复 todoMap
   useEffect(() => {
@@ -267,16 +267,17 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           const restored = JSON.parse(raw) as Record<string, TodoData>;
           if (Object.keys(restored).length > 0) {
             setTodoMap(restored);
-            todoLoadedRef.current = true;
           }
         }
       } catch { /* ignore */ }
+      todoReadyRef.current = true; // ★ 恢复完成后才允许保存
     })();
   }, []);
 
-  // ★ todoMap 变化时持久化到 IndexedDB（跳过初始空状态）
+  // ★ todoMap 变化时持久化到 IndexedDB（恢复完成前跳过）
   const lastSavedTodoRef = useRef<string>("");
   useEffect(() => {
+    if (!todoReadyRef.current) return; // ★ 恢复未完成，防止空 {} 覆盖已保存数据
     const json = JSON.stringify(todoMap);
     if (json === lastSavedTodoRef.current) return;
     lastSavedTodoRef.current = json;

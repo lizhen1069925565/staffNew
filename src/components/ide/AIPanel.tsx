@@ -1994,12 +1994,12 @@ const ChatBubble = memo(({
                       const inlineItems = parsed.filter(d => d.tool && isInlineTool(d.tool));
                       const otherItems = parsed.filter(d => !d.tool || !isInlineTool(d.tool));
                       return (
-                        <>
+                        <React.Fragment key={gi}>
                           {inlineItems.length > 0 && <ToolResultInline items={inlineItems} />}
                           {otherItems.map((data, ti) => (
                             <ToolProcessCard key={`${gi}-${ti}`} data={data} />
                           ))}
-                        </>
+                        </React.Fragment>
                       );
                     }
                     if (group.type === "clarify") {

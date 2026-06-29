@@ -457,7 +457,7 @@ def _inject_system_prompt(body: dict) -> dict:
         if len(skills) == 1:
             reminder = f"⚠️ 用户已明确选择了技能：{skill_names[0]}。你必须立即调用 skill_view 加载该技能并严格按其指令执行，不得跳过！"
         else:
-            reminder = "⚠️ 当前可用 Skills：" + "、".join(skill_names) + "。如用户意图匹配，必须立即调用！"
+            reminder = "⚠️ 用户指定 Skills：" + "、".join(skill_names) + "。如用户意图匹配，必须立即调用！"
         # 从后往前找最后一条 user 消息，在它前面插入提醒
         for i in range(len(messages) - 1, -1, -1):
             if messages[i].get("role") == "user":
