@@ -35,7 +35,7 @@ import { submitClarify } from "@/features/hermes-clarify/api";
 import { useClarifyRequest } from "@/features/hermes-clarify";
 import { toast } from "sonner";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { Sparkles, MessageCircle, PanelLeftClose, PanelRightClose, FolderOpen, Quote, Copy as CopyIcon } from "lucide-react";
+import { Sparkles, MessageCircle, PanelLeftClose, PanelRightClose, FolderOpen, Quote, Copy as CopyIcon, X } from "lucide-react";
 
 function findDoc(tree: DocNode[], id: string): DocNode | null {
   for (const n of tree) {
@@ -240,6 +240,8 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [uiMode, setUiMode] = useState<"solo" | "ide">("ide");
+  const [soloDrawerVisible, setSoloDrawerVisible] = useState(false);
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const rightPanelRef = useRef<ImperativePanelHandle>(null);
   const [agentBusy, setAgentBusy] = useState(false);
@@ -545,6 +547,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
     setViewMode("edit");
     setDiffData(null);
     setTabs((prev) => (prev.find((t) => t.id === doc.id) ? prev : [...prev, { id: doc.id, name: doc.name, emoji: doc.emoji, dirty: doc.status === "unsaved" }]));
+    if (uiMode === "solo") setSoloDrawerVisible(true);
   };
 
   const handleOpenSkillFile = useCallback(async (file: SkillFile, skill: Skill) => {
@@ -1333,6 +1336,80 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   const runningQuests = quests.filter((q) => q.status !== "done").length;
 
+  // === Editor content body (shared between IDE mode and SOLO drawer) ===
+  const editorBody = !activeDoc ? null : (
+    <div className="flex-1 min-h-0">
+      {activeDoc.kind === "file" && activeDoc.workspacePath && (activeDoc.fileKind === "docx" || activeDoc.fileKind === "doc" || activeDoc.fileKind === "xlsx" || activeDoc.fileKind === "pptx") ? (
+        <OnlyOfficeEditor
+          key={activeDoc.workspacePath}
+          workspacePath={activeDoc.workspacePath}
+          ws={currentWs}
+          name={activeDoc.name}
+          onCite={(text) => addCitation(text, { docName: activeDoc.name, docId: activeDoc.id })}
+          onSendToChat={(text) => {
+            setRightCollapsed(false);
+            sendChat(`请帮我分析以下来自「${activeDoc.name}」的内容：\n\n${text}`);
+          }}
+        />
+      ) : activeDoc.kind === "file" && activeDoc.dataUrl && activeDoc.fileKind && activeDoc.fileKind !== "file" ? (
+        <FilePreview
+          name={activeDoc.name}
+          src={activeDoc.dataUrl}
+          kind={activeDoc.fileKind as any}
+          onCite={(text, page) => addCitation(text, { docName: activeDoc.name, docId: activeDoc.id, page })}
+        />
+      ) : activeDoc.kind === "file" && activeDoc.content !== undefined ? (
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <textarea
+              value={activeDoc.content}
+              onChange={(e) => handleEditorChange(e.target.value)}
+              spellCheck={false}
+              className="w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none scrollbar-thin"
+            />
+          </ContextMenuTrigger>
+          <ContextMenuContent className="w-44">
+            <ContextMenuItem
+              onSelect={() => {
+                const sel = window.getSelection()?.toString().trim();
+                if (!sel) { toast("请先选中要引用的文本"); return; }
+                addCitation(sel, { docName: activeDoc.name, docId: activeDoc.id });
+                toast.success("已加入对话引用");
+              }}
+            >
+              <Quote className="w-3.5 h-3.5 mr-2" /> 引用到对话
+            </ContextMenuItem>
+            <ContextMenuItem
+              onSelect={() => {
+                const sel = window.getSelection()?.toString();
+                if (sel) navigator.clipboard.writeText(sel);
+              }}
+            >
+              <CopyIcon className="w-3.5 h-3.5 mr-2" /> 复制
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+      ) : (
+        <>
+          {viewMode === "edit" && (
+            <Editor content={content} onChange={handleEditorChange} onAIAction={handleAIAction} onCite={(text) => addCitation(text)} />
+          )}
+          {viewMode === "split" && (
+            <div className="grid grid-cols-2 h-full">
+              <div className="border-r border-border h-full overflow-hidden">
+                <textarea value={content} onChange={(e) => handleEditorChange(e.target.value)} className="w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none scrollbar-thin" />
+              </div>
+              <MarkdownPreview content={content} />
+            </div>
+          )}
+          {viewMode === "diff" && diffData && (
+            <DiffView before={diffData.before} after={diffData.after} onApprove={approveDiff} onReject={rejectDiff} />
+          )}
+        </>
+      )}
+    </div>
+  );
+
   return (
     <div className="h-screen w-screen flex flex-col bg-background overflow-hidden">
       <TopBar
@@ -1427,8 +1504,183 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         questBadge={runningQuests}
         currentUser={currentUser}
         onLogout={onLogout}
+        uiMode={uiMode}
+        onChangeUiMode={(mode) => { setUiMode(mode); setSoloDrawerVisible(false); }}
       />
 
+      {uiMode === "solo" ? (
+        // ===== SOLO LAYOUT: 左会话 + 右文档区，编辑器为右侧抽屉 =====
+        <div className="flex-1 flex overflow-hidden relative">
+          <ResizablePanelGroup direction="horizontal" autoSaveId="quill-solo-layout" className="flex-1">
+            <ResizablePanel defaultSize={50} minSize={30}>
+              <AIPanel
+                messages={conv.active?.messages ?? []}
+                activeDoc={activeDoc?.name ?? "无文档"}
+                conversations={conv.conversations}
+                activeConversationId={conv.activeId}
+                onSelectConversation={(id) => {
+                  if (agentBusy) return;
+                  setChatExtras([]);
+                  conv.setActiveId(id);
+                }}
+                onNewConversation={() => {
+                  if (agentBusy) return;
+                  conv.newConversation();
+                }}
+                onRenameConversation={conv.renameConversation}
+                onDeleteConversation={(id) => {
+                  if (agentBusy) return;
+                  conv.deleteConversation(id);
+                }}
+                onDeleteMultipleConversations={(ids) => {
+                  if (agentBusy) return;
+                  conv.deleteConversations(ids);
+                }}
+                citations={citations}
+                onRemoveCitation={(id) => setCitations((prev) => prev.filter((c) => c.id !== id))}
+                onClearCitations={() => setCitations([])}
+                onNavigateCitation={(docId, docName) => {
+                  if (docId) {
+                    const doc = findDoc(tree, docId);
+                    if (doc) openDoc(doc);
+                  }
+                }}
+                onSend={sendChat}
+                onApplyToDoc={applyToDoc}
+                onOpenAgentConfig={() => setAgentConfigOpen(true)}
+                activeAgentName={activeAgent?.name}
+                hermesConnected={hermesConnected}
+                agentBusy={agentBusy}
+                streamingContent={streamingContent}
+                streamingReasoning={streamingReasoning}
+                streamingToolProcesses={streamingToolProcesses.length > 0 ? streamingToolProcesses : undefined}
+                streamItems={streamItems.length > 0 ? streamItems : undefined}
+                onStop={handleStop}
+                onRegenerate={regenerateMessage}
+                onEditUserMessage={editUserMessage}
+                onWechatBound={async () => {
+                  if (agentBusy) return;
+                  await conv.syncHermesSessions();
+                  setTimeout(() => {
+                    const wxConv = conv.conversations.find(c => c.platform === "wechat" && c.hermesSessionId?.startsWith("weixin-") && c.hermesSessionId !== "weixin-unbound");
+                    if (wxConv) conv.setActiveId(wxConv.id);
+                  }, 500);
+                }}
+                openTabs={tabs}
+                tree={tree}
+                extraReferences={chatExtras}
+                activeDocPath={activeDoc?.workspacePath}
+                conversationId={conv.activeId}
+                conversationReferencedDocs={conv.active?.referencedDocs}
+                onReferencedDocsChange={conv.setConversationReferencedDocs}
+                onRemoveExtraReference={handleRemoveExtraReference}
+                onDeepResearch={(text) => {
+                  import("@/features/deep-research").then(({ runDeepResearch }) => {
+                    runDeepResearch(text, {
+                      conv: { appendMessage: conv.appendMessage, updateMessage: conv.updateMessage },
+                      setBusy: setAgentBusy,
+                      abortRef: deepResearchAbortRef,
+                      session_id: conv.active?.hermesSessionId ?? `quill-${conv.activeId}`,
+                      user_id: getCurrentUser() ?? undefined,
+                    });
+                  });
+                }}
+                onRefreshSkills={() => { refreshSkills(); refreshTree(); }}
+                skills={agentConfig.skills}
+                onSaveToWorkspace={handleSaveToWorkspace}
+                currentWs={currentWs}
+                availableModels={availableModels}
+                selectedModelId={activeAgent?.model}
+                onModelChange={handleModelChange}
+                clarifyRequest={clarifyRequest}
+                clarifySubmitted={clarifySubmitted}
+                onSubmitClarify={handleClarifySubmit}
+                todoData={todoData}
+              />
+            </ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize={50} minSize={30}>
+              <DocTree
+                tree={tree}
+                loading={treeLoading}
+                activeId={activeTabId}
+                ws={currentWs}
+                onOpen={openDoc}
+                onUpload={handleUploadFile}
+                onRename={handleRename}
+                onDelete={handleDelete}
+                onDownload={handleDownload}
+                onImportDirectory={handleImportDirectory}
+                onCreateFile={async () => { await refreshWorkspace(); }}
+                onCreateFolder={async () => { await refreshWorkspace(); }}
+                onAddToChat={handleAddToChat}
+                onRefresh={refreshWorkspace}
+              />
+            </ResizablePanel>
+          </ResizablePanelGroup>
+
+          {/* SOLO 模式：文档编辑器从右侧滑出抽屉（保留完整编辑器功能） */}
+          {soloDrawerVisible && (
+            <>
+              <div className="fixed inset-0 z-40 bg-black/30" onClick={() => setSoloDrawerVisible(false)} />
+              <div className="fixed inset-y-0 right-0 w-[55vw] z-50 bg-background border-l border-border shadow-lg flex flex-col">
+                <div className="h-full flex flex-col bg-background relative">
+                  <EditorTabs
+                    tabs={tabs}
+                    activeId={activeTabId}
+                    onSelect={(id) => { setActiveTabId(id); setViewMode("edit"); setDiffData(null); }}
+                    onClose={closeTab}
+                  />
+                  {activeView === "admin" && currentUser === "admin" ? (
+                    <AdminPanel />
+                  ) : embeddedSkill ? (
+                    <SkillEditor
+                      open={true}
+                      skill={embeddedSkill}
+                      onOpenChange={(v) => { if (!v) { setEmbeddedSkill(null); setEmbeddedSkillSel(undefined); } }}
+                      onSave={handleSaveSkill}
+                      onToggleEnabled={(enabled) => {
+                        if (embeddedSkill) {
+                          handleToggleSkillEnabled({ ...embeddedSkill, enabled });
+                        }
+                      }}
+                      embedded
+                      initialSel={embeddedSkillSel as any}
+                    />
+                  ) : activeDoc ? (
+                    <>
+                      <div className="flex items-center justify-between px-3 h-9 border-b border-border bg-[hsl(var(--surface))]">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <span>{activeDoc.emoji} {activeDoc.name}</span>
+                          {activeDoc.tags?.map((t) => (
+                            <span key={t} className="text-[10px] px-1.5 py-0.5 rounded bg-[hsl(var(--surface-2))]">{t}</span>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {activeDoc.kind !== "file" && (
+                            <ViewSwitcher mode={viewMode} onChange={setViewMode} hasDiff={!!diffData} />
+                          )}
+                          <button
+                            onClick={() => setSoloDrawerVisible(false)}
+                            className="p-1 rounded hover:bg-[hsl(var(--surface-2))]"
+                            title="关闭"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                      {editorBody}
+                    </>
+                  ) : (
+                    <EmptyState onOpen={() => setActiveView("templates")} onOpenDir={() => setActiveView("docs")} />
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        // ===== IDE LAYOUT =====
       <div className="flex-1 flex overflow-hidden">
         <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setLeftCollapsed(false); }} questBadge={runningQuests} showAdmin={currentUser === "admin"} />
 
@@ -1504,86 +1756,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                   </div>
 
                   <div className="flex-1 min-h-0">
-                    {activeDoc.kind === "file" && activeDoc.workspacePath && (activeDoc.fileKind === "docx" || activeDoc.fileKind === "doc" || activeDoc.fileKind === "xlsx" || activeDoc.fileKind === "pptx") ? (
-                        <OnlyOfficeEditor
-                          key={activeDoc.workspacePath}
-                          workspacePath={activeDoc.workspacePath}
-                          ws={currentWs}
-                          name={activeDoc.name}
-                          onCite={(text) => addCitation(text, { docName: activeDoc.name, docId: activeDoc.id })}
-                          onSendToChat={(text) => {
-                            setRightCollapsed(false);
-                            sendChat(`请帮我分析以下来自「${activeDoc.name}」的内容：\n\n${text}`);
-                          }}
-                        />
-                    ) : activeDoc.kind === "file" && activeDoc.dataUrl && activeDoc.fileKind && activeDoc.fileKind !== "file" ? (
-                        <FilePreview
-                          name={activeDoc.name}
-                          src={activeDoc.dataUrl}
-                          kind={activeDoc.fileKind as any}
-                          onCite={(text, page) => addCitation(text, { docName: activeDoc.name, docId: activeDoc.id, page })}
-                        />
-                    ) : activeDoc.kind === "file" && activeDoc.content !== undefined ? (
-                      <ContextMenu>
-                        <ContextMenuTrigger asChild>
-                          <textarea
-                            value={activeDoc.content}
-                            onChange={(e) => handleEditorChange(e.target.value)}
-                            spellCheck={false}
-                            className="w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none scrollbar-thin"
-                          />
-                        </ContextMenuTrigger>
-                        <ContextMenuContent className="w-44">
-                          <ContextMenuItem
-                            onSelect={() => {
-                              const sel = window.getSelection()?.toString().trim();
-                              if (!sel) {
-                                toast("请先选中要引用的文本");
-                                return;
-                              }
-                              addCitation(sel, { docName: activeDoc.name, docId: activeDoc.id });
-                              toast.success("已加入对话引用");
-                            }}
-                          >
-                            <Quote className="w-3.5 h-3.5 mr-2" /> 引用到对话
-                          </ContextMenuItem>
-                          <ContextMenuItem
-                            onSelect={() => {
-                              const sel = window.getSelection()?.toString();
-                              if (sel) navigator.clipboard.writeText(sel);
-                            }}
-                          >
-                            <CopyIcon className="w-3.5 h-3.5 mr-2" /> 复制
-                          </ContextMenuItem>
-                        </ContextMenuContent>
-                      </ContextMenu>
-                    ) : (
-                      <>
-                    {viewMode === "edit" && (
-                      <Editor
-                        content={content}
-                        onChange={handleEditorChange}
-                        onAIAction={handleAIAction}
-                        onCite={(text) => addCitation(text)}
-                      />
-                    )}
-                    {viewMode === "split" && (
-                      <div className="grid grid-cols-2 h-full">
-                        <div className="border-r border-border h-full overflow-hidden">
-                          <textarea
-                            value={content}
-                            onChange={(e) => handleEditorChange(e.target.value)}
-                            className="w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none scrollbar-thin"
-                          />
-                        </div>
-                        <MarkdownPreview content={content} />
-                      </div>
-                    )}
-                    {viewMode === "diff" && diffData && (
-                      <DiffView before={diffData.before} after={diffData.after} onApprove={approveDiff} onReject={rejectDiff} />
-                    )}
-                      </>
-                    )}
+                    {editorBody}
                   </div>
                 </>
               ) : (
@@ -1703,6 +1876,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           </button>
         )}
       </div>
+      )}
 
       <StatusBar words={wordCount} chars={charCount} saveLabel={saveLabel} />
 

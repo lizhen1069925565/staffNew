@@ -875,12 +875,12 @@ export function AIPanel(props: Props) {
                             const inlineItems = parsed.filter(d => d.tool && isInlineTool(d.tool));
                             const otherItems = parsed.filter(d => !d.tool || !isInlineTool(d.tool));
                             return (
-                              <>
+                              <React.Fragment key={`sg-${gi}`}>
                                 {inlineItems.length > 0 && <ToolResultInline items={inlineItems} streaming />}
                                 {otherItems.map((data, ti) => (
                                   <ToolProcessCard key={`sg-${gi}-${ti}`} data={data} streaming />
                                 ))}
-                              </>
+                              </React.Fragment>
                             );
                           }
                           if (group.type === "clarify") {

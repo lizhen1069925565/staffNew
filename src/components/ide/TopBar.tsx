@@ -1,4 +1,4 @@
-import { AlertTriangle, Bell, Check, ChevronDown, Command, Download, FolderKanban, FolderPlus, History, LogOut, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2, User } from "lucide-react";
+import { AlertTriangle, Bell, Check, ChevronDown, Command, Download, FolderKanban, FolderPlus, History, LayoutGrid, LogOut, MessageCircle, MoreHorizontal, Pencil, Plus, Search, Sparkles, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -18,6 +18,8 @@ interface Props {
   questBadge?: number;
   currentUser?: string;
   onLogout?: () => void;
+  uiMode?: "solo" | "ide";
+  onChangeUiMode?: (mode: "solo" | "ide") => void;
 }
 
 const RECENTS_KEY = "V-Staffl-ws-recents";
@@ -36,7 +38,7 @@ function pushRecent(ws: string) {
   localStorage.setItem(RECENTS_KEY, JSON.stringify(list.slice(0, 5)));
 }
 
-export function TopBar({ currentWs, wsList, onSwitchWorkspace, onCreateWorkspace, onRenameWorkspace, onDeleteWorkspace, onDownloadWorkspace, onOpenCommand, questBadge = 0, currentUser, onLogout }: Props) {
+export function TopBar({ currentWs, wsList, onSwitchWorkspace, onCreateWorkspace, onRenameWorkspace, onDeleteWorkspace, onDownloadWorkspace, onOpenCommand, questBadge = 0, currentUser, onLogout, uiMode, onChangeUiMode }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -112,8 +114,28 @@ export function TopBar({ currentWs, wsList, onSwitchWorkspace, onCreateWorkspace
         <div className="w-7 h-7 rounded-md ai-gradient grid place-items-center text-white shadow-soft">
           <Sparkles className="w-4 h-4" />
         </div>
-        <span className="font-semibold tracking-tight">V-staff</span>
-        <span className="text-xs text-subtle font-mono">v0.8</span>
+        {onChangeUiMode && (
+          <div className="flex items-center gap-0.5 p-0.5 rounded-md border border-border bg-[hsl(var(--surface-2))] mr-1">
+            <button
+              onClick={() => onChangeUiMode("solo")}
+              title="Solo 模式：沉浸式问答"
+              className={`h-7 px-2.5 rounded text-xs flex items-center gap-1.5 transition-colors ${
+                uiMode === "solo" ? "bg-background shadow-soft text-foreground" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <MessageCircle className="w-3.5 h-3.5" /> Solo
+            </button>
+            <button
+              onClick={() => onChangeUiMode("ide")}
+              title="IDE 模式：文档 + 编辑器 + AI"
+              className={`h-7 px-2.5 rounded text-xs flex items-center gap-1.5 transition-colors ${
+                uiMode === "ide" ? "bg-background shadow-soft text-foreground" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> IDE
+            </button>
+          </div>
+        )}
       </div>
 
       <Popover open={open} onOpenChange={setOpen}>
