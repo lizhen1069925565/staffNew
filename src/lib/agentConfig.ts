@@ -22,6 +22,8 @@ export interface MCPServer {
   headers?: Record<string, string>;
   enabled: boolean;
   description?: string;
+  /** ★ 是否为内置 MCP（不可删除/不可编辑连接信息） */
+  native?: boolean;
 }
 
 export interface Skill {

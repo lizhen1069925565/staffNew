@@ -29,7 +29,7 @@ import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
 import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
 import { getItem, setItem } from "@/lib/storage"; // ★ IndexedDB 持久化（todo 等）
-import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, hermesModels, fetchUserModelConfig, activateModel, resetModel, getModelConfig, type Template, type QuestData, getCurrentUser } from "@/lib/api";
+import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchToolsInfo, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, hermesModels, fetchUserModelConfig, activateModel, resetModel, getModelConfig, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
 import { submitClarify } from "@/features/hermes-clarify/api";
 import { useClarifyRequest } from "@/features/hermes-clarify";
@@ -346,39 +346,31 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       .catch((e) => console.warn("加载模板失败", e));
   }, []);
 
-  // ★ 从后端加载 Skills 并合并到 agentConfig（按工作空间隔离，不再保留旧空间 skills）
+  // ★ 从 Hermes 加载内置 Skills + 从 api/skills 加载自定义 Skills
   const refreshSkills = useCallback(() => {
-    fetchSkills(currentWs)
-      .then((remoteSkills) => {
-        if (!remoteSkills) return; // 仅在请求失败（null/undefined）时放弃，空数组正常处理
+    const promises: Promise<any>[] = [
+      fetchToolsInfo(),
+      fetchSkills(currentWs).catch(() => [] as Skill[]),
+    ];
+    Promise.all(promises)
+      .then(([toolsData, customSkills]) => {
+        const nativeSkills: Skill[] = (toolsData?.skills ?? [])
+          .filter((ns: any) => ns.native === true)
+          .map((ns: any) => ({
+            id: `hermes-${ns.name}`,
+            name: ns.name,
+            description: ns.description,
+            enabled: ns.enabled,
+            prompt: "",
+            native: true,
+          } as Skill));
         setAgentConfig((prev) => {
-          const remoteIds = new Set(remoteSkills.map((s: any) => s.id));
-          const merged = remoteSkills.map((rs: any) => {
-            const localSkill = prev.skills.find((ls) => ls.id === rs.id);
-            if (localSkill) {
-              // 保留本地的 enabled 状态（用户开关优先），其余字段以后端为准
-              return { ...rs, enabled: localSkill.enabled ?? rs.enabled, scripts: localSkill.scripts ?? rs.scripts, references: localSkill.references ?? rs.references, assets: localSkill.assets ?? rs.assets };
-            }
-            return rs;
-          });
-          // 只保留当前空间远程返回的 skills + 本地尚未持久化的 skills（同空间内）
-          const localOnly = prev.skills.filter((s) => !remoteIds.has(s.id) && (s as any)._localPending);
-          const combined = [...merged, ...localOnly];
-          // ★ 按 name 去重，保留最后一个（同名取最新）
-          const nameMap = new Map<string, typeof combined[0]>();
-          for (const s of combined) nameMap.set(s.name, s);
-          const skills = Array.from(nameMap.values());
-          // 如果本地没有任何 tools，也注入默认自定义 tools
-          const tools = prev.tools.length > 0 ? prev.tools : [];
-          const next = { ...prev, skills, tools };
-          // ★ 同步写回持久化，防止 AgentConfigDrawer 重载时从旧缓存恢复已删除的 skill
-          try {
-            void saveScope("workspace", currentWs, next);
-          } catch {}
+          const next = { ...prev, skills: [...nativeSkills, ...(customSkills as Skill[])] };
+          try { void saveScope("workspace", currentWs, next); } catch {}
           return next;
         });
       })
-      .catch(() => {}); // 后端不可用时静默，沿用 localStorage 中的配置
+      .catch(() => {});
   }, [currentWs]);
 
   // ★ 刷新工作区目录树
@@ -1512,6 +1504,9 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       {uiMode === "solo" ? (
         // ===== SOLO LAYOUT: 左会话 + 右文档区，编辑器为右侧抽屉 =====
         <div className="flex-1 flex overflow-hidden relative">
+          {/* ★ SOLO 模式下展示左侧菜单，点击任意项恢复 IDE 模式 */}
+          <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setUiMode("ide"); setLeftCollapsed(false); }} questBadge={runningQuests} showAdmin={currentUser === "admin"} />
+
           <ResizablePanelGroup direction="horizontal" autoSaveId="quill-solo-layout" className="flex-1">
             <ResizablePanel defaultSize={50} minSize={30}>
               <AIPanel

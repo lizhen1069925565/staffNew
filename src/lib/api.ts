@@ -532,15 +532,43 @@ export async function hermesModels(): Promise<{ object: string; data: HermesMode
   return request("/api/hermes/models");
 }
 
-/** 代理 GET /v1/tools/info — 返回 Hermes toolsets 信息 */
+/** 代理 GET /v1/tools/info — 返回 Hermes toolsets + mcp_servers 信息 */
 export interface ToolsetInfo {
   name: string;
   description: string;
   available: boolean;
   tools: Array<{ name: string; description: string }>;
 }
+
+/** mcp_servers 中单个 MCP 服务器详情 */
+export interface McpServerDetailInfo {
+  name: string;
+  transport: string;
+  enabled: boolean;
+  connected: boolean;
+  tools_summary?: string;
+  tools: Array<{ name: string; description: string; parameters?: { required: Array<{ name: string; type: string }>; optional: Array<{ name: string; type: string }> } }>;
+  config: {
+    enabled: boolean;
+    native?: boolean;
+    url?: string;
+    command?: string;
+    args?: string[];
+    env?: Record<string, string>;
+    headers?: Record<string, string>;
+  };
+}
+
 export interface ToolsInfoResponse {
   toolsets: Record<string, ToolsetInfo>;
+  mcp_servers?: Record<string, McpServerDetailInfo>;
+  skills?: Array<{
+    name: string;
+    description: string;
+    category?: string | null;
+    enabled: boolean;
+    native?: boolean;
+  }>;
 }
 export async function fetchToolsInfo(): Promise<ToolsInfoResponse> {
   return request("/api/hermes/tools/info");
