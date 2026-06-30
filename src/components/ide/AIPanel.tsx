@@ -416,7 +416,7 @@ export function AIPanel(props: Props) {
 
       // 启动 SSE 监听状态
       if (wechatSSERef.current) wechatSSERef.current.close();
-      const es = new EventSource(wechatLoginSSEUrl(data.session_id));
+      const es = new EventSource(wechatLoginSSEUrl(data.session_id, getCurrentUser() || undefined));
       wechatSSERef.current = es;
       const handleSSE = (ev: MessageEvent) => {
         try {

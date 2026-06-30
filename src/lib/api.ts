@@ -1248,8 +1248,10 @@ export async function wechatLoginStatus(sessionId: string): Promise<{
 }
 
 /** SSE 流式状态 URL */
-export function wechatLoginSSEUrl(sessionId: string): string {
-  return `/api/wechat/login/status/sse?session_id=${encodeURIComponent(sessionId)}`;
+export function wechatLoginSSEUrl(sessionId: string, userId?: string): string {
+  let url = `/api/wechat/login/status/sse?session_id=${encodeURIComponent(sessionId)}`;
+  if (userId) url += `&user_id=${encodeURIComponent(userId)}`;
+  return url;
 }
 
 /** 取消登录会话 */

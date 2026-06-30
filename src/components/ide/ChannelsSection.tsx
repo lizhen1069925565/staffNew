@@ -25,7 +25,7 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { QRCodeSVG } from "qrcode.react";
-import { wechatLoginStart, wechatLoginStatus, wechatLoginCancel, wechatLoginSSEUrl } from "@/lib/api";
+import { wechatLoginStart, wechatLoginStatus, wechatLoginCancel, wechatLoginSSEUrl, getCurrentUser } from "@/lib/api";
 // setupWeixin removed - using new wechat login API
 
 const TYPE_ICONS: Record<ChannelType, typeof Mail> = {
@@ -464,7 +464,7 @@ function WeChatScanDialog({
       setStatus("waiting");
       // 启动 SSE 监听状态
       if (sseRef.current) sseRef.current.close();
-      const es = new EventSource(wechatLoginSSEUrl(data.session_id));
+      const es = new EventSource(wechatLoginSSEUrl(data.session_id, getCurrentUser() || undefined));
       sseRef.current = es;
       const handleSSE = (ev: MessageEvent) => {
         try {

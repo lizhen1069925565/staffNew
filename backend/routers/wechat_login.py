@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 import httpx
 import json
-
+from uvicorn.main import logger
 from user_config import get_user_hermes_base, hermes_auth_headers
 
 router = APIRouter()
@@ -79,14 +79,29 @@ async def wechat_login_status(request: Request, session_id: str):
 # ══════════════════════════════════════════════
 
 @router.get("/api/wechat/login/status/sse")
-async def wechat_login_status_sse(request: Request, session_id: str):
+async def wechat_login_status_sse(request: Request, session_id: str, user_id: str = None):
     """转发到 Hermes SSE: GET /api/wechat/login/status/sse?session_id=xxx
     
     同时监听 confirmed 事件，更新本地 _ilink_state 以保持连接状态同步。
+    
+    EventSource 不支持自定义 HTTP 头，因此 user_id 通过 query 参数传递。
     """
-    base, headers = _get_base_and_headers(request)
-    user_id = getattr(request.state, "user_id", None) or request.headers.get("X-User-ID")
-
+    # ★ EventSource 不能传 X-User-ID 头，从 query 参数 fallback
+    # 中间件总是设 request.state.user_id 为 anonymous（兜底），需要判断是否真实用户
+    header_uid = request.headers.get("X-User-ID", "").strip().lower()
+    state_uid = getattr(request.state, "user_id", "anonymous")
+    real_uid = header_uid if header_uid and header_uid != "anonymous" else ""
+    if not real_uid and state_uid and state_uid != "anonymous":
+        real_uid = state_uid
+    # query param 优先级最高（EventSource 场景）
+    if user_id and user_id != "anonymous":
+        real_uid = user_id
+    if real_uid:
+        base = get_user_hermes_base(real_uid)
+        headers = hermes_auth_headers(real_uid, content_type=True)
+    else:
+        base, headers = _get_base_and_headers(request)
+    stored_user_id = real_uid or "anonymous"
     async def stream_proxy():
         try:
             async with httpx.AsyncClient(timeout=200.0) as client:
@@ -99,8 +114,8 @@ async def wechat_login_status_sse(request: Request, session_id: str):
                     async for chunk in resp.aiter_text():
                         yield chunk
                         # 检测 confirmed 事件，同步本地状态
-                        _try_sync_confirmed(chunk, user_id)
-        except Exception:
+                        _try_sync_confirmed(chunk, stored_user_id)
+        except Exception as e:
             yield f"data: {{\"error\": \"upstream disconnected\"}}\n\n"
 
     return StreamingResponse(
