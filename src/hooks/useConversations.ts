@@ -18,9 +18,13 @@ function _userPrefix(): string {
   return u ? `u:${u}.` : "";
 }
 
-function KEY(): string { return `V-Staffl.${_userPrefix()}conversations.v1`; }
-function ACTIVE_KEY(): string { return `V-Staffl.${_userPrefix()}conversations.active`; }
-function HERMES_MSG_KEY(): string { return `V-Staffl.${_userPrefix()}hermes.messages.v1`; }
+function _wsPrefix(ws: string): string {
+  return ws ? `ws:${ws}.` : "";
+}
+
+function KEY(ws: string): string { return `V-Staffl.${_userPrefix()}${_wsPrefix(ws)}conversations.v1`; }
+function ACTIVE_KEY(ws: string): string { return `V-Staffl.${_userPrefix()}${_wsPrefix(ws)}conversations.active`; }
+function HERMES_MSG_KEY(ws: string): string { return `V-Staffl.${_userPrefix()}${_wsPrefix(ws)}hermes.messages.v1`; }
 
 /* ─── IndexedDB 安全写入（配额远超 localStorage，降级容错） ─── */
 async function safeSetItem(key: string, value: string): Promise<boolean> {
@@ -34,15 +38,15 @@ async function safeSetItem(key: string, value: string): Promise<boolean> {
 }
 
 /* ─── Hermes 消息缓存读写（IndexedDB） ─── */
-async function loadHermesMessageCache(): Promise<Record<string, ChatMessage[]>> {
+async function loadHermesMessageCache(ws: string): Promise<Record<string, ChatMessage[]>> {
   try {
-    const raw = await getItem(HERMES_MSG_KEY());
+    const raw = await getItem(HERMES_MSG_KEY(ws));
     if (raw) return JSON.parse(raw);
   } catch {/* ignore */}
   return {};
 }
-async function saveHermesMessageCache(cache: Record<string, ChatMessage[]>) {
-  await safeSetItem(HERMES_MSG_KEY(), JSON.stringify(cache));
+async function saveHermesMessageCache(ws: string, cache: Record<string, ChatMessage[]>) {
+  await safeSetItem(HERMES_MSG_KEY(ws), JSON.stringify(cache));
 }
 
 /* ─── Hermes 会话/消息 → Conversation/ChatMessage 转换 ─── */
@@ -116,11 +120,11 @@ function hermesMessageToChatMessage(m: HermesSessionMessage): ChatMessage {
   };
 }
 
-async function load(): Promise<Conversation[]> {
+async function load(ws: string): Promise<Conversation[]> {
   // 从 IndexedDB 读取（降级到 localStorage）
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const raw = await getItem(KEY());
+      const raw = await getItem(KEY(ws));
       if (raw) {
         const parsed = JSON.parse(raw) as Conversation[];
         if (parsed.length > 0) return parsed;
@@ -139,23 +143,27 @@ async function load(): Promise<Conversation[]> {
     referencedDocs: [],
   };
   // 立即写入 IndexedDB，防止后续 load() 重复创建
-  try { await safeSetItem(KEY(), JSON.stringify([seed])); } catch {/* ignore */}
+  try { await safeSetItem(KEY(ws), JSON.stringify([seed])); } catch {/* ignore */}
   return [seed];
 }
 
-export function useConversations() {
+export function useConversations(workspace: string = "default") {
   const [localConversations, setLocalConversations] = useState<Conversation[]>([]);
   const [hermesConversations, setHermesConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string>("");
   const [ready, setReady] = useState(false);
+  const wsRef = useRef(workspace);
+  wsRef.current = workspace;
 
-  // ★ 异步初始化：从 IndexedDB 加载会话和活跃 ID
+  // ★ 当 workspace 变化时重新加载该工作区的会话
   useEffect(() => {
+    setReady(false);
+    setHermesConversations([]); // 切换工作区时清空旧会话，syncHermesSessions 会重新拉取
     (async () => {
-      const convs = await load();
+      const convs = await load(workspace);
       setLocalConversations(convs);
       try {
-        const saved = await getItem(ACTIVE_KEY());
+        const saved = await getItem(ACTIVE_KEY(workspace));
         if (saved) {
           setActiveId(saved);
         } else {
@@ -166,7 +174,7 @@ export function useConversations() {
       }
       setReady(true);
     })();
-  }, []);
+  }, [workspace]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
@@ -188,7 +196,7 @@ export function useConversations() {
     void (async () => {
       if (localConversations.length === 1 && localConversations[0]?.messages.length === 0) {
         try {
-          const existing = await getItem(KEY());
+          const existing = await getItem(KEY(wsRef.current));
           if (existing) {
             const parsed = JSON.parse(existing) as Conversation[];
             if (parsed.length > 1) return;
@@ -196,18 +204,18 @@ export function useConversations() {
         } catch {/* ignore */}
       }
       lastSavedRef.current = now;
-      await safeSetItem(KEY(), now);
+      await safeSetItem(KEY(wsRef.current), now);
     })();
   }, [localConversations]);
   useEffect(() => {
-    void safeSetItem(ACTIVE_KEY(), activeId);
+    void safeSetItem(ACTIVE_KEY(wsRef.current), activeId);
   }, [activeId]);
   // Hermes 会话消息持久化到 IndexedDB（增量合并，不用空列表覆盖）
   useEffect(() => {
     // 避免初始化时用空列表覆盖已有缓存
     if (hermesConversations.length === 0) return;
     void (async () => {
-      const cache = await loadHermesMessageCache();
+      const cache = await loadHermesMessageCache(wsRef.current);
       let changed = false;
       for (const c of hermesConversations) {
         if (c.hermesSessionId && c.messages.length > 0) {
@@ -215,7 +223,7 @@ export function useConversations() {
           changed = true;
         }
       }
-      if (changed) await saveHermesMessageCache(cache);
+      if (changed) await saveHermesMessageCache(wsRef.current, cache);
     })();
   }, [hermesConversations]);
 
@@ -282,7 +290,7 @@ export function useConversations() {
 
       const convs: Conversation[] = filtered.map((s: HermesSession) => hermesSessionToConversation(s));
       // 保留已加载过消息的会话（含 IndexedDB 缓存）
-      const cached = await loadHermesMessageCache();
+      const cached = await loadHermesMessageCache(wsRef.current);
       setHermesConversations((prev) => {
         return convs.map((nc) => {
           const existing = prev.find((oc) => oc.id === nc.id);
@@ -301,13 +309,10 @@ export function useConversations() {
     }
   }, []);
 
-  // 初始化加载会话列表（移除定时轮询，按需加载）
+  // 初始化加载会话列表 + workspace 切换时重新同步
   useEffect(() => {
     syncHermesSessions();
-    // ★ 移除定时轮询，仅在用户操作时刷新（如新建会话、切换用户等）
-    // const poll = setInterval(syncHermesSessions, 15000);
-    // return () => { if (poll) clearInterval(poll); };
-  }, [syncHermesSessions]);
+  }, [syncHermesSessions, workspace]);
 
   // 加载 Hermes 会话的消息历史（增量合并，不覆盖前端已有消息）
   // ★ 微信会话使用 wechatSyncMessages 替代 fetchHermesSessionMessages

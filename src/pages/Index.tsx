@@ -96,7 +96,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   const [viewMode, setViewMode] = useState<ViewMode>("edit");
   const [diffData, setDiffData] = useState<{ before: string; after: string } | null>(null);
 
-  const conv = useConversations();
+  const conv = useConversations(currentWs);
   const [citations, setCitations] = useState<Citation[]>([]);
   const [quests, setQuests] = useState<Quest[]>([]);
   const [questDrawer, setQuestDrawer] = useState(false);
@@ -1507,7 +1507,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           {/* ★ SOLO 模式下展示左侧菜单，点击任意项恢复 IDE 模式 */}
           <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setUiMode("ide"); setLeftCollapsed(false); }} questBadge={runningQuests} showAdmin={currentUser === "admin"} />
 
-          <ResizablePanelGroup direction="horizontal" autoSaveId="quill-solo-layout" className="flex-1">
+          <ResizablePanelGroup direction="horizontal" autoSaveId="quill-solo-layout" className="flex-1" key={`solo-${currentWs}`}>
             <ResizablePanel defaultSize={50} minSize={30}>
               <AIPanel
                 messages={conv.active?.messages ?? []}
@@ -1680,7 +1680,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
       <div className="flex-1 flex overflow-hidden">
         <ActivityBar active={activeView} onChange={(v) => { setActiveView(v); setLeftCollapsed(false); }} questBadge={runningQuests} showAdmin={currentUser === "admin"} />
 
-        <ResizablePanelGroup direction="horizontal" autoSaveId="quill-ide-layout" className="flex-1">
+        <ResizablePanelGroup direction="horizontal" autoSaveId="quill-ide-layout" className="flex-1" key={`ide-${currentWs}`}>
           <ResizablePanel
             ref={leftPanelRef}
             id="left-sidebar"
