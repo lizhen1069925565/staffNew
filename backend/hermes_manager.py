@@ -268,6 +268,7 @@ def create_container(user_id: str, name: str, port: int):
             "-e", f"API_SERVER_KEY={HERMES_API_KEY}",
             "-v", f"{HERMES_SOURCE_DIR}:{HERMES_SOURCE_TARGET}",
             "-v", f"{user_dir}:{user_dir}",
+            "-v", "/data3/v-staff-studio-data/hermes-skills/:/data3/v-staff-studio-data/hermes-skills/",
             HERMES_IMAGE,
         ], timeout=120)
         if proc.returncode != 0:
@@ -284,6 +285,7 @@ def create_container(user_id: str, name: str, port: int):
             "Binds": [
                 f"{HERMES_SOURCE_DIR}:{HERMES_SOURCE_TARGET}",
                 f"{user_dir}:{user_dir}",
+                "/data3/v-staff-studio-data/hermes-skills/:/data3/v-staff-studio-data/hermes-skills/",
             ],
         },
     }

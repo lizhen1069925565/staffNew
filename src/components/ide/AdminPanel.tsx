@@ -164,7 +164,11 @@ export function AdminPanel() {
       const result = await adminLoadImage(hermesImageTar, hermesImage || undefined);
       setHermesImage(result.image_name);
       setImageLoaded(true);
-      toast.success(`镜像已加载：${result.image_name}`);
+      if (result.already_loaded) {
+        toast.info(`镜像已存在，无需重复加载：${result.image_name}`);
+      } else {
+        toast.success(`镜像已加载：${result.image_name}`);
+      }
     } catch (error: any) {
       toast.error("加载镜像失败", { description: error?.message });
     } finally {

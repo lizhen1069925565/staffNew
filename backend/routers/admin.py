@@ -274,13 +274,25 @@ async def admin_peek_image_name(request: Request, body: PeekBody):
 
 @router.post("/api/admin/load-image")
 async def admin_load_image(request: Request, body: LoadImageBody):
-    """Admin 专用：加载指定的镜像 tar 文件到 Docker。"""
+    """Admin 专用：加载指定的镜像 tar 文件到 Docker。
+    若镜像已存在则跳过加载，直接返回 already_loaded。"""
     require_admin(request)
-    from hermes_manager import docker_cli_available, run_docker, docker_api, _extract_image_name_from_load_output
+    from hermes_manager import docker_cli_available, run_docker, docker_api, docker_ok, docker_resource_id, _extract_image_name_from_load_output
 
     tar_path = Path(body.tar_path)
     if not tar_path.exists():
         raise HTTPException(400, f"tar 文件不存在: {body.tar_path}")
+
+    # ★ 若已知镜像名，先检查是否已存在
+    if body.image_name:
+        already = False
+        if docker_cli_available():
+            already = docker_ok(["image", "inspect", body.image_name], timeout=15)
+        else:
+            resp = docker_api("GET", f"/images/{docker_resource_id(body.image_name)}/json")
+            already = resp.status_code == 200
+        if already:
+            return {"ok": True, "image_name": body.image_name, "loaded": False, "already_loaded": True}
 
     loaded_name = None
     if docker_cli_available():
@@ -296,7 +308,7 @@ async def admin_load_image(request: Request, body: LoadImageBody):
         loaded_name = _extract_image_name_from_load_output(resp.text)
 
     name = loaded_name or body.image_name or ""
-    return {"ok": True, "image_name": name, "loaded": True}
+    return {"ok": True, "image_name": name, "loaded": True, "already_loaded": False}
 
 
 @router.post("/api/admin/restart-backend")
