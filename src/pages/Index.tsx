@@ -240,10 +240,18 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [rightCollapsed, setRightCollapsed] = useState(false);
-  const [uiMode, setUiMode] = useState<"solo" | "ide">("ide");
+  const [soloRightCollapsed, setSoloRightCollapsed] = useState(false);
+  const UI_MODE_KEY = `V-Staffl.u:${getCurrentUser() ?? ""}.uiMode.v1`;
+  const [uiMode, setUiMode] = useState<"solo" | "ide">(() => {
+    const saved = localStorage.getItem(UI_MODE_KEY);
+    return (saved === "solo" || saved === "ide") ? saved : "ide";
+  });
+  // 持久化 uiMode
+  useEffect(() => { localStorage.setItem(UI_MODE_KEY, uiMode); }, [uiMode]);
   const [soloDrawerVisible, setSoloDrawerVisible] = useState(false);
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const rightPanelRef = useRef<ImperativePanelHandle>(null);
+  const soloDocTreePanelRef = useRef<ImperativePanelHandle>(null);
   const [agentBusy, setAgentBusy] = useState(false);
   const [hermesConnected, setHermesConnected] = useState(false);
   const [streamingContent, setStreamingContent] = useState<string | null>(null);
@@ -1595,8 +1603,19 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
               />
             </ResizablePanel>
             <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={50} minSize={30}>
-              <DocTree
+            <ResizablePanel ref={soloDocTreePanelRef} defaultSize={50} minSize={30} collapsible collapsedSize={0} onCollapse={() => setSoloRightCollapsed(true)} onExpand={() => setSoloRightCollapsed(false)}>
+              <div className="h-full flex flex-col">
+                <div className="flex items-center justify-end h-7 px-2 border-b border-border bg-[hsl(var(--surface))] shrink-0">
+                  <button
+                    onClick={() => soloDocTreePanelRef.current?.collapse()}
+                    className="p-0.5 rounded hover:bg-[hsl(var(--surface-2))]"
+                    title="收起文档区"
+                  >
+                    <X className="w-3.5 h-3.5 text-muted-foreground" />
+                  </button>
+                </div>
+                <div className="flex-1 min-h-0">
+                  <DocTree
                 tree={tree}
                 loading={treeLoading}
                 activeId={activeTabId}
@@ -1612,8 +1631,21 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                 onAddToChat={handleAddToChat}
                 onRefresh={refreshWorkspace}
               />
+                </div>
+              </div>
             </ResizablePanel>
           </ResizablePanelGroup>
+
+          {/* SOLO 模式：右侧文档区折叠时显示展开按钮（向左箭头） */}
+          {soloRightCollapsed && (
+            <button
+              onClick={() => soloDocTreePanelRef.current?.expand()}
+              className="absolute right-0 top-1/2 -translate-y-1/2 h-20 w-7 rounded-l-md bg-[hsl(var(--surface))] border border-r-0 border-border flex items-center justify-center hover:bg-[hsl(var(--surface-2))] transition-colors z-10 shadow-sm"
+              title="展开文档区"
+            >
+              <PanelLeftClose className="w-3.5 h-3.5 text-muted-foreground" />
+            </button>
+          )}
 
           {/* SOLO 模式：文档编辑器从右侧滑出抽屉（保留完整编辑器功能） */}
           {soloDrawerVisible && (
