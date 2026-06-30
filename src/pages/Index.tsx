@@ -27,7 +27,7 @@ import { FilePreview, detectKind } from "@/components/ide/FilePreview";
 import { OnlyOfficeEditor } from "@/components/ide/OnlyOfficeEditor";
 
 import { downloadDoc, downloadFolder } from "@/lib/docDownload";
-import { type ChatMessage, type Citation, type DocNode, type Quest, type ChatAttachment } from "@/data/mock";
+import { type ChatMessage, type Citation, type DocNode, type ChatAttachment } from "@/data/mock";
 import { getItem, setItem } from "@/lib/storage"; // ★ IndexedDB 持久化（todo 等）
 import { fetchTemplates, hermesChat, hermesChatStream, checkHermesHealth, syncHermesSkillsConfig, fetchWorkspaceTree, deleteWorkspaceItem, renameWorkspaceItem, listWorkspaces, createWorkspace, deleteWorkspace, renameWorkspace, workspaceDownloadUrl, saveWorkspaceFile, createWorkspaceFile, fetchQuests, createQuest, approveQuest, deleteQuest, fetchToolsInfo, fetchSkills, fetchSkill, updateSkill, readWorkspaceFile, hermesModels, fetchUserModelConfig, activateModel, resetModel, getModelConfig, type Template, type QuestData, getCurrentUser } from "@/lib/api";
 import { useConversations } from "@/hooks/useConversations";
@@ -98,17 +98,17 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   const conv = useConversations(currentWs);
   const [citations, setCitations] = useState<Citation[]>([]);
-  const [quests, setQuests] = useState<Quest[]>([]);
+  const [quests, setQuests] = useState<QuestData[]>([]);
   const [questDrawer, setQuestDrawer] = useState(false);
 
   // 从后端加载 Quest 列表 + 轮询进度
   useEffect(() => {
     fetchQuests().then((data) => {
-      setQuests(data as Quest[]);
+      setQuests(data);
     }).catch(() => {});
     const timer = setInterval(() => {
       fetchQuests().then((data) => {
-        setQuests(data as Quest[]);
+        setQuests(data);
       }).catch(() => {});
     }, 10000); // 每 10 秒刷新
     return () => clearInterval(timer);
@@ -1221,10 +1221,10 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   const newQuest = (data: { type: string; brief: string; targets: string }) => {
     const labels: Record<string, string> = { generate: "生成", rewrite: "重写", translate: "翻译", summarize: "摘要", style: "风格统一" };
-    const q: Quest = {
+    const optimistic: QuestData = {
       id: `q-${Date.now()}`,
       title: `${labels[data.type] ?? "处理"}：${data.brief.slice(0, 36) || data.targets}`,
-      type: data.type as Quest["type"],
+      type: data.type,
       status: "running",
       progress: 0,
       total: 6,
@@ -1236,9 +1236,13 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         { label: "Review · 等待审批", state: "pending" },
       ],
     };
-    setQuests((prev) => [q, ...prev]);
+    setQuests((prev) => [optimistic, ...prev]);
     toast.success("Quest 已启动", { description: "Agent 正在后台执行，可在右侧 Quest 面板查看进度" });
     setActiveView("quests");
+    // 真正调用后端创建 Quest（后台异步执行）
+    createQuest({ type: data.type, brief: data.brief, targets: data.targets, ws: currentWs })
+      .then(() => { fetchQuests().then(setQuests).catch(() => {}); })
+      .catch((e) => { toast.error("Quest 创建失败", { description: String(e) }); });
   };
 
   const handleAICommand = (cmd: string) => {

@@ -1,11 +1,11 @@
 import { Plus, Loader2, CheckCircle2, ClipboardCheck } from "lucide-react";
-import type { Quest } from "@/data/mock";
+import type { QuestData } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface Props {
-  quests: Quest[];
+  quests: QuestData[];
   onNew: () => void;
-  onOpen: (q: Quest) => void;
+  onOpen: (q: QuestData) => void;
 }
 
 const statusMeta = {
