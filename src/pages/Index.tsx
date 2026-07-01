@@ -248,6 +248,15 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
   });
   // 持久化 uiMode
   useEffect(() => { localStorage.setItem(UI_MODE_KEY, uiMode); }, [uiMode]);
+  // SOLO 模式默认收起右侧文档区
+  useEffect(() => {
+    if (uiMode === "solo") {
+      // 延迟到下一帧，等 ResizablePanel 挂载后再 collapse
+      requestAnimationFrame(() => {
+        soloDocTreePanelRef.current?.collapse();
+      });
+    }
+  }, [uiMode]);
   const [soloDrawerVisible, setSoloDrawerVisible] = useState(false);
   const leftPanelRef = useRef<ImperativePanelHandle>(null);
   const rightPanelRef = useRef<ImperativePanelHandle>(null);
@@ -1607,7 +1616,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
               />
             </ResizablePanel>
             <ResizableHandle withHandle />
-            <ResizablePanel ref={soloDocTreePanelRef} defaultSize={50} minSize={30} collapsible collapsedSize={0} onCollapse={() => setSoloRightCollapsed(true)} onExpand={() => setSoloRightCollapsed(false)}>
+            <ResizablePanel ref={soloDocTreePanelRef} defaultSize={50} minSize={15} collapsible collapsedSize={0} onCollapse={() => setSoloRightCollapsed(true)} onExpand={() => setSoloRightCollapsed(false)}>
               <div className="h-full flex flex-col">
                 <div className="flex items-center justify-end h-7 px-2 border-b border-border bg-[hsl(var(--surface))] shrink-0">
                   <button
