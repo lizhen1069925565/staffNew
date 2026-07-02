@@ -1352,7 +1352,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
 
   // === Editor content body (shared between IDE mode and SOLO drawer) ===
   const editorBody = !activeDoc ? null : (
-    <div className="flex-1 min-h-0">
+    <div className="flex flex-col flex-1 min-h-0">
       {activeDoc.kind === "file" && activeDoc.workspacePath && (activeDoc.fileKind === "docx" || activeDoc.fileKind === "doc" || activeDoc.fileKind === "xlsx" || activeDoc.fileKind === "pptx") ? (
         <OnlyOfficeEditor
           key={activeDoc.workspacePath}
@@ -1374,12 +1374,12 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
         />
       ) : activeDoc.kind === "file" && activeDoc.content !== undefined ? (
         <ContextMenu>
-          <ContextMenuTrigger asChild>
+          <ContextMenuTrigger className="flex-1 min-h-0 relative overflow-hidden block border-0 bg-transparent p-0 cursor-default">
             <textarea
               value={activeDoc.content}
               onChange={(e) => handleEditorChange(e.target.value)}
               spellCheck={false}
-              className="w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none scrollbar-thin"
+              className="absolute inset-0 w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none overflow-y-auto scrollbar-thin"
             />
           </ContextMenuTrigger>
           <ContextMenuContent className="w-44">
@@ -1408,13 +1408,21 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
           {viewMode === "edit" && (
             <Editor content={content} onChange={handleEditorChange} onAIAction={handleAIAction} onCite={(text) => addCitation(text)} />
           )}
+          {viewMode === "source" && (
+            <div className="flex-1 min-h-0 relative overflow-hidden">
+              <textarea value={content} onChange={(e) => handleEditorChange(e.target.value)} spellCheck={false} className="absolute inset-0 w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none overflow-y-auto scrollbar-thin" />
+            </div>
+          )}
           {viewMode === "split" && (
-            <div className="grid grid-cols-2 h-full">
-              <div className="border-r border-border h-full overflow-hidden">
-                <textarea value={content} onChange={(e) => handleEditorChange(e.target.value)} className="w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none scrollbar-thin" />
+            <div className="flex-1 grid grid-cols-2 min-h-0">
+              <div className="border-r border-border relative overflow-hidden">
+                <textarea value={content} onChange={(e) => handleEditorChange(e.target.value)} className="absolute inset-0 w-full h-full p-6 font-mono text-[13px] leading-6 bg-background resize-none focus:outline-none overflow-y-auto scrollbar-thin" />
               </div>
               <MarkdownPreview content={content} />
             </div>
+          )}
+          {viewMode === "preview" && (
+            <MarkdownPreview content={content} />
           )}
           {viewMode === "diff" && diffData && (
             <DiffView before={diffData.before} after={diffData.after} onApprove={approveDiff} onReject={rejectDiff} />
@@ -1796,7 +1804,7 @@ const Index = ({ currentUser, onLogout }: { currentUser: string; onLogout: () =>
                     </div>
                   </div>
 
-                  <div className="flex-1 min-h-0">
+                  <div className="flex flex-col flex-1 min-h-0">
                     {editorBody}
                   </div>
                 </>

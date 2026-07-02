@@ -1,7 +1,7 @@
-import { FileEdit, Columns, GitCompare } from "lucide-react";
+import { FileEdit, Code, Columns, GitCompare, Eye } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type ViewMode = "edit" | "split" | "diff";
+export type ViewMode = "edit" | "source" | "split" | "preview" | "diff";
 
 interface Props {
   mode: ViewMode;
@@ -11,8 +11,10 @@ interface Props {
 
 export function ViewSwitcher({ mode, onChange, hasDiff }: Props) {
   const items: { id: ViewMode; label: string; Icon: typeof FileEdit; disabled?: boolean }[] = [
-    { id: "edit", label: "Edit", Icon: FileEdit },
-    { id: "split", label: "Split", Icon: Columns },
+    { id: "edit", label: "编辑", Icon: FileEdit },
+    { id: "source", label: "源码", Icon: Code },
+    { id: "split", label: "对照", Icon: Columns },
+    { id: "preview", label: "预览", Icon: Eye },
     { id: "diff", label: "Diff", Icon: GitCompare, disabled: !hasDiff },
   ];
   return (
